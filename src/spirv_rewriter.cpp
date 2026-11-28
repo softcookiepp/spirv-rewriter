@@ -176,14 +176,6 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data) {
                     module->id_map_[parsed->result_id] = idx;
                 }
             }
-            if (parsed->type_id != 0) {
-                const int32_t idx =
-                    static_cast<int32_t>(module->instructions_.size());
-                if (static_cast<uint32_t>(parsed->type_id) <
-                    module->id_map_.size()) {
-                    module->id_map_[parsed->type_id] = idx;
-                }
-            }
 
             // Collect operands
             inst->opcode_ = parsed->opcode;
@@ -287,9 +279,6 @@ auto Module::erase(
         if (inst->result_id() < id_map_.size()) {
             id_map_[inst->result_id()] = -1;
         }
-        if (inst->type_id() < id_map_.size()) {
-            id_map_[inst->type_id()] = -1;
-        }
     }
     return instructions_.erase(it);
 }
@@ -299,10 +288,6 @@ auto Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
     // Update id_map for inserted instruction
     if (inst->result_id() < id_map_.size()) {
         id_map_[inst->result_id()] =
-            static_cast<int32_t>(std::distance(instructions_.begin(), where));
-    }
-    if (inst->type_id() < id_map_.size()) {
-        id_map_[inst->type_id()] =
             static_cast<int32_t>(std::distance(instructions_.begin(), where));
     }
     if (inst->result_id() >= bound_) {
@@ -410,7 +395,16 @@ void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
             break;
         }
     }
+    const auto insert_pos = static_cast<int32_t>(
+        std::distance(instructions_.begin(), it));
     insert(it, std::move(new_inst));
+
+    // Shift all id_map_ entries after insertion point
+    for (auto& entry : id_map_) {
+        if (entry >= insert_pos) {
+            entry += 1;
+        }
+    }
 }
 
 bool Module::remove_decoration(uint32_t target_id, spv::Decoration decor) {
