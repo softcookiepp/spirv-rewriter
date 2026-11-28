@@ -379,3 +379,48 @@ TEST(DescriptorSetRemapper, SerializeAfterRemap) {
 
     std::filesystem::remove(tmp_path);
 }
+
+// ─── validation ──────────────────────────────────────────────────────────
+
+TEST(SPIRVModule, Validate) {
+    // Minimal module has no entry point — should be invalid
+    const auto data = make_minimal_spv();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+    EXPECT_FALSE(spirv_rewriter::validate(*module));
+}
+
+TEST(SPIRVModule, ValidateLoadedShader) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // glslc-compiled shader should be valid
+    EXPECT_TRUE(spirv_rewriter::validate(*module));
+}
+
+TEST(SPIRVModule, ValidateAfterRemap) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Original should be valid
+    EXPECT_TRUE(spirv_rewriter::validate(*module));
+
+    // Remap descriptor set
+    spirv_rewriter::DescriptorSetRemapper remapper(*module);
+    remapper.map_set(0, 5);
+    remapper.apply();
+
+    // After remapping should still be valid
+    EXPECT_TRUE(spirv_rewriter::validate(*module));
+
+    // Save and reload, then validate
+    const std::string tmp = "/tmp/validate-test.spv";
+    ASSERT_TRUE(module->save(tmp));
+    auto reloaded = spirv_rewriter::Module::load(tmp);
+    ASSERT_NE(reloaded, nullptr);
+    EXPECT_TRUE(spirv_rewriter::validate(*reloaded));
+
+    std::filesystem::remove(tmp);
+}
