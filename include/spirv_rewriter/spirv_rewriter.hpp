@@ -47,6 +47,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -193,6 +194,55 @@ public:
     auto insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
                 std::unique_ptr<Instruction> inst);
 
+    // ── Instruction mutation ───────────────────────────────────────
+
+    /**
+     * @brief Modify instruction words in-place via a callback.
+     * @param inst Instruction to modify.
+     * @param mutator Lambda receiving mutable span of instruction words.
+     *
+     * Updates the ID map and bound if the result ID changes.
+     */
+    void modify_instruction(Instruction& inst,
+                            std::function<void(std::span<uint32_t>)> mutator) noexcept;
+
+    /**
+     * @brief Replace an operand by its index in the instruction.
+     * @param inst Instruction whose operand to replace.
+     * @param operand_index Index into the operands() list.
+     * @param value New operand value.
+     */
+    void replace_operand(Instruction& inst, size_t operand_index,
+                         uint32_t value) noexcept;
+
+    // ── Decoration management ──────────────────────────────────────
+
+    /**
+     * @brief Add a decoration to a target ID.
+     * @param target_id SPIR-V ID to decorate.
+     * @param decor Decoration kind (spv::Decoration).
+     * @param operands Additional operands for the decoration (e.g., set/binding).
+     */
+    void add_decoration(uint32_t target_id, spv::Decoration decor,
+                        std::span<const uint32_t> operands = {});
+
+    /**
+     * @brief Remove a decoration from a target ID.
+     * @param target_id SPIR-V ID to un-decorate.
+     * @param decor Decoration kind to remove.
+     * @return true if a matching decoration was found and removed.
+     */
+    bool remove_decoration(uint32_t target_id, spv::Decoration decor);
+
+    /**
+     * @brief Find decoration operands for a target ID and decoration kind.
+     * @param target_id SPIR-V ID to look up.
+     * @param decor Decoration kind to find.
+     * @return Span of operands (e.g., {set, binding}), empty span if not found.
+     */
+    std::span<const uint32_t> find_decoration(uint32_t target_id,
+                                               spv::Decoration decor) const noexcept;
+
     // ── Emission ─────────────────────────────────────────────────
 
     /**
@@ -228,6 +278,48 @@ private:
  * @return true if the module is valid SPIR-V.
  */
 bool validate(const Module& module) noexcept;
+
+// ── Descriptor set remapper ─────────────────────────────────────────────
+
+/**
+ * @brief Remap descriptor set/binding numbers in a SPIR-V module.
+ *
+ * Walks all OpVariable instructions, finds their DescriptorSet/Binding
+ * decorations, and remaps them according to the configured mappings.
+ *
+ * Usage:
+ * @code
+ * auto module = spirv_rewriter::load("shader.spv");
+ * DescriptorSetRemapper remapper(*module);
+ * remapper.map_set(0, 1);                        // remap set 0 → set 1
+ * remapper.map_descriptor(spv::DescriptorTypeSampledImage, 2, 3);
+ *                                                   // only sampled images
+ * remapper.apply();
+ * module->save("remapped.spv");
+ * @endcode
+ */
+class DescriptorSetRemapper {
+public:
+    /// Construct a remapper for the given module.
+    explicit DescriptorSetRemapper(Module& module) noexcept;
+
+    /// Remap all descriptor sets: old_set → new_set.
+    void map_set(uint32_t old_set, uint32_t new_set) noexcept;
+
+    /// Remap a specific descriptor type: opcode of the type instruction → old_set → new_set.
+    void map_descriptor(uint32_t type_opcode, uint32_t old_set,
+                        uint32_t new_set) noexcept;
+
+    /// Apply all configured mappings to the module.
+    void apply() noexcept;
+
+private:
+    Module& module_;
+    // Set → old → new mapping
+    std::map<uint32_t, std::map<uint32_t, uint32_t>> set_mapping_;
+    // Type opcode → set → old → new mapping
+    std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>> type_mapping_;
+};
 
 } // namespace spirv_rewriter
 

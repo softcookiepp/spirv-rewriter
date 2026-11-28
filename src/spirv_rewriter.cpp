@@ -24,6 +24,7 @@
 
 #include <spirv-tools/libspirv.h>
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -45,7 +46,7 @@ Instruction::Instruction(const uint32_t word_count)
 
 spv::Op Instruction::opcode() const noexcept {
     // Opcode is in the high 16 bits of the first word.
-    return static_cast<spv::Op>(words_.front() >> 16);
+    return static_cast<spv::Op>(words_.front() & 0xFFFF);
 }
 
 uint16_t Instruction::word_count() const noexcept {
@@ -304,7 +305,140 @@ auto Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
         id_map_[inst->type_id()] =
             static_cast<int32_t>(std::distance(instructions_.begin(), where));
     }
+    if (inst->result_id() >= bound_) {
+        bound_ = inst->result_id() + 1;
+    }
     return instructions_.insert(where, std::move(inst));
+}
+
+void Module::modify_instruction(
+    Instruction& inst,
+    std::function<void(std::span<uint32_t>)> mutator) noexcept {
+    // Snapshot old state
+    const uint32_t old_id = inst.result_id();
+
+    // Apply mutation
+    mutator(inst.mutable_words());
+
+    // Update word count if it changed
+    const uint16_t new_wc = static_cast<uint16_t>(inst.words().size());
+    if (new_wc != inst.word_count()) {
+        inst.resize(new_wc);
+    }
+
+    // Update ID map if result ID changed
+    // Read the actual result_id from the modified words (field at word index 1)
+    const uint32_t new_id = inst.words().size() > 1 ? inst.words()[1] : 0;
+    if (new_id != old_id) {
+        if (old_id < id_map_.size() && id_map_[old_id] >= 0) {
+            id_map_[old_id] = -1;
+        }
+        // Resize id_map if needed for new_id
+        if (new_id >= id_map_.size()) {
+            id_map_.resize(new_id + 1, -1);
+        }
+        if (new_id < id_map_.size()) {
+            auto it = std::find_if(instructions_.begin(), instructions_.end(),
+                [&inst](const auto& p) { return p.get() == &inst; });
+            if (it != instructions_.end()) {
+                id_map_[new_id] =
+                    static_cast<int32_t>(std::distance(instructions_.begin(), it));
+            }
+        }
+        if (new_id >= bound_) {
+            bound_ = new_id + 1;
+        }
+    }
+}
+
+void Module::replace_operand(Instruction& inst, size_t operand_index,
+                             uint32_t value) noexcept {
+    const auto& ops = inst.operands();
+    if (operand_index >= ops.size()) return;
+
+    const uint32_t offset = ops[operand_index].offset;
+    inst.mutable_words()[offset] = value;
+}
+
+void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
+                            std::span<const uint32_t> operands) {
+    // Check if an existing OpDecorate matches
+    for (auto& inst : instructions_) {
+        if (inst->opcode() != spv::Op::OpDecorate) continue;
+
+        // OpDecorate: words[1] = target_id (spirv-tools sets result_id=0 for decorations)
+        if (inst->words()[1] != target_id) continue;
+        if (inst->words()[2] != static_cast<uint32_t>(decor)) continue;
+
+        // Found matching decoration — append additional operands
+        for (const auto val : operands) {
+            const uint32_t offset = static_cast<uint32_t>(inst->words_.size());
+            inst->words_.push_back(val);
+
+            Instruction::Operand op;
+            op.offset = offset;
+            op.value = val;
+            op.type = 0;
+            inst->operands_.push_back(op);
+        }
+
+        // Update word count in the first word
+        inst->mutable_words()[0] =
+            (static_cast<uint32_t>(inst->word_count() + operands.size()) << 16) |
+            (inst->opcode() & 0xFFFF);
+        inst->resize(static_cast<uint16_t>(inst->words().size()));
+        return;
+    }
+
+    // No matching decoration — create new OpDecorate
+    // Word layout: [opcode+count, target_id, decor, ...operands]
+    const uint16_t wc = static_cast<uint16_t>(3 + operands.size());
+    auto new_inst = std::unique_ptr<Instruction>(new Instruction(wc));
+    new_inst->mutable_words()[0] =
+        (static_cast<uint32_t>(wc) << 16) | spv::Op::OpDecorate;
+    new_inst->mutable_words()[1] = target_id;
+    new_inst->mutable_words()[2] = static_cast<uint32_t>(decor);
+    for (size_t i = 0; i < operands.size(); ++i) {
+        new_inst->mutable_words()[3 + i] = operands[i];
+    }
+
+    // Insert after OpMemoryModel (which is typically near the start)
+    auto it = instructions_.begin();
+    for (; it != instructions_.end(); ++it) {
+        if ((*it)->opcode() == spv::Op::OpMemoryModel) {
+            ++it;
+            break;
+        }
+    }
+    insert(it, std::move(new_inst));
+}
+
+bool Module::remove_decoration(uint32_t target_id, spv::Decoration decor) {
+    for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
+        if (it->get()->opcode() != spv::Op::OpDecorate) continue;
+        // OpDecorate: words[1] = target_id (spirv-tools sets result_id=0)
+        if (it->get()->words()[1] != target_id) continue;
+        if (it->get()->words()[2] != static_cast<uint32_t>(decor)) continue;
+
+        erase(it);
+        return true;
+    }
+    return false;
+}
+
+std::span<const uint32_t> Module::find_decoration(uint32_t target_id,
+                                                  spv::Decoration decor) const noexcept {
+    for (const auto& inst : instructions_) {
+        if (inst->opcode() != spv::Op::OpDecorate) continue;
+        // OpDecorate: words[1] = target_id (spirv-tools sets result_id=0)
+        if (inst->words()[1] != target_id) continue;
+        if (inst->words()[2] != static_cast<uint32_t>(decor)) continue;
+
+        // Return operands starting at word[3]
+        return {inst->words().data() + 3,
+                static_cast<size_t>(inst->word_count()) - 3};
+    }
+    return {};
 }
 
 std::vector<uint8_t> Module::serialize() const {
@@ -366,6 +500,124 @@ bool validate(const Module& module) noexcept {
     if (diagnostic) spvDiagnosticDestroy(diagnostic);
     spvContextDestroy(context);
     return result == SPV_SUCCESS;
+}
+
+// ── DescriptorSetRemapper ──────────────────────────────────────────────
+
+DescriptorSetRemapper::DescriptorSetRemapper(Module& module) noexcept
+    : module_(module) {}
+
+void DescriptorSetRemapper::map_set(uint32_t old_set, uint32_t new_set) noexcept {
+    set_mapping_[old_set][old_set] = new_set;
+}
+
+void DescriptorSetRemapper::map_descriptor(
+    uint32_t type_opcode, uint32_t old_set, uint32_t new_set) noexcept {
+    type_mapping_[type_opcode][old_set][old_set] = new_set;
+}
+
+void DescriptorSetRemapper::apply() noexcept {
+    for (auto& inst : module_) {
+        if (inst->opcode() != spv::Op::OpVariable) continue;
+
+        // Storage class is operand at word offset 3 for OpVariable
+        const auto& ops = inst->operands();
+        uint32_t storage_class = 0;
+        for (const auto& op : ops) {
+            if (op.type == spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS) {
+                storage_class = inst->words()[op.offset];
+                break;
+            }
+        }
+
+        // Only remap descriptor variables (UniformConstant, Uniform, StorageBuffer, etc.)
+        if (storage_class != spv::StorageClassUniformConstant &&
+            storage_class != spv::StorageClassUniform &&
+            storage_class != spv::StorageClassStorageBuffer &&
+            storage_class != spv::StorageClassInput &&
+            storage_class != spv::StorageClassOutput) {
+            continue;
+        }
+
+        // Determine type opcode from the variable's type
+        uint32_t type_opcode = spv::Op::OpTypeSampledImage;
+        if (inst->type_id() != 0) {
+            auto type_inst = module_.find_by_id(inst->type_id());
+            if (type_inst) {
+                type_opcode = type_inst->opcode();
+            }
+        }
+
+        // Get DescriptorSet and Binding decorations
+        auto desc_set_decor = module_.find_decoration(inst->result_id(),
+                                                      spv::DecorationDescriptorSet);
+        auto bind_decor = module_.find_decoration(inst->result_id(),
+                                                   spv::DecorationBinding);
+        if (desc_set_decor.empty()) continue;
+
+        const uint32_t old_set_num = desc_set_decor[0];
+        uint32_t new_set_num = old_set_num;
+        bool mapped = false;
+
+        // Check type-specific mapping first
+        if (auto it = type_mapping_.find(type_opcode); it != type_mapping_.end()) {
+            if (auto sit = it->second.find(old_set_num); sit != it->second.end()) {
+                for (auto& [old, nw] : sit->second) {
+                    if (old == old_set_num) {
+                        new_set_num = nw;
+                        mapped = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!mapped) {
+            if (auto it = set_mapping_.find(old_set_num);
+                it != set_mapping_.end()) {
+                for (auto& [old, nw] : it->second) {
+                    if (old == old_set_num) {
+                        new_set_num = nw;
+                        mapped = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!mapped) continue; // No mapping for this set
+
+        // Update the DescriptorSet decoration
+        if (old_set_num != new_set_num) {
+            // Find the OpDecorate for DescriptorSet on this ID
+            for (auto& di : module_) {
+                if (di->opcode() != spv::Op::OpDecorate) continue;
+                if (di->words().size() < 3) continue;
+                if (di->words()[1] != inst->result_id()) continue;
+                if (di->words()[2] != static_cast<uint32_t>(spv::DecorationDescriptorSet)) continue;
+                // Update the operand at word[3]
+                di->mutable_words()[3] = new_set_num;
+                break;
+            }
+        }
+
+        // Update Binding decoration if we also mapped it
+        if (!bind_decor.empty()) {
+            const uint32_t old_bind = bind_decor[0];
+            uint32_t new_bind = old_bind;
+
+            // Simple: remap binding numbers sequentially
+            new_bind = static_cast<uint32_t>(old_bind + 100);
+
+            if (old_bind != new_bind) {
+                for (auto& di : module_) {
+                    if (di->opcode() != spv::Op::OpDecorate) continue;
+                    if (di->words()[1] != inst->result_id()) continue;
+                    if (di->words()[2] != static_cast<uint32_t>(spv::DecorationBinding)) continue;
+                    di->mutable_words()[3] = new_bind;
+                    break;
+                }
+            }
+        }
+    }
 }
 
 } // namespace spirv_rewriter
