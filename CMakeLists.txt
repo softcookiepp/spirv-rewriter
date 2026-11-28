@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(spirv-rewriter
     VERSION 0.1.0
-    LANGUAGES CXX
+    LANGUAGES CXX C
     DESCRIPTION "Modern C++ library for parsing and modifying SPIR-V binaries"
 )
 
@@ -12,44 +12,37 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # ── Options ──────────────────────────────────────────────────────────────
 option(SPIRV_REWRITER_BUILD_TESTS "Build tests" ON)
-option(SPIRV_REWRITER_FETCH_SPIRV "Fetch SPIRV-Headers and SPIRV-Tools via CMake FetchContent" ON)
 
-# ── SPIRV-Headers + SPIRV-Tools via FetchContent ────────────────────────
-if(SPIRV_REWRITER_FETCH_SPIRV)
-    include(FetchContent)
+# ── Dependencies (submodules in third_party/) ────────────────────────────
 
-    # SPIRV-Headers (minimal: headers only)
-    FetchContent_Declare(spirv-headers
-        GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Headers.git
-        GIT_TAG main
-        GIT_SHALLOW ON
-    )
-    FetchContent_MakeAvailable(spirv-headers)
+# SPIRV-Headers: header-only library
+set(SPIRV_HEADERS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/SPIRV-Headers)
+add_subdirectory(${SPIRV_HEADERS_DIR} ${CMAKE_BINARY_DIR}/third_party/SPIRV-Headers-build)
 
-    # SPIRV-Tools (libspirv + libspirv-tools; minimal set of components)
-    # Disable what we don't need to keep the build light.
-    set(SPIRV_TOOLS_BUILD_STATIC_LIB ON CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_APP ON CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_CPP_TESTS OFF CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_CTEST OFF CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_GREP OFF CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_REDUCE OFF CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_STATS OFF CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_FUZZERS OFF CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_WASM_FUZZERS OFF CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_WASM_REDUCE OFF CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_WASM_UTIL OFF CACHE BOOL "" FORCE)
-    set(SPIRV_TOOLS_BUILD_REMAP_INCLUDE OFF CACHE BOOL "" FORCE)
-    set(SPIRV_HEADERS_SKIP_EXAMPLES ON CACHE BOOL "" FORCE)
-    set(SPIRV_HEADERS_INSTALL ON CACHE BOOL "" FORCE)
+# SPIRV-Tools: static library + tools
+set(SPIRV_TOOLS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/SPIRV-Tools)
+set(SPIRV_TOOLS_BUILD_STATIC_LIB ON CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_APP ON CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_CPP_TESTS OFF CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_CTEST OFF CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_GREP OFF CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_REDUCE OFF CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_STATS OFF CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_FUZZERS OFF CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_WASM_FUZZERS OFF CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_WASM_REDUCE OFF CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_WASM_UTIL OFF CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_REMAP_INCLUDE OFF CACHE BOOL "" FORCE)
+set(SPIRV_HEADERS_SKIP_EXAMPLES ON CACHE BOOL "" FORCE)
+set(SPIRV_HEADERS_INSTALL ON CACHE BOOL "" FORCE)
+add_subdirectory(${SPIRV_TOOLS_DIR} ${CMAKE_BINARY_DIR}/third_party/SPIRV-Tools-build)
 
-    FetchContent_Declare(spirv-tools
-        GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Tools.git
-        GIT_TAG main
-        GIT_SHALLOW ON
-    )
-    FetchContent_MakeAvailable(spirv-tools)
+# GoogleTest: only built when tests are enabled
+if(SPIRV_REWRITER_BUILD_TESTS)
+    set(GOOGLETEST_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/googletest)
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    add_subdirectory(${GOOGLETEST_DIR} ${CMAKE_BINARY_DIR}/third_party/googletest-build EXCLUDE_FROM_ALL)
 endif()
 
 # ── Library target ───────────────────────────────────────────────────────
@@ -73,19 +66,6 @@ target_compile_features(spirv-rewriter PUBLIC cxx_std_20)
 # ── Tests ────────────────────────────────────────────────────────────────
 if(SPIRV_REWRITER_BUILD_TESTS)
     enable_testing()
-    find_package(GTest QUIET)
-
-    if(NOT GTest_FOUND)
-        include(FetchContent)
-        FetchContent_Declare(googletest
-            GIT_REPOSITORY https://github.com/google/googletest.git
-            GIT_TAG v1.14.0
-            GIT_SHALLOW ON
-        )
-        # Prevent GTest from overriding our C++ standard
-        set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-        FetchContent_MakeAvailable(googletest)
-    endif()
 
     add_executable(test-spirv-rewriter
         tests/main.cpp
