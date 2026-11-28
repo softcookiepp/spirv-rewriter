@@ -50,6 +50,7 @@
 #include <map>
 #include <set>
 #include <span>
+#include <utility>
 #include <vector>
 
 // Bring in spv_operand_type_t from SPIRV-Tools
@@ -78,28 +79,48 @@ namespace spirv_rewriter {
 class ImageSamplerRemapper {
 public:
     /// Construct a remapper for the given module.
-    explicit ImageSamplerRemapper(Module& module) noexcept;
+    explicit ImageSamplerRemapper(Module& module,
+                                  const std::map<uint32_t, std::map<uint32_t, uint32_t>>& set_mapping,
+                                  const std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>>& type_mapping) noexcept;
 
     /// Apply all remappings to the module.
     void apply() noexcept;
 
 private:
-    /// Image/Sampler opcodes we process.
-    static constexpr std::array<spv::Op, 7> IMAGE_OPCODES = {
-        spv::Op::OpImage,
-        spv::Op::OpSampledImage,
-        spv::Op::OpImageSampleExplicitLod,
-        spv::Op::OpImageSampleImplicitLod,
-        spv::Op::OpImageRead,
-        spv::Op::OpImageWrite,
-        spv::Op::OpImageQuerySize
+    /// Image/Sampler opcode -> descriptor operand layout.
+    struct OperandInfo {
+        uint32_t var_word_idx;       // word index of the descriptor variable ID
+        uint32_t sampler_word_idx;   // word index of the sampler ID (0 if none)
     };
+    static constexpr std::array<std::pair<spv::Op, OperandInfo>, 11> IMAGE_OPERAND_MAP = {{
+        // Image opcodes — descriptor variable at word[2]
+        {spv::Op::OpImage,                    {2, 0}},
+        // OpSampledImage: [type, result, image, sampler] -> image at word[2], sampler at word[3]
+        {spv::Op::OpSampledImage,             {2, 3}},
+        // Sparse image sampling (sample with LOD) — descriptor at word[2]
+        {spv::Op::OpImageSampleExplicitLod,   {2, 0}},
+        {spv::Op::OpImageSampleImplicitLod,   {2, 0}},
+        {spv::Op::OpImageSampleDrefExplicitLod,{2, 0}},
+        {spv::Op::OpImageSampleDrefImplicitLod,{2, 0}},
+        // Sparse image read — descriptor at word[2]
+        {spv::Op::OpImageSparseRead,          {2, 0}},
+        // Storage image read/write — descriptor at word[2]
+        {spv::Op::OpImageRead,               {2, 0}},
+        {spv::Op::OpImageWrite,              {2, 0}},
+        // Query size (no LOD) — descriptor at word[2]
+        {spv::Op::OpImageQuerySize,          {2, 0}},
+        {spv::Op::OpImageQuerySizeLod,       {2, 0}},
+    }};
 
     Module& module_;
     // old_type_ptr_id -> new_type_ptr_id (from DescriptorSetRemapper changes)
     std::map<uint32_t, uint32_t> type_ptr_remap_;
     // old_variable_id -> new_variable_id
     std::map<uint32_t, uint32_t> var_remap_;
+    // set -> (old_set -> new_set) mapping from DescriptorSetRemapper
+    const std::map<uint32_t, std::map<uint32_t, uint32_t>>& set_mapping_;
+    // type_opcode -> set -> (old_set -> new_set) mapping from DescriptorSetRemapper
+    const std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>>& type_mapping_;
 };
 
 } // namespace spirv_rewriter

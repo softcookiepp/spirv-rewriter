@@ -19,13 +19,17 @@
 #include "spirv_rewriter/spirv_rewriter_image_sampler_remapper.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace spirv_rewriter {
 
 // ── ImageSamplerRemapper ─────────────────────────────────────────────────
 
-ImageSamplerRemapper::ImageSamplerRemapper(Module& module) noexcept
-    : module_(module) {}
+ImageSamplerRemapper::ImageSamplerRemapper(
+    Module& module,
+    const std::map<uint32_t, std::map<uint32_t, uint32_t>>& set_mapping,
+    const std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>>& type_mapping) noexcept
+    : module_(module), set_mapping_(set_mapping), type_mapping_(type_mapping) {}
 
 void ImageSamplerRemapper::apply() noexcept {
     // Phase 1: Collect old OpTypePointer instructions that have DescriptorSet
@@ -44,10 +48,38 @@ void ImageSamplerRemapper::apply() noexcept {
         }
     }
 
-    // Phase 2: For each set, find the new type pointer (the one with set+1)
-    // and build the type pointer remapping.
-    for (auto& [set, old_ptr_ids] : old_type_ptrs_by_set) {
-        uint32_t new_set = set + 1;
+    // Phase 2: For each old set, find the new type pointer using the actual
+    // set_mapping_/type_mapping_ and build the type pointer remapping.
+    for (auto& [old_set, old_ptr_ids] : old_type_ptrs_by_set) {
+        uint32_t new_set = old_set;
+        bool mapped = false;
+
+        // Check type-specific mapping first (use a dummy opcode to get the set mapping)
+        if (auto it = type_mapping_.find(spv::Op::OpTypePointer); it != type_mapping_.end()) {
+            if (auto sit = it->second.find(old_set); sit != it->second.end()) {
+                for (auto& [k, v] : sit->second) {
+                    if (k == old_set) {
+                        new_set = v;
+                        mapped = true;
+                        break;
+                    }
+                }
+            }
+        }
+        // Fall back to set_mapping_ if no type-specific mapping
+        if (!mapped) {
+            if (auto it = set_mapping_.find(old_set); it != set_mapping_.end()) {
+                for (auto& [k, v] : it->second) {
+                    if (k == old_set) {
+                        new_set = v;
+                        mapped = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!mapped) continue;
+
         for (auto old_id : old_ptr_ids) {
             auto old_inst = module_.find_by_id(old_id);
             if (!old_inst) continue;
@@ -64,7 +96,7 @@ void ImageSamplerRemapper::apply() noexcept {
             // Find the new OpTypePointer with DescriptorSet = new_set and same storage class
             for (auto& new_inst : module_) {
                 if (new_inst->opcode() != spv::Op::OpTypePointer) continue;
-                if (new_inst->result_id() == old_id) continue; // skip self
+                if (new_inst->result_id() == old_id) continue;
 
                 auto new_desc_set = module_.find_decoration(
                     new_inst->result_id(), spv::DecorationDescriptorSet);
@@ -95,21 +127,19 @@ void ImageSamplerRemapper::apply() noexcept {
         // Find the variable that uses the new type pointer
         for (auto& var : module_) {
             if (var->opcode() != spv::Op::OpVariable) continue;
-            // Type is at word[1] for OpVariable
             if (var->words()[1] != new_ptr_id) continue;
 
-            // Find the variable that used the old type pointer (same descriptor set+binding)
+            // Find the variable that used the old type pointer (same set+binding)
             for (auto& old_var : module_) {
                 if (old_var->opcode() != spv::Op::OpVariable) continue;
                 if (old_var->words()[1] != old_ptr_id) continue;
 
-                // Verify same descriptor set and binding
                 auto old_ds = module_.find_decoration(old_var->result_id(),
                                                       spv::DecorationDescriptorSet);
                 auto new_ds = module_.find_decoration(new_ptr_inst->result_id(),
                                                       spv::DecorationDescriptorSet);
                 if (old_ds.empty() || new_ds.empty()) continue;
-                if (old_ds[0] != new_ds[0]) continue; // different set
+                if (old_ds[0] != new_ds[0]) continue;
 
                 auto old_bind = module_.find_decoration(old_var->result_id(),
                                                         spv::DecorationBinding);
@@ -125,31 +155,26 @@ void ImageSamplerRemapper::apply() noexcept {
     }
 
     // Phase 4: Update all image/sampler instructions.
-    for (spv::Op opcode : IMAGE_OPCODES) {
+    for (auto& [opcode, info] : IMAGE_OPERAND_MAP) {
         for (auto& inst : module_) {
             if (inst->opcode() != opcode) continue;
-
-            // Determine which operand holds the descriptor variable ID.
-            // Layout by opcode:
-            //   OpImage:                  [type, result, image, ...]  -> image at word[2]
-            //   OpSampledImage:           [type, result, image, sampler] -> image at word[2]
-            //   OpImageSampleExplicitLod: [type, result, sampled_img, coords, ...] -> sampled_img at word[2]
-            //   OpImageSample:            [type, result, sampled_img, coords, ...] -> sampled_img at word[2]
-            //   OpImageRead:              [type, result, image, ...] -> image at word[2]
-            //   OpImageWrite:             [type, result, image, ...] -> image at word[2]
-            //
-            // In all cases, the descriptor variable is at word index 2
-            // (the first operand after type and result IDs).
-
             if (inst->words().size() < 3) continue;
-            uint32_t var_id = inst->words()[2];
 
-            if (auto it = var_remap_.find(var_id); it != var_remap_.end()) {
-                module_.replace_operand(*inst, 0, it->second);
-                // Note: replace_operand uses operand index 0, which corresponds
-                // to the first operand in operands(). For all our opcodes,
-                // the descriptor variable is the first operand after
-                // type_id and result_id.
+            // Remap descriptor variable operand
+            if (info.var_word_idx < static_cast<uint32_t>(inst->words().size())) {
+                uint32_t var_id = inst->words()[info.var_word_idx];
+                if (auto it = var_remap_.find(var_id); it != var_remap_.end()) {
+                    module_.replace_operand(*inst, info.var_word_idx - 2, it->second);
+                }
+            }
+
+            // Remap sampler operand for OpSampledImage (and similar)
+            if (info.sampler_word_idx > 0 &&
+                info.sampler_word_idx < static_cast<uint32_t>(inst->words().size())) {
+                uint32_t sampler_id = inst->words()[info.sampler_word_idx];
+                if (auto it = var_remap_.find(sampler_id); it != var_remap_.end()) {
+                    module_.replace_operand(*inst, info.sampler_word_idx - 2, it->second);
+                }
             }
         }
     }

@@ -128,8 +128,9 @@ TEST(ImageSamplerRemapper, MapSetUpdatesSampledImage) {
     ds_remapper.map_set(0, 1);
     ds_remapper.apply();
 
-    // Then: remap image/sampler instructions
-    spirv_rewriter::ImageSamplerRemapper img_remapper(*module);
+    // Then: remap image/sampler instructions (pass remapper's mappings)
+    spirv_rewriter::ImageSamplerRemapper img_remapper(
+        *module, ds_remapper.set_mapping_, ds_remapper.type_mapping_);
     img_remapper.apply();
 
     // Find the OpSampledImage instruction (result_id=19)
@@ -141,6 +142,49 @@ TEST(ImageSamplerRemapper, MapSetUpdatesSampledImage) {
     // Original: OpSampledImage uses %13 (OpLoad of %uTexture at ID 12)
     // After remap: uTexture variable ID 12 → new variable ID 14 (which uses the new type pointer ID 13)
     EXPECT_NE(sampled_img->words()[2], 12u); // old uTexture variable ID
+}
+
+// Verify that the sampler operand (word[3]) in OpSampledImage is also remapped.
+// In the test shader, OpSampledImage (result=19) has:
+//   word[2] = image (OpLoad result, loads from variable ID 12)
+//   word[3] = sampler (OpLoad result, loads from variable ID 16)
+// After remapping set 0→1, both variable IDs should change.
+TEST(ImageSamplerRemapper, SamplerOperandRemapped) {
+    const auto data = make_image_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    const std::vector<uint32_t> ds0 = {0};
+    module->add_decoration(11u, spv::DecorationDescriptorSet, ds0);
+    module->add_decoration(15u, spv::DecorationDescriptorSet, ds0);
+    module->add_decoration(25u, spv::DecorationDescriptorSet, ds0);
+    module->add_decoration(37u, spv::DecorationDescriptorSet, ds0);
+
+    const std::vector<uint32_t> bind1 = {1};
+    module->add_decoration(11u, spv::DecorationBinding, bind1);
+    const std::vector<uint32_t> bind0 = {0};
+    module->add_decoration(15u, spv::DecorationBinding, bind0);
+    const std::vector<uint32_t> bind2 = {2};
+    module->add_decoration(25u, spv::DecorationBinding, bind2);
+    const std::vector<uint32_t> bind3 = {3};
+    module->add_decoration(37u, spv::DecorationBinding, bind3);
+
+    spirv_rewriter::DescriptorSetRemapper ds_remapper(*module);
+    ds_remapper.map_set(0, 1);
+    ds_remapper.apply();
+
+    spirv_rewriter::ImageSamplerRemapper img_remapper(
+        *module, ds_remapper.set_mapping_, ds_remapper.type_mapping_);
+    img_remapper.apply();
+
+    // Find OpSampledImage by scanning
+    auto sampled_img = module->find_first(spv::Op::OpSampledImage);
+    ASSERT_NE(sampled_img, nullptr);
+
+    // word[2] = image (was variable ID 12), should be remapped
+    EXPECT_NE(sampled_img->words()[2], 12u);
+    // word[3] = sampler (was variable ID 16), should also be remapped
+    EXPECT_NE(sampled_img->words()[3], 16u);
 }
 
 TEST(ImageSamplerRemapper, MapSetUpdatesImageWrite) {
@@ -168,7 +212,8 @@ TEST(ImageSamplerRemapper, MapSetUpdatesImageWrite) {
     ds_remapper.map_set(0, 1);
     ds_remapper.apply();
 
-    spirv_rewriter::ImageSamplerRemapper img_remapper(*module);
+    spirv_rewriter::ImageSamplerRemapper img_remapper(
+        *module, ds_remapper.set_mapping_, ds_remapper.type_mapping_);
     img_remapper.apply();
 
     // Find OpImageWrite (first opcode 0x63)
@@ -204,7 +249,8 @@ TEST(ImageSamplerRemapper, SerializeAfterRemap) {
     ds_remapper.map_set(0, 1);
     ds_remapper.apply();
 
-    spirv_rewriter::ImageSamplerRemapper img_remapper(*module);
+    spirv_rewriter::ImageSamplerRemapper img_remapper(
+        *module, ds_remapper.set_mapping_, ds_remapper.type_mapping_);
     img_remapper.apply();
 
     const auto serialized = module->serialize();
@@ -223,7 +269,9 @@ TEST(ImageSamplerRemapper, NoImageShader) {
     ASSERT_NE(module, nullptr);
 
     // Remap without any type pointer decorations — should be a no-op
-    spirv_rewriter::ImageSamplerRemapper img_remapper(*module);
+    std::map<uint32_t, std::map<uint32_t, uint32_t>> empty_set_map;
+    std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>> empty_type_map;
+    spirv_rewriter::ImageSamplerRemapper img_remapper(*module, empty_set_map, empty_type_map);
     img_remapper.apply();
 
     // The module should still be valid

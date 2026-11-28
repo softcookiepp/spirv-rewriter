@@ -313,12 +313,11 @@ public:
     /// Apply all configured mappings to the module.
     void apply() noexcept;
 
-private:
-    Module& module_;
-    // Set → old → new mapping
+    // Exposed for ImageSamplerRemapper to read mappings.
     std::map<uint32_t, std::map<uint32_t, uint32_t>> set_mapping_;
-    // Type opcode → set → old → new mapping
     std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>> type_mapping_;
+
+    Module& module_;
 };
 
 } // namespace spirv_rewriter
