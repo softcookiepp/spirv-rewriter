@@ -77,10 +77,15 @@ namespace spirv_rewriter {
  * Handles the following instructions:
  *   - OpImage (load from sampled image)
  *   - OpSampledImage (combine image + sampler)
- *   - OpImageSampleExplicitLod (sample with explicit LOD)
- *   - OpImageSample (sample with default LOD)
+ *   - OpImageSampleExplicitLod/ImplicitLod (sample with LOD)
+ *   - OpImageSampleDrefExplicitLod/ImplicitLod (sample with depth ref)
+ *   - OpImageSparseFetch/Gather/DrefGather (sparse texel access)
+ *   - OpImageSparseRead (sparse read without sampler)
  *   - OpImageRead (read from storage image)
  *   - OpImageWrite (write to storage image)
+ *   - OpImageQuerySize/SizeLod (query image dimensions)
+ *   - OpImageQueryLod (query mipmap level)
+ *   - OpImageQueryLevels/QuerySamples (query texture metadata)
  */
 class ImageSamplerRemapper {
 public:
@@ -98,7 +103,7 @@ private:
         uint32_t var_word_idx;       // word index of the descriptor variable ID
         uint32_t sampler_word_idx;   // word index of the sampler ID (0 if none)
     };
-    static constexpr std::array<std::pair<spv::Op, OperandInfo>, 11> IMAGE_OPERAND_MAP = {{
+    static constexpr std::array<std::pair<spv::Op, OperandInfo>, 17> IMAGE_OPERAND_MAP = {{
         // Image opcodes — descriptor variable at word[2]
         {spv::Op::OpImage,                    {2, 0}},
         // OpSampledImage: [type, result, image, sampler] -> image at word[2], sampler at word[3]
@@ -108,6 +113,10 @@ private:
         {spv::Op::OpImageSampleImplicitLod,   {2, 0}},
         {spv::Op::OpImageSampleDrefExplicitLod,{2, 0}},
         {spv::Op::OpImageSampleDrefImplicitLod,{2, 0}},
+        // Sparse image fetch/gather/drefGather — Image at word[2] (5+ word layout)
+        {spv::Op::OpImageSparseFetch,         {2, 0}},
+        {spv::Op::OpImageSparseGather,        {2, 0}},
+        {spv::Op::OpImageSparseDrefGather,    {2, 0}},
         // Sparse image read — descriptor at word[2]
         {spv::Op::OpImageSparseRead,          {2, 0}},
         // Storage image read — descriptor at word[2]
@@ -117,6 +126,11 @@ private:
         // Query size (no LOD) — descriptor at word[2]
         {spv::Op::OpImageQuerySize,          {2, 0}},
         {spv::Op::OpImageQuerySizeLod,       {2, 0}},
+        // Query LOD — Image at word[2], Sampler at word[3]
+        {spv::Op::OpImageQueryLod,           {2, 3}},
+        // Query levels/samples — Image at word[2]
+        {spv::Op::OpImageQueryLevels,        {2, 0}},
+        {spv::Op::OpImageQuerySamples,       {2, 0}},
     }};
 
     Module& module_;
