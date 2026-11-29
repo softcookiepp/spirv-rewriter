@@ -50,6 +50,9 @@
 // SPIRV-Headers opcodes (from SPIRV-Headers)
 #include <spirv/unified1/spirv.hpp>
 
+// SPIRV-Tools operand type (for storage class extraction)
+#include <spirv-tools/libspirv.h>
+
 namespace spirv_rewriter {
 
 // ── Forward declarations ─────────────────────────────────────────
@@ -435,6 +438,20 @@ uint32_t find_next_id(Module& module) noexcept;
  * @return true if the module is valid SPIR-V.
  */
 bool validate(const Module& module) noexcept;
+
+/**
+ * @brief Get the storage class operand value from an instruction.
+ * @param inst The instruction to inspect.
+ * @return Storage class value, or 0 if none found.
+ */
+uint32_t get_storage_class(const Instruction& inst) noexcept;
+
+/**
+ * @brief Check if a storage class represents a descriptor variable.
+ * @param sc Storage class value.
+ * @return true if the storage class is one of the descriptor types.
+ */
+bool is_descriptor_storage_class(uint32_t sc) noexcept;
 
 } // namespace spirv_rewriter
 

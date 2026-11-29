@@ -102,13 +102,8 @@ uint32_t DescriptorSetRemapper::find_existing_type_pointer(
     if (!orig_var || orig_var->type_id() == 0) return 0;
     const auto orig_ptr = module_.find_by_id(orig_var->type_id());
     if (!orig_ptr) return 0;
-    const auto orig_sc_op = std::find_if(
-        orig_ptr->operands().begin(), orig_ptr->operands().end(),
-        [](const Instruction::Operand& op) {
-            return op.type == spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS;
-        });
-    if (orig_sc_op == orig_ptr->operands().end()) return 0;
-    const uint32_t orig_sc = orig_sc_op->value;
+    const uint32_t orig_sc = get_storage_class(*orig_ptr);
+    if (orig_sc == 0) return 0;
 
     // Get pointee type from the type pointer (third operand word)
     const uint32_t orig_pointee = orig_ptr->words()[2];
@@ -121,31 +116,34 @@ uint32_t DescriptorSetRemapper::find_existing_type_pointer(
         }
     }
 
+    // Check if a variable using this type pointer has the new set.
+    // Extracted inner loop to reduce nesting depth.
+    auto matches_new_set = [&](uint32_t type_ptr_id) -> bool {
+        if (auto it = vars_by_type.find(type_ptr_id); it != vars_by_type.end()) {
+            for (const auto& var_id : it->second) {
+                const auto ds = module_.find_decoration(var_id, spv::DecorationDescriptorSet);
+                if (!ds.empty() && ds[0] == new_set_num) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
     for (const auto& inst : module_) {
         // Only consider original type pointers (skip newly-created ones)
         if (orig_tp_ids.find(inst->result_id()) == orig_tp_ids.end()) continue;
         if (inst->opcode() != spv::Op::OpTypePointer) continue;
 
         // Check storage class matches
-        const auto sc_op = std::find_if(
-            inst->operands().begin(), inst->operands().end(),
-            [](const Instruction::Operand& op) {
-                return op.type == spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS;
-            });
-        if (sc_op == inst->operands().end()) continue;
-        if (inst->words()[sc_op->offset] != orig_sc) continue;
+        if (get_storage_class(*inst) != orig_sc) continue;
 
         // Check pointee type matches
         if (inst->words()[2] != orig_pointee) continue;
 
         // Check if any variable using this type pointer has the new set
-        if (auto it = vars_by_type.find(inst->result_id()); it != vars_by_type.end()) {
-            for (const auto& var_id : it->second) {
-                const auto ds = module_.find_decoration(var_id, spv::DecorationDescriptorSet);
-                if (!ds.empty() && ds[0] == new_set_num) {
-                    return inst->result_id();
-                }
-            }
+        if (matches_new_set(inst->result_id())) {
+            return inst->result_id();
         }
     }
     return 0;
@@ -297,22 +295,11 @@ void DescriptorSetRemapper::apply() noexcept {
         if (inst->opcode() != spv::Op::OpVariable) continue;
 
         // Storage class is operand at word offset 3 for OpVariable
-        const auto& ops = inst->operands();
-        uint32_t storage_class = 0;
-        for (const auto& op : ops) {
-            if (op.type == spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS) {
-                storage_class = inst->words()[op.offset];
-                break;
-            }
-        }
+        const uint32_t storage_class = get_storage_class(*inst);
 
         // Only remap descriptor variables (UniformConstant, Uniform,
         // StorageBuffer, etc.)
-        if (storage_class != spv::StorageClassUniformConstant &&
-            storage_class != spv::StorageClassUniform &&
-            storage_class != spv::StorageClassStorageBuffer &&
-            storage_class != spv::StorageClassInput &&
-            storage_class != spv::StorageClassOutput) {
+        if (!is_descriptor_storage_class(storage_class)) {
             continue;
         }
 

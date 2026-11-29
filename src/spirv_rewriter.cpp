@@ -671,4 +671,22 @@ bool validate(const Module& module) noexcept {
     return result == SPV_SUCCESS;
 }
 
+uint32_t get_storage_class(const Instruction& inst) noexcept {
+    auto it = std::find_if(
+        inst.operands().begin(), inst.operands().end(),
+        [](const Instruction::Operand& op) {
+            return op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS);
+        });
+    return it != inst.operands().end() ? inst.words()[it->offset] : 0;
+}
+
+bool is_descriptor_storage_class(uint32_t sc) noexcept {
+    return sc == spv::StorageClassUniformConstant ||
+           sc == spv::StorageClassUniform ||
+           sc == spv::StorageClassStorageBuffer ||
+           sc == spv::StorageClassInput ||
+           sc == spv::StorageClassOutput;
+}
+
 } // namespace spirv_rewriter

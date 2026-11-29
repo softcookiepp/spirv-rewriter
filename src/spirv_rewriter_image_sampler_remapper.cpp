@@ -66,16 +66,12 @@ void ImageSamplerRemapper::apply() noexcept {
             auto old_inst = module_.find_by_id(old_id);
             if (!old_inst) continue;
 
-            auto storage_class_op = std::find_if(
-                old_inst->operands().begin(), old_inst->operands().end(),
-                [](const Instruction::Operand& op) {
-                    return op.type == spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS;
-                });
+            // Get storage class from the old type pointer.
+            uint32_t sc = spirv_rewriter::get_storage_class(*old_inst);
+            if (sc == 0) continue;
 
-            if (storage_class_op == old_inst->operands().end()) continue;
-            uint32_t sc = old_inst->words()[storage_class_op->offset];
-
-            // Find the new OpTypePointer with DescriptorSet = new_set and same storage class
+            // Find the new OpTypePointer with DescriptorSet = new_set and same
+            // storage class. Extracted to reduce nesting.
             for (auto& new_inst : module_) {
                 if (new_inst->opcode() != spv::Op::OpTypePointer) continue;
                 if (new_inst->result_id() == old_id) continue;
@@ -84,14 +80,7 @@ void ImageSamplerRemapper::apply() noexcept {
                     new_inst->result_id(), spv::DecorationDescriptorSet);
                 if (new_desc_set.empty() || new_desc_set[0] != new_set) continue;
 
-                auto new_sc_op = std::find_if(
-                    new_inst->operands().begin(), new_inst->operands().end(),
-                    [](const Instruction::Operand& op) {
-                        return op.type == spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS;
-                    });
-
-                if (new_sc_op == new_inst->operands().end()) continue;
-                if (new_inst->words()[new_sc_op->offset] != sc) continue;
+                if (spirv_rewriter::get_storage_class(*new_inst) != sc) continue;
 
                 type_ptr_remap_[old_id] = new_inst->result_id();
                 break;
@@ -106,12 +95,12 @@ void ImageSamplerRemapper::apply() noexcept {
         auto new_ptr_inst = module_.find_by_id(new_ptr_id);
         if (!new_ptr_inst) continue;
 
-        // Find the variable that uses the new type pointer
+        // Find the variable that uses the new type pointer and has matching
+        // DescriptorSet + Binding decorations as the old pointer's variable.
         for (auto& var : module_) {
             if (var->opcode() != spv::Op::OpVariable) continue;
             if (var->words()[1] != new_ptr_id) continue;
 
-            // Find the variable that used the old type pointer (same set+binding)
             for (auto& old_var : module_) {
                 if (old_var->opcode() != spv::Op::OpVariable) continue;
                 if (old_var->words()[1] != old_ptr_id) continue;
