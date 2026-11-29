@@ -20,12 +20,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+#include <algorithm>
+
+#include "spirv_rewriter/spirv_rewriter.hpp"
 #include "spirv_rewriter/spirv_rewriter_descriptor_set_remapper.hpp"
 
 #include <algorithm>
+
 #include <cstring>
 #include <functional>
-#include <iostream>
 #include <set>
 #include <spirv-tools/libspirv.h>
 
@@ -248,14 +251,11 @@ uint32_t DescriptorSetRemapper::create_variable(
 // ── Main apply ───────────────────────────────────────────────────────────────
 
 void DescriptorSetRemapper::apply() noexcept {
-    std::cerr << "=== apply() START ===\n";
     // Phase 1: Process all OpVariable instructions.
     // Update DescriptorSet/Binding decorations and collect variables by type
     // pointer.
-    std::map<uint32_t, std::vector<uint32_t>> vars_by_type;  // type_ptr_id →
-                                                              // [var_ids]
-    std::map<uint32_t, spv::Op> type_opcode_by_ptr;  // type_ptr_id →
-                                                      // type_opcode
+    std::map<uint32_t, std::vector<uint32_t>> vars_by_type;
+    std::map<uint32_t, spv::Op> type_opcode_by_ptr;
 
     for (auto& inst : module_) {
         if (inst->opcode() != spv::Op::OpVariable) continue;
@@ -333,14 +333,11 @@ void DescriptorSetRemapper::apply() noexcept {
         }
     }
 
-    std::cerr << "After Phase 1: vars_by_type size=" << vars_by_type.size() << std::endl;
-
     // Phase 2: Create new OpTypePointer instructions for each remapped set.
     // We need to ensure: old type pointer has set=old_set,
     // new type pointer has set=new_set. This lets ImageSamplerRemapper
     // find both correctly.
-    std::map<uint32_t, uint32_t> old_ptr_to_new_ptr;  // old type_ptr_id → new
-                                                       // type_ptr_id
+    std::map<uint32_t, uint32_t> old_ptr_to_new_ptr;  // old type_ptr_id → new type_ptr_id
     std::map<uint32_t, uint32_t> type_ptr_old_set;  // type_ptr_id → old_set
 
     // Collect original type pointer IDs (those in vars_by_type)
@@ -422,9 +419,6 @@ void DescriptorSetRemapper::apply() noexcept {
         // Check if there's already an existing type pointer with the new set
         const uint32_t existing_new_ptr = find_existing_type_pointer(
             new_set_num, static_cast<uint32_t>(type_opcode), vit->second, orig_tp_ids);
-
-        std::cerr << "  ptr_id=" << ptr_id << " old_set=" << old_set_num
-                  << " new_set=" << new_set_num << " existing=" << existing_new_ptr << std::endl;
 
         if (existing_new_ptr > 0) {
             old_ptr_to_new_ptr[ptr_id] = existing_new_ptr;

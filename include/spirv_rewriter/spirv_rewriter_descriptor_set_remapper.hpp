@@ -44,15 +44,20 @@
 #ifndef SPIRV_REWRITER_DESCRIPTOR_SET_REMAPPER_HPP
 #define SPIRV_REWRITER_DESCRIPTOR_SET_REMAPPER_HPP
 
-#include "spirv_rewriter/spirv_rewriter.hpp"
-
+#include <algorithm>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <span>
+#include <spirv/unified1/spirv.hpp>
 #include <utility>
 #include <vector>
 
-namespace spirv_rewriter {
+// Provides full Module and Instruction definitions when included from outside
+// the spirv_rewriter namespace. When included from inside (by spirv_rewriter.hpp),
+// the guard prevents reprocessing but the types are already visible in the
+// enclosing namespace scope.
+#include "spirv_rewriter/spirv_rewriter.hpp"
 
 // ── DescriptorSetRemapper ─────────────────────────────────────────────────
 
@@ -122,7 +127,5 @@ private:
                              uint32_t new_set_num,
                              const std::span<const uint32_t>& old_bind);
 };
-
-} // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_DESCRIPTOR_SET_REMAPPER_HPP

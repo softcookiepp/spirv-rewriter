@@ -45,12 +45,16 @@
 #ifndef SPIRV_REWRITER_HPP
 #define SPIRV_REWRITER_HPP
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // SPIRV-Headers opcodes (from SPIRV-Headers)
@@ -98,6 +102,8 @@ public:
 
 private:
     friend class Module;
+    friend class DescriptorSetRemapper;
+    friend class ImageSamplerRemapper;
     explicit Instruction(const uint32_t word_count);
 
     /// Set the result ID.
@@ -260,6 +266,8 @@ public:
 
     // ── Friends ──────────────────────────────────────────────────
     friend bool validate(const Module& module) noexcept;
+    friend class DescriptorSetRemapper;
+    friend class EntryPointRemapper;
 
 private:
     uint32_t version_;
@@ -270,6 +278,11 @@ private:
     std::vector<int32_t> id_map_;
 };
 
+// Remappers — include their individual headers for full API
+#include "spirv_rewriter_descriptor_set_remapper.hpp"
+#include "spirv_rewriter_image_sampler_remapper.hpp"
+#include "spirv_rewriter_entry_point_remapper.hpp"
+
 // ── Free functions ─────────────────────────────────────────────────────
 
 /**
@@ -279,47 +292,8 @@ private:
  */
 bool validate(const Module& module) noexcept;
 
-// ── Descriptor set remapper ─────────────────────────────────────────────
-
-/**
- * @brief Remap descriptor set/binding numbers in a SPIR-V module.
- *
- * Walks all OpVariable instructions, finds their DescriptorSet/Binding
- * decorations, and remaps them according to the configured mappings.
- *
- * Usage:
- * @code
- * auto module = spirv_rewriter::load("shader.spv");
- * DescriptorSetRemapper remapper(*module);
- * remapper.map_set(0, 1);                        // remap set 0 → set 1
- * remapper.map_descriptor(spv::DescriptorTypeSampledImage, 2, 3);
- *                                                   // only sampled images
- * remapper.apply();
- * module->save("remapped.spv");
- * @endcode
- */
-class DescriptorSetRemapper {
-public:
-    /// Construct a remapper for the given module.
-    explicit DescriptorSetRemapper(Module& module) noexcept;
-
-    /// Remap all descriptor sets: old_set → new_set.
-    void map_set(uint32_t old_set, uint32_t new_set) noexcept;
-
-    /// Remap a specific descriptor type: opcode of the type instruction → old_set → new_set.
-    void map_descriptor(uint32_t type_opcode, uint32_t old_set,
-                        uint32_t new_set) noexcept;
-
-    /// Apply all configured mappings to the module.
-    void apply() noexcept;
-
-    // Exposed for ImageSamplerRemapper to read mappings.
-    std::map<uint32_t, std::map<uint32_t, uint32_t>> set_mapping_;
-    std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>> type_mapping_;
-
-    Module& module_;
-};
-
 } // namespace spirv_rewriter
+
+// ── Project structure
 
 #endif // SPIRV_REWRITER_HPP

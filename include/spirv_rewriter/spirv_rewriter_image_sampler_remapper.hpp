@@ -44,19 +44,23 @@
 #ifndef SPIRV_REWRITER_IMAGE_SAMPLER_REMAPPERS_HPP
 #define SPIRV_REWRITER_IMAGE_SAMPLER_REMAPPERS_HPP
 
-#include "spirv_rewriter/spirv_rewriter.hpp"
-
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <span>
 #include <utility>
 #include <vector>
 
+// SPIRV opcodes
+#include <spirv/unified1/spirv.hpp>
+
 // Bring in spv_operand_type_t from SPIRV-Tools
 #include <spirv-tools/libspirv.h>
 
-namespace spirv_rewriter {
+// Provides full Module and Instruction definitions
+#include "spirv_rewriter/spirv_rewriter.hpp"
 
 // ── ImageSamplerRemapper ─────────────────────────────────────────────────
 
@@ -122,7 +126,5 @@ private:
     // type_opcode -> set -> (old_set -> new_set) mapping from DescriptorSetRemapper
     const std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>>& type_mapping_;
 };
-
-} // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_IMAGE_SAMPLER_REMAPPERS_HPP

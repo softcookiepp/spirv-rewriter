@@ -20,7 +20,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+#include <algorithm>
+
+#include "spirv_rewriter/spirv_rewriter.hpp"
 #include "spirv_rewriter/spirv_rewriter_entry_point_remapper.hpp"
+
+#include <algorithm>
 
 namespace spirv_rewriter {
 

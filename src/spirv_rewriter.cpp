@@ -20,11 +20,14 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+#include <algorithm>
+
 #include "spirv_rewriter/spirv_rewriter.hpp"
+
+#include <algorithm>
 
 #include <spirv-tools/libspirv.h>
 
-#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -494,124 +497,6 @@ bool validate(const Module& module) noexcept {
     if (diagnostic) spvDiagnosticDestroy(diagnostic);
     spvContextDestroy(context);
     return result == SPV_SUCCESS;
-}
-
-// ── DescriptorSetRemapper ──────────────────────────────────────────────
-
-DescriptorSetRemapper::DescriptorSetRemapper(Module& module) noexcept
-    : module_(module) {}
-
-void DescriptorSetRemapper::map_set(uint32_t old_set, uint32_t new_set) noexcept {
-    set_mapping_[old_set][old_set] = new_set;
-}
-
-void DescriptorSetRemapper::map_descriptor(
-    uint32_t type_opcode, uint32_t old_set, uint32_t new_set) noexcept {
-    type_mapping_[type_opcode][old_set][old_set] = new_set;
-}
-
-void DescriptorSetRemapper::apply() noexcept {
-    for (auto& inst : module_) {
-        if (inst->opcode() != spv::Op::OpVariable) continue;
-
-        // Storage class is operand at word offset 3 for OpVariable
-        const auto& ops = inst->operands();
-        uint32_t storage_class = 0;
-        for (const auto& op : ops) {
-            if (op.type == spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS) {
-                storage_class = inst->words()[op.offset];
-                break;
-            }
-        }
-
-        // Only remap descriptor variables (UniformConstant, Uniform, StorageBuffer, etc.)
-        if (storage_class != spv::StorageClassUniformConstant &&
-            storage_class != spv::StorageClassUniform &&
-            storage_class != spv::StorageClassStorageBuffer &&
-            storage_class != spv::StorageClassInput &&
-            storage_class != spv::StorageClassOutput) {
-            continue;
-        }
-
-        // Determine type opcode from the variable's type
-        uint32_t type_opcode = spv::Op::OpTypeSampledImage;
-        if (inst->type_id() != 0) {
-            auto type_inst = module_.find_by_id(inst->type_id());
-            if (type_inst) {
-                type_opcode = type_inst->opcode();
-            }
-        }
-
-        // Get DescriptorSet and Binding decorations
-        auto desc_set_decor = module_.find_decoration(inst->result_id(),
-                                                      spv::DecorationDescriptorSet);
-        auto bind_decor = module_.find_decoration(inst->result_id(),
-                                                   spv::DecorationBinding);
-        if (desc_set_decor.empty()) continue;
-
-        const uint32_t old_set_num = desc_set_decor[0];
-        uint32_t new_set_num = old_set_num;
-        bool mapped = false;
-
-        // Check type-specific mapping first
-        if (auto it = type_mapping_.find(type_opcode); it != type_mapping_.end()) {
-            if (auto sit = it->second.find(old_set_num); sit != it->second.end()) {
-                for (auto& [old, nw] : sit->second) {
-                    if (old == old_set_num) {
-                        new_set_num = nw;
-                        mapped = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if (!mapped) {
-            if (auto it = set_mapping_.find(old_set_num);
-                it != set_mapping_.end()) {
-                for (auto& [old, nw] : it->second) {
-                    if (old == old_set_num) {
-                        new_set_num = nw;
-                        mapped = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if (!mapped) continue; // No mapping for this set
-
-        // Update the DescriptorSet decoration
-        if (old_set_num != new_set_num) {
-            // Find the OpDecorate for DescriptorSet on this ID
-            for (auto& di : module_) {
-                if (di->opcode() != spv::Op::OpDecorate) continue;
-                if (di->words().size() < 3) continue;
-                if (di->words()[1] != inst->result_id()) continue;
-                if (di->words()[2] != static_cast<uint32_t>(spv::DecorationDescriptorSet)) continue;
-                // Update the operand at word[3]
-                di->mutable_words()[3] = new_set_num;
-                break;
-            }
-        }
-
-        // Update Binding decoration if we also mapped it
-        if (!bind_decor.empty()) {
-            const uint32_t old_bind = bind_decor[0];
-            uint32_t new_bind = old_bind;
-
-            // Simple: remap binding numbers sequentially
-            new_bind = static_cast<uint32_t>(old_bind + 100);
-
-            if (old_bind != new_bind) {
-                for (auto& di : module_) {
-                    if (di->opcode() != spv::Op::OpDecorate) continue;
-                    if (di->words()[1] != inst->result_id()) continue;
-                    if (di->words()[2] != static_cast<uint32_t>(spv::DecorationBinding)) continue;
-                    di->mutable_words()[3] = new_bind;
-                    break;
-                }
-            }
-        }
-    }
 }
 
 } // namespace spirv_rewriter

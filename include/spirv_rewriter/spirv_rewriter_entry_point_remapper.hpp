@@ -46,12 +46,14 @@
 #ifndef SPIRV_REWRITER_ENTRY_POINT_REMAPPER_HPP
 #define SPIRV_REWRITER_ENTRY_POINT_REMAPPER_HPP
 
-#include "spirv_rewriter/spirv_rewriter.hpp"
-
+#include <algorithm>
+#include <cstdint>
 #include <map>
 #include <set>
+#include <spirv/unified1/spirv.hpp>
 
-namespace spirv_rewriter {
+// Provides full Module and Instruction definitions
+#include "spirv_rewriter/spirv_rewriter.hpp"
 
 /**
  * @brief Remap OpEntryPoint interface operand IDs after variable remapping.
@@ -100,7 +102,5 @@ private:
     Module& module_;
     std::map<uint32_t, uint32_t> var_remap_;
 };
-
-} // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_ENTRY_POINT_REMAPPER_HPP
