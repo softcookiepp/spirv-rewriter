@@ -36,30 +36,47 @@ if (spirv_rewriter::validate(*module)) {
 
 ## Building
 
+### Prerequisites
+
+- **C++20** compiler (GCC 11+, Clang 14+, MSVC 19.30+)
+- **CMake 3.20+**
+- **Git** (for submodules)
+
+### Quick build
+
 ```bash
+# 1. Clone with submodules
+git clone --recursive https://github.com/<you>/spirv-rewriter.git
+cd spirv-rewriter
+
+# 2. If you already cloned, fetch submodules
+git submodule update --init --recursive
+
+# 3. Configure and build
 mkdir build && cd build
 cmake .. -DCMAKE_BUILD_TYPE=Release
-cmake --build .
-ctest
+cmake --build . -j$(nproc)
+
+# 4. Run tests
+ctest --output-on-failure
 ```
 
 ### Dependencies
 
-- **C++20** compiler (GCC 11+, Clang 14+, MSVC 19.30+)
-- **CMake 3.20+**
-- **SPIRV-Headers** (fetched automatically)
-- **SPIRV-Tools** (fetched automatically)
-- **Google Test** (fetched automatically for tests)
+All third-party dependencies are vendored as Git submodules under `third_party/`:
 
-### Pre-built dependencies
+| Dependency | Purpose |
+|---|---|
+| **SPIRV-Headers** | SPIR-V grammar and header definitions |
+| **SPIRV-Tools** | Parsing, validation, and binary utilities |
+| **Google Test** | Test framework (only built when tests are enabled) |
 
-To use system-installed SPIRV-Tools instead of FetchContent:
+### Build options
 
-```bash
-cmake .. -DSPIRV_REWRITER_FETCH_SPIRV=OFF
-```
-
-You'll need the SPIRV-Tools CMake config on your `CMAKE_PREFIX_PATH`.
+| Option | Default | Description |
+|---|---|---|
+| `SPIRV_REWRITER_BUILD_TESTS` | `ON` | Build and install Google Test + run tests |
+| `CMAKE_BUILD_TYPE` | `Release` | Build type (`Release`, `Debug`, `RelWithDebInfo`) |
 
 ## Project structure
 
