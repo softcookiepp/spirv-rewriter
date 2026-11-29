@@ -184,12 +184,150 @@ public:
     std::shared_ptr<const Instruction> find_first(spv::Op opcode) const noexcept;
     std::shared_ptr<Instruction> find_first(spv::Op opcode) noexcept;
 
+    /**
+     * @brief Find all instructions matching an opcode.
+     * @return Vector of shared_ptr to all matching instructions.
+     */
+    std::vector<std::shared_ptr<const Instruction>>
+        find_all(spv::Op opcode) const noexcept;
+
+    /**
+     * @brief Find all instructions matching an opcode (mutable).
+     * @return Vector of shared_ptr to all matching instructions.
+     */
+    std::vector<std::shared_ptr<Instruction>> find_all_mut(spv::Op opcode) noexcept;
+
+    /**
+     * @brief Find first instruction matching a predicate.
+     * @param predicate Lambda receiving const Instruction&.
+     * @return Instruction on success, empty shared_ptr if not found.
+     */
+    template<typename Pred>
+    std::shared_ptr<Instruction> find_if(Pred&& predicate) noexcept {
+        for (auto& inst : instructions_) {
+            if (predicate(*inst)) {
+                return std::shared_ptr<Instruction>(inst.get(),
+                    [](Instruction*) {});
+            }
+        }
+        return nullptr;
+    }
+
+    /**
+     * @brief Find first instruction matching a predicate (const).
+     * @param predicate Lambda receiving const Instruction&.
+     * @return Instruction on success, empty shared_ptr if not found.
+     */
+    template<typename Pred>
+    std::shared_ptr<const Instruction> find_if(Pred&& predicate) const noexcept {
+        for (const auto& inst : instructions_) {
+            if (predicate(*inst)) {
+                return std::shared_ptr<const Instruction>(inst.get(),
+                    [](Instruction*) {});
+            }
+        }
+        return nullptr;
+    }
+
+    /**
+     * @brief Find all instructions matching a predicate.
+     * @param predicate Lambda receiving const Instruction&.
+     * @return Vector of shared_ptr to all matching instructions.
+     */
+    template<typename Pred>
+    std::vector<std::shared_ptr<const Instruction>>
+        find_all_if(Pred&& predicate) const noexcept {
+        std::vector<std::shared_ptr<const Instruction>> results;
+        for (const auto& inst : instructions_) {
+            if (predicate(*inst)) {
+                results.push_back(
+                    std::shared_ptr<const Instruction>(inst.get(),
+                        [](Instruction*) {}));
+            }
+        }
+        return results;
+    }
+
+    /**
+     * @brief Remove instructions matching a predicate.
+     * @param predicate Lambda receiving const Instruction&.
+     * @return Number of instructions removed.
+     */
+    template<typename Pred>
+    size_t remove_if(Pred&& predicate) noexcept {
+        size_t count = 0;
+        for (auto it = instructions_.begin(); it != instructions_.end(); ) {
+            if (predicate(**it)) {
+                const auto erased = this->erase(it);
+                it = erased;
+                ++count;
+            } else {
+                ++it;
+            }
+        }
+        return count;
+    }
+
     /// Erase instruction by iterator. Returns iterator to next.
-    auto erase(std::vector<std::unique_ptr<Instruction>>::iterator it) noexcept;
+    std::vector<std::unique_ptr<Instruction>>::iterator
+        erase(std::vector<std::unique_ptr<Instruction>>::iterator it) noexcept;
 
     /// Insert instruction before iterator.
-    auto insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
+    std::vector<std::unique_ptr<Instruction>>::iterator
+        insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
                 std::unique_ptr<Instruction> inst);
+
+    /**
+     * @brief Erase instruction by result ID.
+     * @param id SPIR-V ID to erase.
+     * @return true if an instruction with this ID was found and erased.
+     */
+    bool erase_by_id(uint32_t id) noexcept;
+
+    /**
+     * @brief Find all instructions that reference a specific SPIR-V ID.
+     *
+     * Scans result_id, type_id, and all operand words of every instruction.
+     * Useful for finding uses of a variable or type before renaming/removing it.
+     *
+     * @param id SPIR-V ID to search for.
+     * @return Vector of shared_ptr to all referencing instructions.
+     */
+    std::vector<std::shared_ptr<const Instruction>>
+        find_all_referencing(uint32_t id) const noexcept;
+
+    /**
+     * @brief Find all instructions that reference a specific SPIR-V ID (mutable).
+     */
+    std::vector<std::shared_ptr<Instruction>>
+        find_all_referencing_mut(uint32_t id) noexcept;
+
+    /**
+     * @brief Create a new instruction from raw words.
+     *
+     * The words vector must start with the SPIR-V word:
+     *   [opcode+count << 16 | opcode, result_id, type_id, ...operands]
+     *
+     * The caller retains ownership; use @c insert() to add to the module.
+     *
+     * @param words Raw SPIR-V words for the instruction.
+     * @return New Instruction on success, nullptr on invalid input.
+     */
+    static std::unique_ptr<Instruction> create_instruction(
+        std::span<const uint32_t> words);
+
+    /**
+     * @brief Remap all ID references within an instruction.
+     *
+     * Walks the instruction's result_id, type_id, and operand words,
+     * replacing any occurrence of @p old_id with @p new_id.
+     *
+     * @param inst Instruction whose ID references to remap.
+     * @param old_id ID to replace.
+     * @param new_id Replacement ID.
+     */
+    void remap_id_references(Instruction& inst, uint32_t old_id,
+                             uint32_t new_id) noexcept;
 
     // ── Instruction mutation ─────────────────────────────────────
 

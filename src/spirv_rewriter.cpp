@@ -272,7 +272,8 @@ std::shared_ptr<const Instruction> Module::find_first(spv::Op opcode) const noex
 }
 
 auto Module::erase(
-    std::vector<std::unique_ptr<Instruction>>::iterator it) noexcept {
+    std::vector<std::unique_ptr<Instruction>>::iterator it) noexcept
+    -> std::vector<std::unique_ptr<Instruction>>::iterator {
     // Invalidate id_map entries for this instruction
     const auto idx =
         static_cast<int32_t>(std::distance(instructions_.begin(), it));
@@ -286,7 +287,8 @@ auto Module::erase(
 }
 
 auto Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
-                    std::unique_ptr<Instruction> inst) {
+                    std::unique_ptr<Instruction> inst)
+    -> std::vector<std::unique_ptr<Instruction>>::iterator {
     // Update id_map for inserted instruction
     if (inst->result_id() < id_map_.size()) {
         id_map_[inst->result_id()] =
@@ -338,13 +340,192 @@ void Module::modify_instruction(
     }
 }
 
-void Module::replace_operand(Instruction& inst, size_t operand_index,
-                             uint32_t value) noexcept {
+
+
+void Module::replace_operand(Instruction& inst, const size_t operand_index,
+                             const uint32_t value) noexcept {
     const auto& ops = inst.operands();
     if (operand_index >= ops.size()) return;
 
     const uint32_t offset = ops[operand_index].offset;
     inst.mutable_words()[offset] = value;
+}
+
+// ── find_all ──────────────────────────────────────────────────────────
+
+std::vector<std::shared_ptr<const Instruction>>
+Module::find_all(const spv::Op opcode) const noexcept {
+    std::vector<std::shared_ptr<const Instruction>> results;
+    for (const auto& inst : instructions_) {
+        if (inst->opcode() == opcode) {
+            results.push_back(
+                std::shared_ptr<const Instruction>(inst.get(), [](Instruction*) {}));
+        }
+    }
+    return results;
+}
+
+std::vector<std::shared_ptr<Instruction>>
+Module::find_all_mut(const spv::Op opcode) noexcept {
+    std::vector<std::shared_ptr<Instruction>> results;
+    for (auto& inst : instructions_) {
+        if (inst->opcode() == opcode) {
+            results.push_back(std::shared_ptr<Instruction>(inst.get(),
+                [](Instruction*) {}));
+        }
+    }
+    return results;
+}
+
+// ── erase_by_id ───────────────────────────────────────────────────────
+
+bool Module::erase_by_id(const uint32_t id) noexcept {
+    if (id < id_map_.size() && id_map_[id] >= 0) {
+        const int32_t idx = id_map_[id];
+        if (idx >= 0 && static_cast<uint32_t>(idx) < instructions_.size()) {
+            // Verify the instruction at this index actually has the expected
+            // result_id (id_map_ entries may be stale after insertions)
+            if (instructions_[idx]->result_id() != id) {
+                id_map_[id] = -1;
+                return false;
+            }
+            erase(instructions_.begin() + idx);
+            return true;
+        }
+    }
+    return false;
+}
+
+// ── find_all_referencing ─────────────────────────────────────────────
+
+std::vector<std::shared_ptr<const Instruction>>
+Module::find_all_referencing(const uint32_t id) const noexcept {
+    std::vector<std::shared_ptr<const Instruction>> results;
+    for (const auto& inst : instructions_) {
+        if (inst->result_id() == id || inst->type_id() == id) {
+            results.push_back(
+                std::shared_ptr<const Instruction>(inst.get(), [](Instruction*) {}));
+            continue;
+        }
+        // Scan operand words
+        const auto& ops = inst->operands();
+        for (const auto& op : ops) {
+            if (op.value == id) {
+                results.push_back(
+                    std::shared_ptr<const Instruction>(inst.get(), [](Instruction*) {}));
+                break;
+            }
+        }
+    }
+    return results;
+}
+
+std::vector<std::shared_ptr<Instruction>>
+Module::find_all_referencing_mut(const uint32_t id) noexcept {
+    std::vector<std::shared_ptr<Instruction>> results;
+    for (auto& inst : instructions_) {
+        if (inst->result_id() == id || inst->type_id() == id) {
+            results.push_back(std::shared_ptr<Instruction>(inst.get(),
+                [](Instruction*) {}));
+            continue;
+        }
+        const auto& ops = inst->operands();
+        for (const auto& op : ops) {
+            if (op.value == id) {
+                results.push_back(std::shared_ptr<Instruction>(inst.get(),
+                    [](Instruction*) {}));
+                break;
+            }
+        }
+    }
+    return results;
+}
+
+// ── create_instruction ───────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+Module::create_instruction(const std::span<const uint32_t> words) {
+    if (words.size() < 2) return nullptr;
+
+    const uint32_t raw = words[0];
+    const uint32_t opcode_val = raw & 0xFFFF;
+    const uint32_t word_count_raw = raw >> 16;
+
+    // word_count_raw may encode just the count, or count|opcode
+    uint32_t word_count = word_count_raw;
+    if (word_count < 2) {
+        word_count = static_cast<uint32_t>(words.size());
+    }
+
+    if (word_count < 2 || word_count != words.size()) {
+        return nullptr;
+    }
+
+    auto inst = std::unique_ptr<Instruction>(new Instruction(word_count));
+    std::memcpy(inst->words_.data(), words.data(), word_count * sizeof(uint32_t));
+
+    inst->opcode_ = static_cast<uint32_t>(opcode_val);
+    inst->result_id_ = (word_count > 1) ? words[1] : 0u;
+    inst->type_id_ = (word_count > 2) ? words[2] : 0u;
+
+    return inst;
+}
+
+// ── remap_id_references ──────────────────────────────────────────────
+
+void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
+                                 const uint32_t new_id) noexcept {
+    if (old_id == new_id) return;
+
+    // Update id_map_ for old -> new result_id change
+    if (inst.result_id_ == old_id) {
+        // Clear old entry
+        if (old_id < id_map_.size()) {
+            id_map_[old_id] = -1;
+        }
+        // Set new entry (resize id_map if needed)
+        if (new_id >= id_map_.size()) {
+            id_map_.resize(new_id + 1, -1);
+        }
+        // Find instruction's current index
+        const int32_t idx =
+            static_cast<int32_t>(std::distance(instructions_.begin(),
+                std::find_if(instructions_.begin(), instructions_.end(),
+                    [&inst](const auto& p) { return p.get() == &inst; })));
+        if (idx >= 0) {
+            id_map_[new_id] = idx;
+        }
+        // Update bound if needed
+        if (new_id >= bound_) {
+            bound_ = new_id + 1;
+        }
+    }
+
+    std::span<uint32_t> w = inst.mutable_words();
+
+    // Update cached result_id and raw words
+    if (inst.result_id_ == old_id) {
+        inst.set_result_id(new_id);
+        if (w.size() > 1) {
+            w[1] = new_id;
+        }
+    }
+
+    // Update cached type_id
+    if (inst.type_id_ == old_id) {
+        inst.set_type_id(new_id);
+        if (w.size() > 2) {
+            w[2] = new_id;
+        }
+    }
+
+    // Update all operand words
+    for (auto& op : inst.operands_) {
+        if (op.value == old_id) {
+            w[op.offset] = new_id;
+            op.value = new_id;
+        }
+    }
 }
 
 void Module::add_decoration(uint32_t target_id, spv::Decoration decor,

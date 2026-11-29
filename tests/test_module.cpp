@@ -380,6 +380,201 @@ TEST(DescriptorSetRemapper, SerializeAfterRemap) {
     std::filesystem::remove(tmp_path);
 }
 
+
+// ─── find_all ──────────────────────────────────────────────────────────
+
+TEST(SPIRVModule, FindAllOpcode) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // OpDecorate appears multiple times in a real shader
+    auto decores = module->find_all(spv::Op::OpDecorate);
+    EXPECT_GT(decores.size(), 1u);
+
+    // OpNop should not appear
+    auto nops = module->find_all(spv::Op::OpNop);
+    EXPECT_TRUE(nops.empty());
+
+    // Mutable version
+    auto decores_mut = module->find_all_mut(spv::Op::OpDecorate);
+    EXPECT_EQ(decores_mut.size(), decores.size());
+}
+
+// ─── find_if ───────────────────────────────────────────────────────────
+
+TEST(SPIRVModule, FindIfPredicate) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Find first OpVariable
+    auto var = module->find_if([](const spirv_rewriter::Instruction& i) {
+        return i.opcode() == spv::Op::OpVariable;
+    });
+    ASSERT_NE(var, nullptr);
+    EXPECT_EQ(var->opcode(), spv::Op::OpVariable);
+
+    // Find first with no match
+    auto not_found = module->find_if([](const spirv_rewriter::Instruction& i) {
+        return i.opcode() == spv::Op::OpLine;
+    });
+    EXPECT_EQ(not_found, nullptr);
+}
+
+// ─── find_all_if ───────────────────────────────────────────────────────
+
+TEST(SPIRVModule, FindAllIfPredicate) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Find all instructions with a result_id
+    auto with_id = module->find_all_if([](const spirv_rewriter::Instruction& i) {
+        return i.result_id() != 0;
+    });
+    EXPECT_GT(with_id.size(), 0u);
+
+    // Find all OpTypePointer instructions
+    auto type_ptrs = module->find_all_if([](const spirv_rewriter::Instruction& i) {
+        return i.opcode() == spv::Op::OpTypePointer;
+    });
+    EXPECT_GT(type_ptrs.size(), 0u);
+}
+
+// ─── erase_by_id ───────────────────────────────────────────────────────
+
+TEST(SPIRVModule, EraseById) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // OpVariable has result_id=10
+    const uint32_t var_id = 10u;
+    auto var = module->find_by_id(var_id);
+    ASSERT_NE(var, nullptr);
+
+    const size_t before = module->instructions().size();
+    EXPECT_TRUE(module->erase_by_id(var_id));
+    EXPECT_EQ(module->instructions().size(), before - 1);
+
+    // Erasing same ID again should return false
+    EXPECT_FALSE(module->erase_by_id(var_id));
+
+    // Erasing non-existent ID
+    EXPECT_FALSE(module->erase_by_id(99999));
+
+    // OpMemoryModel should still exist
+    auto mm = module->find_first(spv::Op::OpMemoryModel);
+    ASSERT_NE(mm, nullptr);
+}
+
+// ─── find_all_referencing ─────────────────────────────────────────────
+
+TEST(SPIRVModule, FindAllReferencing) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // ID 10 is the OpVariable. Find all instructions referencing it.
+    auto refs = module->find_all_referencing(10u);
+    EXPECT_GT(refs.size(), 0u);
+
+    // The OpVariable instruction itself references its own result_id
+    bool found_self = false;
+    for (const auto& r : refs) {
+        if (r->result_id() == 10u) {
+            found_self = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(found_self);
+
+    // ID 99999 should have no references
+    auto refs_none = module->find_all_referencing(99999u);
+    EXPECT_TRUE(refs_none.empty());
+}
+
+TEST(SPIRVModule, FindAllReferencingMut) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    auto refs = module->find_all_referencing_mut(10u);
+    EXPECT_GT(refs.size(), 0u);
+}
+
+// ─── create_instruction ────────────────────────────────────────────────
+
+TEST(SPIRVModule, CreateInstruction) {
+    // OpNop: word_count=2, opcode=OpNop, no result_id
+    // SPIR-V words: [word_count|opcode, 0(result_id)]
+    constexpr uint32_t words[] = {0x00020000u, 0u};
+    auto inst = spirv_rewriter::Module::create_instruction(
+        std::span<const uint32_t>(words, 2));
+    EXPECT_NE(inst, nullptr);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpNop);
+    EXPECT_EQ(inst->result_id(), 0u);
+    EXPECT_EQ(inst->word_count(), 2u);
+}
+
+TEST(SPIRVModule, CreateInstructionBadInput) {
+    // Too short
+    constexpr uint32_t short_words[] = {0x00010000u};
+    auto bad = spirv_rewriter::Module::create_instruction(
+        std::span<const uint32_t>(short_words, 1));
+    EXPECT_EQ(bad, nullptr);
+}
+
+// ─── remap_id_references ───────────────────────────────────────────────
+
+TEST(SPIRVModule, RemapIdReferences) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Find the OpVariable (ID 10)
+    auto var = module->find_by_id(10u);
+    ASSERT_NE(var, nullptr);
+
+    // Remap ID 10 -> 99 in the variable itself
+    module->remap_id_references(*var, 10u, 99u);
+
+    // The variable's words[1] should now be 99
+    EXPECT_EQ(var->words()[1], 99u);
+
+    // Should be findable by new ID
+    auto found = module->find_by_id(99u);
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ(found->opcode(), spv::Op::OpVariable);
+
+    // Old ID should no longer be found
+    EXPECT_EQ(module->find_by_id(10u), nullptr);
+}
+
+// ─── remove_if ─────────────────────────────────────────────────────────
+
+TEST(SPIRVModule, RemoveIfPredicate) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    const size_t before = module->instructions().size();
+
+    // Remove all OpLine instructions (if any)
+    const size_t removed = module->remove_if([](const spirv_rewriter::Instruction& i) {
+        return i.opcode() == spv::Op::OpLine;
+    });
+
+    // Verify no OpLine instructions remain
+    auto lines = module->find_all(spv::Op::OpLine);
+    EXPECT_TRUE(lines.empty());
+
+    // Instruction count decreased by exactly the number removed
+    EXPECT_EQ(module->instructions().size(), before - removed);
+}
+
+// ─── validation ─────────────────────────────────────────────────────────
 // ─── validation ──────────────────────────────────────────────────────────
 
 TEST(SPIRVModule, Validate) {
