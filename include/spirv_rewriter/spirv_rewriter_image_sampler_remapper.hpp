@@ -110,9 +110,10 @@ private:
         {spv::Op::OpImageSampleDrefImplicitLod,{2, 0}},
         // Sparse image read — descriptor at word[2]
         {spv::Op::OpImageSparseRead,          {2, 0}},
-        // Storage image read/write — descriptor at word[2]
+        // Storage image read — descriptor at word[2]
         {spv::Op::OpImageRead,               {2, 0}},
-        {spv::Op::OpImageWrite,              {2, 0}},
+        // Storage image write — Image operand at word[1] (no Result Type)
+        {spv::Op::OpImageWrite,              {1, 0}},
         // Query size (no LOD) — descriptor at word[2]
         {spv::Op::OpImageQuerySize,          {2, 0}},
         {spv::Op::OpImageQuerySizeLod,       {2, 0}},

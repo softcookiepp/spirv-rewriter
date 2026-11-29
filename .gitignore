@@ -12,3 +12,6 @@ third_party/*/build/
 # OS
 .DS_Store
 Thumbs.db
+
+# Specification used for reference
+docs/SPIRV-spec-unified1.pdf
