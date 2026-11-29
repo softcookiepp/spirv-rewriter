@@ -188,7 +188,9 @@ void DescriptorSetRemapper::remap_variable_binding(
     if (old_bind.empty()) return;
 
     const uint32_t old_bind_num = old_bind[0];
-    const uint32_t new_bind_num = static_cast<uint32_t>(old_bind_num + 100);
+    // Binding offset: shift binding numbers by this amount when remapping
+    constexpr uint32_t kBindingOffset = 100;
+    const uint32_t new_bind_num = static_cast<uint32_t>(old_bind_num + kBindingOffset);
     if (old_bind_num == new_bind_num) return;
 
     for (auto& di : module_) {
