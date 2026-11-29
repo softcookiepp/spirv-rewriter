@@ -89,6 +89,14 @@ public:
     /// Apply all configured mappings to the module.
     void apply() noexcept;
 
+    /// Look up the mapped new set number for an opcode/set pair.
+    /// Checks type_mapping_ first (for type-specific overrides), then set_mapping_.
+    /// Returns new_set if a mapping exists, otherwise returns old_set unchanged.
+    static uint32_t find_mapped_set(const std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>>& type_mapping,
+                                    const std::map<uint32_t, std::map<uint32_t, uint32_t>>& set_mapping,
+                                    uint32_t type_opcode,
+                                    uint32_t old_set) noexcept;
+
     // Exposed for ImageSamplerRemapper to read mappings.
     std::map<uint32_t, std::map<uint32_t, uint32_t>> set_mapping_;
     std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>> type_mapping_;
@@ -125,6 +133,10 @@ private:
     uint32_t create_variable(Instruction& var_inst, uint32_t new_type_id,
                              uint32_t new_set_num,
                              const std::span<const uint32_t>& old_bind);
+
+    /// Look up the mapped new set number for an opcode/set pair.
+    /// Convenience overload that uses this remapper's own mappings.
+    uint32_t find_mapped_set(uint32_t type_opcode, uint32_t old_set) const noexcept;
 };
 
 } // namespace spirv_rewriter

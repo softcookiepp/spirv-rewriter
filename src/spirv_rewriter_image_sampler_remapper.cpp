@@ -56,34 +56,11 @@ void ImageSamplerRemapper::apply() noexcept {
     // Phase 2: For each old set, find the new type pointer using the actual
     // set_mapping_/type_mapping_ and build the type pointer remapping.
     for (auto& [old_set, old_ptr_ids] : old_type_ptrs_by_set) {
-        uint32_t new_set = old_set;
-        bool mapped = false;
-
-        // Check type-specific mapping first (use a dummy opcode to get the set mapping)
-        if (auto it = type_mapping_.find(spv::Op::OpTypePointer); it != type_mapping_.end()) {
-            if (auto sit = it->second.find(old_set); sit != it->second.end()) {
-                for (auto& [k, v] : sit->second) {
-                    if (k == old_set) {
-                        new_set = v;
-                        mapped = true;
-                        break;
-                    }
-                }
-            }
-        }
-        // Fall back to set_mapping_ if no type-specific mapping
-        if (!mapped) {
-            if (auto it = set_mapping_.find(old_set); it != set_mapping_.end()) {
-                for (auto& [k, v] : it->second) {
-                    if (k == old_set) {
-                        new_set = v;
-                        mapped = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if (!mapped) continue;
+        // Use the shared mapping lookup from DescriptorSetRemapper
+        const uint32_t new_set = DescriptorSetRemapper::find_mapped_set(
+            type_mapping_, set_mapping_,
+            static_cast<uint32_t>(spv::Op::OpTypePointer), old_set);
+        if (new_set == old_set) continue;
 
         for (auto old_id : old_ptr_ids) {
             auto old_inst = module_.find_by_id(old_id);

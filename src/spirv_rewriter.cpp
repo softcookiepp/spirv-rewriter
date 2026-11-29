@@ -241,17 +241,49 @@ static Instruction* find_first_impl(spv::Op opcode, const Vec& vec) noexcept {
     return nullptr;
 }
 
+template<typename Vec>
+static Instruction* find_by_id_impl(uint32_t id, const Vec& vec,
+                                     const std::vector<int32_t>& id_map) noexcept {
+    if (id < id_map.size() && id_map[id] >= 0) {
+        return vec[id_map[id]].get();
+    }
+    return nullptr;
+}
+
+template<typename Vec>
+static std::vector<std::shared_ptr<Instruction>> find_all_impl(spv::Op opcode,
+    const Vec& vec) noexcept {
+    std::vector<std::shared_ptr<Instruction>> results;
+    for (auto& inst : vec) {
+        if (inst->opcode() == opcode) {
+            results.push_back(std::shared_ptr<Instruction>(inst.get(),
+                [](Instruction*) {}));
+        }
+    }
+    return results;
+}
+
+template<typename Vec, typename Ptr>
+static std::vector<Ptr> find_all_impl(spv::Op opcode,
+    const Vec& vec) noexcept {
+    std::vector<Ptr> results;
+    for (auto& inst : vec) {
+        if (inst->opcode() == opcode) {
+            results.push_back(Ptr(inst.get(), [](Instruction*) {}));
+        }
+    }
+    return results;
+}
+
 std::shared_ptr<Instruction> Module::find_by_id(const uint32_t id) noexcept {
-    if (id < id_map_.size() && id_map_[id] >= 0) {
-        auto* ptr = instructions_[id_map_[id]].get();
+    if (Instruction* ptr = find_by_id_impl(id, instructions_, id_map_)) {
         return std::shared_ptr<Instruction>(ptr, [](Instruction*) {});
     }
     return nullptr;
 }
 
 std::shared_ptr<const Instruction> Module::find_by_id(const uint32_t id) const noexcept {
-    if (id < id_map_.size() && id_map_[id] >= 0) {
-        auto* ptr = instructions_[id_map_[id]].get();
+    if (Instruction* ptr = find_by_id_impl(id, instructions_, id_map_)) {
         return std::shared_ptr<const Instruction>(ptr, [](Instruction*) {});
     }
     return nullptr;
@@ -355,23 +387,34 @@ void Module::replace_operand(Instruction& inst, const size_t operand_index,
 
 std::vector<std::shared_ptr<const Instruction>>
 Module::find_all(const spv::Op opcode) const noexcept {
-    std::vector<std::shared_ptr<const Instruction>> results;
-    for (const auto& inst : instructions_) {
-        if (inst->opcode() == opcode) {
-            results.push_back(
-                std::shared_ptr<const Instruction>(inst.get(), [](Instruction*) {}));
-        }
-    }
-    return results;
+    return find_all_impl<std::vector<std::unique_ptr<Instruction>>,
+                         std::shared_ptr<const Instruction>>(opcode, instructions_);
 }
 
 std::vector<std::shared_ptr<Instruction>>
 Module::find_all_mut(const spv::Op opcode) noexcept {
-    std::vector<std::shared_ptr<Instruction>> results;
-    for (auto& inst : instructions_) {
-        if (inst->opcode() == opcode) {
-            results.push_back(std::shared_ptr<Instruction>(inst.get(),
+    return find_all_impl<std::vector<std::unique_ptr<Instruction>>,
+                         std::shared_ptr<Instruction>>(opcode, instructions_);
+}
+
+template<typename Vec, typename Ptr>
+static std::vector<Ptr> find_all_referencing_impl(
+    const uint32_t id, const Vec& vec) noexcept {
+    std::vector<Ptr> results;
+    for (auto& inst : vec) {
+        if (inst->result_id() == id || inst->type_id() == id) {
+            results.push_back(Ptr(inst.get(),
                 [](Instruction*) {}));
+            continue;
+        }
+        // Scan operand words
+        const auto& ops = inst->operands();
+        for (const auto& op : ops) {
+            if (op.value == id) {
+                results.push_back(Ptr(inst.get(),
+                    [](Instruction*) {}));
+                break;
+            }
         }
     }
     return results;
@@ -398,47 +441,32 @@ bool Module::erase_by_id(const uint32_t id) noexcept {
 
 // ── find_all_referencing ─────────────────────────────────────────────
 
+// Find the first instruction matching (OpDecorate, target_id, decor)
+// Returns iterator to it, or end() if not found.
+static std::vector<std::unique_ptr<Instruction>>::iterator
+find_decoration_it(std::vector<std::unique_ptr<Instruction>>& vec,
+                   uint32_t target_id, spv::Decoration decor) noexcept {
+    for (auto it = vec.begin(); it != vec.end(); ++it) {
+        auto& inst = *it;
+        if (inst->opcode() != spv::Op::OpDecorate) continue;
+        if (inst->words().size() < 3) continue;
+        if (inst->words()[1] != target_id) continue;
+        if (inst->words()[2] != static_cast<uint32_t>(decor)) continue;
+        return it;
+    }
+    return vec.end();
+}
+
 std::vector<std::shared_ptr<const Instruction>>
 Module::find_all_referencing(const uint32_t id) const noexcept {
-    std::vector<std::shared_ptr<const Instruction>> results;
-    for (const auto& inst : instructions_) {
-        if (inst->result_id() == id || inst->type_id() == id) {
-            results.push_back(
-                std::shared_ptr<const Instruction>(inst.get(), [](Instruction*) {}));
-            continue;
-        }
-        // Scan operand words
-        const auto& ops = inst->operands();
-        for (const auto& op : ops) {
-            if (op.value == id) {
-                results.push_back(
-                    std::shared_ptr<const Instruction>(inst.get(), [](Instruction*) {}));
-                break;
-            }
-        }
-    }
-    return results;
+    return find_all_referencing_impl<std::vector<std::unique_ptr<Instruction>>,
+                                      std::shared_ptr<const Instruction>>(id, instructions_);
 }
 
 std::vector<std::shared_ptr<Instruction>>
 Module::find_all_referencing_mut(const uint32_t id) noexcept {
-    std::vector<std::shared_ptr<Instruction>> results;
-    for (auto& inst : instructions_) {
-        if (inst->result_id() == id || inst->type_id() == id) {
-            results.push_back(std::shared_ptr<Instruction>(inst.get(),
-                [](Instruction*) {}));
-            continue;
-        }
-        const auto& ops = inst->operands();
-        for (const auto& op : ops) {
-            if (op.value == id) {
-                results.push_back(std::shared_ptr<Instruction>(inst.get(),
-                    [](Instruction*) {}));
-                break;
-            }
-        }
-    }
-    return results;
+    return find_all_referencing_impl<std::vector<std::unique_ptr<Instruction>>,
+                                      std::shared_ptr<Instruction>>(id, instructions_);
 }
 
 // ── create_instruction ───────────────────────────────────────────────
@@ -531,14 +559,10 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
 void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
                             std::span<const uint32_t> operands) {
     // Check if an existing OpDecorate matches
-    for (auto& inst : instructions_) {
-        if (inst->opcode() != spv::Op::OpDecorate) continue;
-
-        // OpDecorate: words[1] = target_id (spirv-tools sets result_id=0 for decorations)
-        if (inst->words()[1] != target_id) continue;
-        if (inst->words()[2] != static_cast<uint32_t>(decor)) continue;
-
+    auto it = find_decoration_it(instructions_, target_id, decor);
+    if (it != instructions_.end()) {
         // Found matching decoration — append additional operands
+        auto& inst = *it;
         for (const auto val : operands) {
             const uint32_t offset = static_cast<uint32_t>(inst->words_.size());
             inst->words_.push_back(val);
@@ -571,16 +595,16 @@ void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
     }
 
     // Insert after OpMemoryModel (which is typically near the start)
-    auto it = instructions_.begin();
-    for (; it != instructions_.end(); ++it) {
-        if ((*it)->opcode() == spv::Op::OpMemoryModel) {
-            ++it;
+    auto mm_it = instructions_.begin();
+    for (; mm_it != instructions_.end(); ++mm_it) {
+        if (*mm_it && (*mm_it)->opcode() == spv::Op::OpMemoryModel) {
+            ++mm_it;
             break;
         }
     }
     const auto insert_pos = static_cast<int32_t>(
-        std::distance(instructions_.begin(), it));
-    insert(it, std::move(new_inst));
+        std::distance(instructions_.begin(), mm_it));
+    insert(mm_it, std::move(new_inst));
 
     // Shift all id_map_ entries after insertion point
     for (auto& entry : id_map_) {
@@ -591,12 +615,8 @@ void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
 }
 
 bool Module::remove_decoration(uint32_t target_id, spv::Decoration decor) {
-    for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
-        if (it->get()->opcode() != spv::Op::OpDecorate) continue;
-        // OpDecorate: words[1] = target_id (spirv-tools sets result_id=0)
-        if (it->get()->words()[1] != target_id) continue;
-        if (it->get()->words()[2] != static_cast<uint32_t>(decor)) continue;
-
+    auto it = find_decoration_it(instructions_, target_id, decor);
+    if (it != instructions_.end()) {
         erase(it);
         return true;
     }

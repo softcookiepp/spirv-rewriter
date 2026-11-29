@@ -247,6 +247,39 @@ uint32_t DescriptorSetRemapper::create_variable(
     return new_var_id;
 }
 
+// ── Mapping lookup ─────────────────────────────────────────────────────
+
+uint32_t DescriptorSetRemapper::find_mapped_set(
+    const std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>>& type_mapping,
+    const std::map<uint32_t, std::map<uint32_t, uint32_t>>& set_mapping,
+    const uint32_t type_opcode,
+    const uint32_t old_set) noexcept {
+    // Check type-specific mapping first (for type-specific overrides)
+    if (auto type_it = type_mapping.find(type_opcode); type_it != type_mapping.end()) {
+        if (auto set_it = type_it->second.find(old_set); set_it != type_it->second.end()) {
+            for (const auto& [key, new_set] : set_it->second) {
+                if (key == old_set) {
+                    return new_set;
+                }
+            }
+        }
+    }
+    // Fall back to general set mapping
+    if (auto it = set_mapping.find(old_set); it != set_mapping.end()) {
+        for (const auto& [key, new_set] : it->second) {
+            if (key == old_set) {
+                return new_set;
+            }
+        }
+    }
+    return old_set;  // No mapping found — return unchanged
+}
+
+uint32_t DescriptorSetRemapper::find_mapped_set(
+    const uint32_t type_opcode, const uint32_t old_set) const noexcept {
+    return find_mapped_set(type_mapping_, set_mapping_, type_opcode, old_set);
+}
+
 // ── Main apply ───────────────────────────────────────────────────────────────
 
 void DescriptorSetRemapper::apply() noexcept {
@@ -290,36 +323,8 @@ void DescriptorSetRemapper::apply() noexcept {
         if (desc_set_decor.empty()) continue;
 
         const uint32_t old_set_num = desc_set_decor[0];
-        uint32_t new_set_num = old_set_num;
-        bool mapped = false;
-
-        // Check type-specific mapping first
-        if (const auto type_it = type_mapping_.find(type_opcode);
-            type_it != type_mapping_.end()) {
-            if (const auto set_it = type_it->second.find(old_set_num);
-                set_it != type_it->second.end()) {
-                for (const auto& [old_set, new_set] : set_it->second) {
-                    if (old_set == old_set_num) {
-                        new_set_num = new_set;
-                        mapped = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if (!mapped) {
-            if (const auto set_it = set_mapping_.find(old_set_num);
-                set_it != set_mapping_.end()) {
-                for (const auto& [old_set, new_set] : set_it->second) {
-                    if (old_set == old_set_num) {
-                        new_set_num = new_set;
-                        mapped = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if (!mapped) continue;  // No mapping for this set
+        const uint32_t new_set_num = find_mapped_set(type_opcode, old_set_num);
+        if (new_set_num == old_set_num) continue;  // No mapping for this set
 
         // Update variable decorations in-place
         remap_variable_set(*inst, new_set_num);
@@ -380,36 +385,9 @@ void DescriptorSetRemapper::apply() noexcept {
         if (!found_set) continue;
 
         // Look up mapping for this type opcode and set
-        uint32_t new_set_num = old_set_num;
-        bool mapped = false;
-
-        if (const auto type_it = type_mapping_.find(
-                static_cast<uint32_t>(type_opcode));
-            type_it != type_mapping_.end()) {
-            if (const auto set_it = type_it->second.find(old_set_num);
-                set_it != type_it->second.end()) {
-                for (const auto& [old_set, new_set] : set_it->second) {
-                    if (old_set == old_set_num) {
-                        new_set_num = new_set;
-                        mapped = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if (!mapped) {
-            if (const auto set_it = set_mapping_.find(old_set_num);
-                set_it != set_mapping_.end()) {
-                for (const auto& [old_set, new_set] : set_it->second) {
-                    if (old_set == old_set_num) {
-                        new_set_num = new_set;
-                        mapped = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if (!mapped) continue;
+        const uint32_t new_set_num = find_mapped_set(
+            static_cast<uint32_t>(type_opcode), old_set_num);
+        if (new_set_num == old_set_num) continue;
 
         // Check if we already created a new type pointer for this set
         // (multiple variables may share the same type pointer)
