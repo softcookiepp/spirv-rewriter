@@ -206,9 +206,10 @@ void DescriptorSetRemapper::remap_variable_binding(
     if (old_bind.empty()) return;
 
     const uint32_t old_bind_num = old_bind[0];
-    // Binding offset: shift binding numbers by this amount when remapping
-    constexpr uint32_t kBindingOffset = 100;
-    const uint32_t new_bind_num = static_cast<uint32_t>(old_bind_num + kBindingOffset);
+    // Shift binding numbers to avoid collision with originals (common bindings
+    // are 0..99, so shifting by 100 keeps remapped bindings well-separated).
+    constexpr uint32_t kBindingRemapShift = 100;
+    const uint32_t new_bind_num = static_cast<uint32_t>(old_bind_num + kBindingRemapShift);
     if (old_bind_num == new_bind_num) return;
 
     find_and_update_decoration(module_, var_inst.result_id(),
