@@ -23,9 +23,6 @@
 #include <algorithm>
 
 #include "spirv_rewriter/spirv_rewriter.hpp"
-#include "spirv_rewriter/spirv_rewriter_entry_point_remapper.hpp"
-
-#include <algorithm>
 
 namespace spirv_rewriter {
 

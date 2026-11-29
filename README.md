@@ -83,16 +83,43 @@ All third-party dependencies are vendored as Git submodules under `third_party/`
 ```
 include/
     spirv_rewriter/
-        spirv_rewriter.hpp      # Public API
+        spirv_rewriter.hpp              # Main umbrella header (includes all)
+        spirv_rewriter_core.hpp         # Core types: Instruction, Module
+        spirv_rewriter_descriptor_set_remapper.hpp
+        spirv_rewriter_entry_point_remapper.hpp
+        spirv_rewriter_image_sampler_remapper.hpp
 src/
-    spirv_rewriter.cpp          # Implementation
+    spirv_rewriter.cpp                  # Core implementation
+    spirv_rewriter_descriptor_set_remapper.cpp
+    spirv_rewriter_entry_point_remapper.cpp
+    spirv_rewriter_image_sampler_remapper.cpp
 tests/
-    main.cpp                    # GTest entry point
-    test_module.cpp             # Module tests
+    main.cpp                            # GTest entry point
+    test_module.cpp                     # Module + DescriptorSetRemapper tests
+    test_image_sampler.cpp              # ImageSamplerRemapper tests
 CMakeLists.txt
 LICENSE
 README.md
 ```
+
+### Header dependency graph
+
+```
+spirv_rewriter_core.hpp           (stdlib + spirv.hpp only)
+        ↑
+spirv_rewriter.hpp               (includes core + all remappers)
+        ↑
+spirv_rewriter_*_remapper.hpp    (each includes core independently)
+```
+
+- **`spirv_rewriter_core.hpp`** — Standalone header; no project dependencies.
+  Use this when you only need `Instruction` and `Module`.
+- **`spirv_rewriter.hpp`** — Pulls in everything.
+- **`spirv_rewriter_*_remapper.hpp`** — Each header independently includes
+  `spirv_rewriter_core.hpp`; no circular dependencies between remappers.
+- **Namespace policy** — All headers and source files use a single
+  `namespace spirv_rewriter` wrapper. Standard library types (`std::`) are
+  provided by core's includes at global scope before the namespace opens.
 
 ## Design principles
 

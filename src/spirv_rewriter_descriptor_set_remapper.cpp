@@ -23,9 +23,6 @@
 #include <algorithm>
 
 #include "spirv_rewriter/spirv_rewriter.hpp"
-#include "spirv_rewriter/spirv_rewriter_descriptor_set_remapper.hpp"
-
-#include <algorithm>
 
 #include <cstring>
 #include <functional>

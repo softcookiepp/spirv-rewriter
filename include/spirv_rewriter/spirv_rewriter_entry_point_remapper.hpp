@@ -52,8 +52,10 @@
 #include <set>
 #include <spirv/unified1/spirv.hpp>
 
-// Provides full Module and Instruction definitions
-#include "spirv_rewriter/spirv_rewriter.hpp"
+// Bring in core Module and Instruction definitions
+namespace spirv_rewriter {
+
+#include "spirv_rewriter/spirv_rewriter_core.hpp"
 
 /**
  * @brief Remap OpEntryPoint interface operand IDs after variable remapping.
@@ -102,5 +104,7 @@ private:
     Module& module_;
     std::map<uint32_t, uint32_t> var_remap_;
 };
+
+} // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_ENTRY_POINT_REMAPPER_HPP

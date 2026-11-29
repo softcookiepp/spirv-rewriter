@@ -21,10 +21,9 @@
 // SOFTWARE.
 
 #include <algorithm>
+#include <cstddef>
 
 #include "spirv_rewriter/spirv_rewriter.hpp"
-
-#include <algorithm>
 
 #include <spirv-tools/libspirv.h>
 

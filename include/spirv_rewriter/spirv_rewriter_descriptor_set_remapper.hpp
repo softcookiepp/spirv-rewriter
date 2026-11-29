@@ -53,11 +53,10 @@
 #include <utility>
 #include <vector>
 
-// Provides full Module and Instruction definitions when included from outside
-// the spirv_rewriter namespace. When included from inside (by spirv_rewriter.hpp),
-// the guard prevents reprocessing but the types are already visible in the
-// enclosing namespace scope.
-#include "spirv_rewriter/spirv_rewriter.hpp"
+// Bring in core Module and Instruction definitions
+namespace spirv_rewriter {
+
+#include "spirv_rewriter/spirv_rewriter_core.hpp"
 
 // ── DescriptorSetRemapper ─────────────────────────────────────────────────
 
@@ -127,5 +126,7 @@ private:
                              uint32_t new_set_num,
                              const std::span<const uint32_t>& old_bind);
 };
+
+} // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_DESCRIPTOR_SET_REMAPPER_HPP
