@@ -47,6 +47,34 @@ void DescriptorSetRemapper::map_descriptor(const uint32_t type_opcode,
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+// Find next unused ID from id_map_, update bound_.
+uint32_t find_next_id(Module& module) noexcept {
+    uint32_t id = module.bound_;
+    while (id < module.id_map_.size() && module.id_map_[id] >= 0) {
+        ++id;
+    }
+    if (id >= module.id_map_.size()) {
+        module.id_map_.resize(id + 1, -1);
+    }
+    module.bound_ = id + 1;
+    return id;
+}
+
+// Find first OpDecorate for target_id with the given decoration kind, update operand[3].
+static bool find_and_update_decoration(Module& module, uint32_t target_id,
+                                       spv::Decoration decor_kind,
+                                       uint32_t new_value) noexcept {
+    for (auto& di : module) {
+        if (di->opcode() != spv::Op::OpDecorate) continue;
+        if (di->words().size() < 4) continue;
+        if (di->words()[1] != target_id) continue;
+        if (di->words()[2] != static_cast<uint32_t>(decor_kind)) continue;
+        di->mutable_words()[3] = new_value;
+        return true;
+    }
+    return false;
+}
+
 uint32_t DescriptorSetRemapper::find_variable_set(const uint32_t var_id) const {
     const auto ds_decor = module_.find_decoration(var_id, spv::DecorationDescriptorSet);
     if (ds_decor.empty()) return 0;
@@ -80,10 +108,18 @@ uint32_t DescriptorSetRemapper::find_existing_type_pointer(
             return op.type == spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS;
         });
     if (orig_sc_op == orig_ptr->operands().end()) return 0;
-    const uint32_t orig_sc = orig_ptr->words()[orig_sc_op->offset];
+    const uint32_t orig_sc = orig_sc_op->value;
 
     // Get pointee type from the type pointer (third operand word)
     const uint32_t orig_pointee = orig_ptr->words()[2];
+
+    // Pre-collect variables by type_id for efficient lookup
+    std::map<uint32_t, std::vector<uint32_t>> vars_by_type;
+    for (const auto& var : module_) {
+        if (var->opcode() == spv::Op::OpVariable && var_set.count(var->result_id())) {
+            vars_by_type[var->type_id()].push_back(var->result_id());
+        }
+    }
 
     for (const auto& inst : module_) {
         // Only consider original type pointers (skip newly-created ones)
@@ -102,15 +138,13 @@ uint32_t DescriptorSetRemapper::find_existing_type_pointer(
         // Check pointee type matches
         if (inst->words()[2] != orig_pointee) continue;
 
-        // Check if a variable using this type pointer has the new set
-        for (const auto& var : module_) {
-            if (var->opcode() != spv::Op::OpVariable) continue;
-            if (var->type_id() != inst->result_id()) continue;
-            if (var_set.find(var->result_id()) == var_set.end()) continue;
-            const auto ds = module_.find_decoration(var->result_id(),
-                                                     spv::DecorationDescriptorSet);
-            if (!ds.empty() && ds[0] == new_set_num) {
-                return inst->result_id();
+        // Check if any variable using this type pointer has the new set
+        if (auto it = vars_by_type.find(inst->result_id()); it != vars_by_type.end()) {
+            for (const auto& var_id : it->second) {
+                const auto ds = module_.find_decoration(var_id, spv::DecorationDescriptorSet);
+                if (!ds.empty() && ds[0] == new_set_num) {
+                    return inst->result_id();
+                }
             }
         }
     }
@@ -123,15 +157,7 @@ uint32_t DescriptorSetRemapper::create_type_pointer(const uint32_t ptr_id,
     if (!inst) return 0;
 
     // Find next available ID
-    uint32_t new_ptr_id = module_.bound_;
-    while (new_ptr_id < module_.id_map_.size() &&
-           module_.id_map_[new_ptr_id] >= 0) {
-        ++new_ptr_id;
-    }
-    module_.bound_ = new_ptr_id + 1;
-    if (new_ptr_id >= module_.id_map_.size()) {
-        module_.id_map_.resize(new_ptr_id + 1, -1);
-    }
+    const uint32_t new_ptr_id = find_next_id(module_);
 
     // Copy the original type pointer instruction
     auto new_inst =
@@ -171,16 +197,8 @@ uint32_t DescriptorSetRemapper::create_type_pointer(const uint32_t ptr_id,
 
 void DescriptorSetRemapper::remap_variable_set(Instruction& var_inst,
                                                 const uint32_t new_set_num) {
-    // Find and update the DescriptorSet decoration
-    for (auto& di : module_) {
-        if (di->opcode() != spv::Op::OpDecorate) continue;
-        if (di->words().size() < 3) continue;
-        if (di->words()[1] != var_inst.result_id()) continue;
-        if (di->words()[2] != static_cast<uint32_t>(spv::DecorationDescriptorSet))
-            continue;
-        di->mutable_words()[3] = new_set_num;
-        return;
-    }
+    find_and_update_decoration(module_, var_inst.result_id(),
+                               spv::DecorationDescriptorSet, new_set_num);
 }
 
 void DescriptorSetRemapper::remap_variable_binding(
@@ -193,15 +211,8 @@ void DescriptorSetRemapper::remap_variable_binding(
     const uint32_t new_bind_num = static_cast<uint32_t>(old_bind_num + kBindingOffset);
     if (old_bind_num == new_bind_num) return;
 
-    for (auto& di : module_) {
-        if (di->opcode() != spv::Op::OpDecorate) continue;
-        if (di->words().size() < 3) continue;
-        if (di->words()[1] != var_inst.result_id()) continue;
-        if (di->words()[2] != static_cast<uint32_t>(spv::DecorationBinding))
-            continue;
-        di->mutable_words()[3] = new_bind_num;
-        return;
-    }
+    find_and_update_decoration(module_, var_inst.result_id(),
+                               spv::DecorationBinding, new_bind_num);
 }
 
 uint32_t DescriptorSetRemapper::create_variable(
@@ -214,18 +225,10 @@ uint32_t DescriptorSetRemapper::create_variable(
                 var_inst.words_.size() * sizeof(uint32_t));
 
     // Find next available ID
-    uint32_t new_var_id = module_.bound_;
-    while (new_var_id < module_.id_map_.size() &&
-           module_.id_map_[new_var_id] >= 0) {
-        ++new_var_id;
-    }
+    const uint32_t new_var_id = find_next_id(module_);
     new_var->result_id_ = new_var_id;
     new_var->words_[1] = new_var_id;
     new_var->type_id_ = new_type_id;
-    module_.bound_ = new_var_id + 1;
-    if (new_var_id >= module_.id_map_.size()) {
-        module_.id_map_.resize(new_var_id + 1, -1);
-    }
 
     // Append at end
     const auto idx = static_cast<int32_t>(std::distance(
@@ -256,8 +259,8 @@ uint32_t DescriptorSetRemapper::find_mapped_set(
     const uint32_t old_set) noexcept {
     // Check type-specific mapping first (for type-specific overrides)
     if (auto type_it = type_mapping.find(type_opcode); type_it != type_mapping.end()) {
-        if (auto set_it = type_it->second.find(old_set); set_it != type_it->second.end()) {
-            for (const auto& [key, new_set] : set_it->second) {
+        if (auto it = type_it->second.find(old_set); it != type_it->second.end()) {
+            for (const auto& [key, new_set] : it->second) {
                 if (key == old_set) {
                     return new_set;
                 }

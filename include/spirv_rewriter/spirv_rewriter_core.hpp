@@ -52,7 +52,7 @@
 
 namespace spirv_rewriter {
 
-// ── Instruction ──────────────────────────────────────────────────────────
+// ── Forward declarations ─────────────────────────────────────────
 
 /**
  * @brief A single parsed SPIR-V instruction.
@@ -397,6 +397,9 @@ public:
     friend bool validate(const Module& module) noexcept;
     friend class DescriptorSetRemapper;
     friend class EntryPointRemapper;
+    friend void update_id_map_entry(Module& mod, uint32_t old_id,
+                                    uint32_t new_id, const Instruction& inst) noexcept;
+    friend uint32_t find_next_id(Module& module) noexcept;
 
 private:
     uint32_t version_;
@@ -408,6 +411,23 @@ private:
 };
 
 // ── Free functions ─────────────────────────────────────────────────────
+
+/**
+ * @brief Update id_map_ and bound_ after a result_id change.
+ * @param mod Module to update.
+ * @param old_id Previous result ID.
+ * @param new_id New result ID.
+ * @param inst Instruction whose index is used for the new id_map entry.
+ */
+void update_id_map_entry(Module& mod, uint32_t old_id,
+                         uint32_t new_id, const Instruction& inst) noexcept;
+
+/**
+ * @brief Find next unused SPIR-V ID, update bound_.
+ * @param module Module to allocate from.
+ * @return Next available ID.
+ */
+uint32_t find_next_id(Module& module) noexcept;
 
 /**
  * @brief Validate a SPIR-V module.

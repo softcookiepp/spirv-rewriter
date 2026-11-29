@@ -250,22 +250,9 @@ static Instruction* find_by_id_impl(uint32_t id, const Vec& vec,
     return nullptr;
 }
 
-template<typename Vec>
-static std::vector<std::shared_ptr<Instruction>> find_all_impl(spv::Op opcode,
-    const Vec& vec) noexcept {
-    std::vector<std::shared_ptr<Instruction>> results;
-    for (auto& inst : vec) {
-        if (inst->opcode() == opcode) {
-            results.push_back(std::shared_ptr<Instruction>(inst.get(),
-                [](Instruction*) {}));
-        }
-    }
-    return results;
-}
-
-template<typename Vec, typename Ptr>
-static std::vector<Ptr> find_all_impl(spv::Op opcode,
-    const Vec& vec) noexcept {
+// Template for opcode-based search — Ptr defaults to shared_ptr<Instruction>
+template<typename Vec, typename Ptr = std::shared_ptr<Instruction>>
+static std::vector<Ptr> find_all_impl(spv::Op opcode, const Vec& vec) noexcept {
     std::vector<Ptr> results;
     for (auto& inst : vec) {
         if (inst->opcode() == opcode) {
@@ -273,6 +260,28 @@ static std::vector<Ptr> find_all_impl(spv::Op opcode,
         }
     }
     return results;
+}
+
+// Update id_map_ and bound_ after a result_id change.
+void update_id_map_entry(Module& mod, uint32_t old_id,
+                         uint32_t new_id, const Instruction& inst) noexcept {
+    if (old_id < static_cast<uint32_t>(mod.id_map_.size()) && mod.id_map_[old_id] >= 0) {
+        mod.id_map_[old_id] = -1;
+    }
+    if (new_id >= mod.id_map_.size()) {
+        mod.id_map_.resize(new_id + 1, -1);
+    }
+    if (new_id < mod.id_map_.size()) {
+        auto it = std::find_if(mod.instructions_.begin(), mod.instructions_.end(),
+            [&inst](const auto& p) { return p.get() == &inst; });
+        if (it != mod.instructions_.end()) {
+            mod.id_map_[new_id] =
+                static_cast<int32_t>(std::distance(mod.instructions_.begin(), it));
+        }
+    }
+    if (new_id >= mod.bound_) {
+        mod.bound_ = new_id + 1;
+    }
 }
 
 std::shared_ptr<Instruction> Module::find_by_id(const uint32_t id) noexcept {
@@ -351,24 +360,7 @@ void Module::modify_instruction(
     // Read the actual result_id from the modified words (field at word index 1)
     const uint32_t new_id = inst.words().size() > 1 ? inst.words()[1] : 0;
     if (new_id != old_id) {
-        if (old_id < id_map_.size() && id_map_[old_id] >= 0) {
-            id_map_[old_id] = -1;
-        }
-        // Resize id_map if needed for new_id
-        if (new_id >= id_map_.size()) {
-            id_map_.resize(new_id + 1, -1);
-        }
-        if (new_id < id_map_.size()) {
-            auto it = std::find_if(instructions_.begin(), instructions_.end(),
-                [&inst](const auto& p) { return p.get() == &inst; });
-            if (it != instructions_.end()) {
-                id_map_[new_id] =
-                    static_cast<int32_t>(std::distance(instructions_.begin(), it));
-            }
-        }
-        if (new_id >= bound_) {
-            bound_ = new_id + 1;
-        }
+        update_id_map_entry(*this, old_id, new_id, inst);
     }
 }
 
@@ -393,8 +385,7 @@ Module::find_all(const spv::Op opcode) const noexcept {
 
 std::vector<std::shared_ptr<Instruction>>
 Module::find_all_mut(const spv::Op opcode) noexcept {
-    return find_all_impl<std::vector<std::unique_ptr<Instruction>>,
-                         std::shared_ptr<Instruction>>(opcode, instructions_);
+    return find_all_impl<std::vector<std::unique_ptr<Instruction>>>(opcode, instructions_);
 }
 
 template<typename Vec, typename Ptr>
@@ -507,26 +498,7 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
 
     // Update id_map_ for old -> new result_id change
     if (inst.result_id_ == old_id) {
-        // Clear old entry
-        if (old_id < id_map_.size()) {
-            id_map_[old_id] = -1;
-        }
-        // Set new entry (resize id_map if needed)
-        if (new_id >= id_map_.size()) {
-            id_map_.resize(new_id + 1, -1);
-        }
-        // Find instruction's current index
-        const int32_t idx =
-            static_cast<int32_t>(std::distance(instructions_.begin(),
-                std::find_if(instructions_.begin(), instructions_.end(),
-                    [&inst](const auto& p) { return p.get() == &inst; })));
-        if (idx >= 0) {
-            id_map_[new_id] = idx;
-        }
-        // Update bound if needed
-        if (new_id >= bound_) {
-            bound_ = new_id + 1;
-        }
+        update_id_map_entry(*this, old_id, new_id, inst);
     }
 
     std::span<uint32_t> w = inst.mutable_words();
