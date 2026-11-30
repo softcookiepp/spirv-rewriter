@@ -657,6 +657,12 @@ bool Module::save(const std::string_view path) const {
     return file.good();
 }
 
+void Module::clear() {
+    instructions_.clear();
+    id_map_.clear();
+    bound_ = 0;
+}
+
 bool validate(const Module& module) noexcept {
     const auto binary = module.serialize();
     spv_diagnostic diagnostic = nullptr;

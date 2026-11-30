@@ -46,5 +46,6 @@
 #define SPIRV_REWRITER_HPP
 
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
+#include "spirv_rewriter/spirv_rewriter_pass.hpp"
 
 #endif // SPIRV_REWRITER_HPP

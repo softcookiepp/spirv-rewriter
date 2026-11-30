@@ -58,6 +58,11 @@ namespace spirv_rewriter {
 // ── Forward declarations ─────────────────────────────────────────
 
 /**
+ * @brief Forward declaration for the pass manager.
+ */
+class PassManager;
+
+/**
  * @brief A single parsed SPIR-V instruction.
  *
  * Wraps the SPIRV-Tools parsed_instruction structure with a stable
@@ -378,6 +383,14 @@ public:
     std::span<const uint32_t> find_decoration(uint32_t target_id,
                                                spv::Decoration decor) const noexcept;
 
+    /**
+     * @brief Remove all instructions from the module.
+     *
+     * Resets the bound to 0 and clears the ID map. Use when a pass wants
+     * to completely replace the module's instruction content.
+     */
+    void clear();
+
     // ── Emission ─────────────────────────────────────────────────
 
     /**
@@ -395,6 +408,7 @@ public:
 
     // ── Friends ──────────────────────────────────────────────────
     friend bool validate(const Module& module) noexcept;
+    friend class PassManager;
     friend void update_id_map_entry(Module& mod, uint32_t old_id,
                                     uint32_t new_id, const Instruction& inst) noexcept;
     friend uint32_t find_next_id(Module& module) noexcept;

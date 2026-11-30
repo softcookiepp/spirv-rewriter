@@ -487,3 +487,124 @@ TEST(SPIRVModule, ValidateLoadedShader) {
     // glslc-compiled shader should be valid
     EXPECT_TRUE(spirv_rewriter::validate(*module));
 }
+
+// ─── PassManager ────────────────────────────────────────────────────────
+// ─── PassManager ────────────────────────────────────────────────────────
+
+namespace {
+
+class TestPass : public spirv_rewriter::Pass {
+public:
+    explicit TestPass(int* counter) noexcept : counter_(counter) {}
+    const char* name() const override { return "TestPass"; }
+    void run(spirv_rewriter::Module&) override {
+        if (counter_) ++(*counter_);
+    }
+private:
+    int* counter_;
+};
+
+class CountingErasePass : public spirv_rewriter::Pass {
+public:
+    CountingErasePass(std::vector<std::unique_ptr<spirv_rewriter::Instruction>>* out) noexcept
+        : instructions_(out) {}
+    const char* name() const override { return "CountingErase"; }
+    void run(spirv_rewriter::Module& module) override {
+        for (auto& inst : module) {
+            instructions_->push_back(std::move(const_cast<std::unique_ptr<spirv_rewriter::Instruction>&>(inst)));
+        }
+        module.clear();
+    }
+private:
+    std::vector<std::unique_ptr<spirv_rewriter::Instruction>>* instructions_;
+};
+
+} // namespace
+
+TEST(SPIRVModule, PassManagerEmpty) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    spirv_rewriter::PassManager mgr;
+    EXPECT_TRUE(mgr.empty());
+    EXPECT_EQ(mgr.pass_count(), size_t(0));
+
+    // No-op: running with no passes is fine
+    mgr.run(*module);
+
+    // Module unchanged after empty run
+    EXPECT_TRUE(spirv_rewriter::validate(*module));
+}
+
+TEST(SPIRVModule, PassManagerSinglePass) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    int counter = 0;
+    spirv_rewriter::PassManager mgr;
+    mgr.add(std::make_unique<TestPass>(&counter));
+    EXPECT_FALSE(mgr.empty());
+    EXPECT_EQ(mgr.pass_count(), size_t(1));
+
+    mgr.run(*module);
+    EXPECT_EQ(counter, 1);
+
+    // Module still valid after no-op pass
+    EXPECT_TRUE(spirv_rewriter::validate(*module));
+}
+
+TEST(SPIRVModule, PassManagerMultiplePasses) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    int counter_a = 0, counter_b = 0;
+    spirv_rewriter::PassManager mgr;
+    mgr.add(std::make_unique<TestPass>(&counter_a));
+    mgr.add(std::make_unique<TestPass>(&counter_b));
+    EXPECT_EQ(mgr.pass_count(), size_t(2));
+
+    mgr.run(*module);
+    EXPECT_EQ(counter_a, 1);
+    EXPECT_EQ(counter_b, 1);
+}
+
+TEST(SPIRVModule, PassManagerClear) {
+    spirv_rewriter::PassManager mgr;
+    mgr.add(std::make_unique<TestPass>(nullptr));
+    EXPECT_EQ(mgr.pass_count(), size_t(1));
+
+    mgr.clear();
+    EXPECT_TRUE(mgr.empty());
+    EXPECT_EQ(mgr.pass_count(), size_t(0));
+}
+
+TEST(SPIRVModule, PassManagerRunSingleConvenience) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    int counter = 0;
+    spirv_rewriter::PassManager::run(*module, std::make_unique<TestPass>(&counter));
+    EXPECT_EQ(counter, 1);
+    EXPECT_TRUE(spirv_rewriter::validate(*module));
+}
+
+TEST(SPIRVModule, PassManagerPassesEraseInstructions) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    const size_t before_count = module->instructions().size();
+    EXPECT_GT(before_count, size_t(0));
+
+    std::vector<std::unique_ptr<spirv_rewriter::Instruction>> stolen;
+    spirv_rewriter::PassManager mgr;
+    mgr.add(std::make_unique<CountingErasePass>(&stolen));
+    mgr.run(*module);
+
+    EXPECT_EQ(module->instructions().size(), size_t(0));
+    EXPECT_EQ(stolen.size(), before_count);
+}
