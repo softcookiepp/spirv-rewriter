@@ -82,6 +82,12 @@ public:
     /// Type ID (if any; 0 means none).
     uint32_t type_id() const noexcept;
 
+    /// Set the result ID.
+    void set_result_id(uint32_t id) noexcept;
+
+    /// Set the type ID.
+    void set_type_id(uint32_t id) noexcept;
+
     /// Raw SPIR-V words for this instruction.
     std::span<const uint32_t> words() const noexcept;
 
@@ -98,16 +104,19 @@ public:
     /// All operands parsed for this instruction.
     std::span<const Operand> operands() const noexcept;
 
+    // ── Construction (for builders) ────────────────────────────────
+
+    /// Construct an instruction with the given word count.
+    explicit Instruction(uint32_t word_count);
+
+    /// Mutable reference to the underlying words for in-place edits.
+    std::vector<uint32_t>& words();
+
+    /// Opcode of this instruction (settable).
+    uint32_t& opcode();
+
 private:
     friend class Module;
-    explicit Instruction(const uint32_t word_count);
-
-    /// Set the result ID.
-    void set_result_id(uint32_t id) noexcept;
-
-    /// Set the type ID.
-    void set_type_id(uint32_t id) noexcept;
-
     /// Resize the instruction (adjust word_count, update words span).
     void resize(uint16_t new_word_count);
 
@@ -421,6 +430,32 @@ private:
     // id -> instruction index map for O(1) lookup
     std::vector<int32_t> id_map_;
 };
+
+// ── Instruction builder forward declarations ─────────────────────────
+
+std::unique_ptr<Instruction> make_type_pointer(Module& module,
+    spv::StorageClass storage_class, uint32_t type_id);
+std::unique_ptr<Instruction> make_type_image(Module& module,
+    uint32_t sampled_type_id, spv::Dim dim, bool depth, bool arrayed, bool sampled);
+std::unique_ptr<Instruction> make_variable(Module& module, uint32_t type_id,
+    uint32_t descriptor_set, uint32_t binding);
+std::unique_ptr<Instruction> make_constant_int(Module& module,
+    uint32_t type_id, uint32_t value);
+std::unique_ptr<Instruction> make_constant_int64(Module& module,
+    uint32_t type_id, uint32_t value_hi, uint32_t value_lo);
+std::unique_ptr<Instruction> make_constant_float(Module& module,
+    uint32_t type_id, float value);
+std::unique_ptr<Instruction> make_constant_double(Module& module,
+    uint32_t type_id, double value);
+std::unique_ptr<Instruction> make_decoration_descriptor_set(Module& module,
+    uint32_t target_id, uint32_t descriptor_set);
+std::unique_ptr<Instruction> make_decoration_binding(Module& module,
+    uint32_t target_id, uint32_t binding);
+std::unique_ptr<Instruction> make_capability(Module& module,
+    spv::Capability capability);
+std::unique_ptr<Instruction> make_execution_mode(Module& module,
+    uint32_t entry_point_id, spv::ExecutionMode mode,
+    std::span<const uint32_t> operands);
 
 // ── Free functions ─────────────────────────────────────────────────────
 

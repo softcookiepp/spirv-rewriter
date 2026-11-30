@@ -67,8 +67,18 @@ std::span<const uint32_t> Instruction::words() const noexcept {
     return words_;
 }
 
+std::vector<uint32_t>& Instruction::words() {
+    return words_;
+}
+
 std::span<uint32_t> Instruction::mutable_words() noexcept {
     return words_;
+}
+
+uint32_t& Instruction::opcode() {
+    // Keep opcode_ in sync with words_[0]
+    opcode_ = words_.front() & 0xFFFF;
+    return opcode_;
 }
 
 std::span<const Instruction::Operand> Instruction::operands() const noexcept {

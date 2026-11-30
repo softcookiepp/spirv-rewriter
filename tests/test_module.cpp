@@ -198,13 +198,13 @@ TEST(SPIRVModule, AddDecoration) {
     const auto data = make_test_shader();
     auto module = spirv_rewriter::Module::load(std::span(data));
 
-    // Add BuiltIn decoration to variable (result_id=10)
-    const std::vector<uint32_t> built_in_ops = {123};
-    module->add_decoration(10u, spv::DecorationBuiltIn, built_in_ops);
+    // Add Location decoration to variable (result_id=10) — doesn't exist in test shader
+    const std::vector<uint32_t> loc_ops = {123};
+    module->add_decoration(10u, spv::DecorationLocation, loc_ops);
 
-    auto built_in_decor = module->find_decoration(10u, spv::DecorationBuiltIn);
-    ASSERT_FALSE(built_in_decor.empty());
-    EXPECT_EQ(built_in_decor[0], 123u);
+    auto loc_decor = module->find_decoration(10u, spv::DecorationLocation);
+    ASSERT_FALSE(loc_decor.empty());
+    EXPECT_EQ(loc_decor[0], 123u);
 
     const auto serialized = module->serialize();
     ASSERT_GT(serialized.size(), 0u);
@@ -607,4 +607,135 @@ TEST(SPIRVModule, PassManagerPassesEraseInstructions) {
 
     EXPECT_EQ(module->instructions().size(), size_t(0));
     EXPECT_EQ(stolen.size(), before_count);
+}
+
+// ─── Instruction builders ─────────────────────────────────────────────
+
+TEST(SPIRVModule, MakeTypePointer) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Create a pointer to OpTypeInt(32, false) — first find an existing int type
+    auto int_types = module->find_all(spv::Op::OpTypeInt);
+    ASSERT_GT(int_types.size(), size_t(0));
+    uint32_t int_type_id = int_types[0]->result_id();
+
+    auto ptr = spirv_rewriter::make_type_pointer(*module,
+        spv::StorageClassUniformConstant, int_type_id);
+    ASSERT_NE(ptr, nullptr);
+    EXPECT_EQ(ptr->opcode(), spv::Op::OpTypePointer);
+    EXPECT_EQ(ptr->words()[2], static_cast<uint32_t>(spv::StorageClassUniformConstant));
+    EXPECT_EQ(ptr->words()[3], int_type_id);
+}
+
+TEST(SPIRVModule, MakeVariableWithDecorations) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Find a pointer type to use
+    auto ptr_types = module->find_all(spv::Op::OpTypePointer);
+    ASSERT_GT(ptr_types.size(), size_t(0));
+    uint32_t ptr_type_id = ptr_types[0]->result_id();
+
+    auto var = spirv_rewriter::make_variable(*module, ptr_type_id, 5, 42);
+    ASSERT_NE(var, nullptr);
+    EXPECT_EQ(var->opcode(), spv::Op::OpVariable);
+
+    // Check decorations were added
+    auto ds = module->find_decoration(var->result_id(), spv::DecorationDescriptorSet);
+    ASSERT_FALSE(ds.empty());
+    EXPECT_EQ(ds[0], 5u);
+
+    auto binding = module->find_decoration(var->result_id(), spv::DecorationBinding);
+    ASSERT_FALSE(binding.empty());
+    EXPECT_EQ(binding[0], 42u);
+}
+
+TEST(SPIRVModule, MakeConstantInt) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    auto int_types = module->find_all(spv::Op::OpTypeInt);
+    ASSERT_GT(int_types.size(), size_t(0));
+    uint32_t int_type_id = int_types[0]->result_id();
+
+    auto c = spirv_rewriter::make_constant_int(*module, int_type_id, 12345);
+    ASSERT_NE(c, nullptr);
+    EXPECT_EQ(c->opcode(), spv::Op::OpConstant);
+    EXPECT_EQ(c->type_id(), int_type_id);
+    EXPECT_EQ(c->words()[3], 12345u);
+}
+
+// ─── Entry point utilities ──────────────────────────────────────────
+
+TEST(SPIRVModule, EntryPointsReturnsCorrectCount) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    auto eps = spirv_rewriter::entry_points(*module);
+    EXPECT_GT(eps.size(), size_t(0));
+
+    // All should have non-empty names
+    for (const auto& ep : eps) {
+        EXPECT_FALSE(ep.name.empty());
+    }
+}
+
+TEST(SPIRVModule, FindEntryPointByName) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Find the first entry point name
+    auto eps = spirv_rewriter::entry_points(*module);
+    ASSERT_GT(eps.size(), size_t(0));
+    std::string first_name = eps[0].name;
+
+    auto found = spirv_rewriter::find_entry_point_by_name(*module, first_name);
+    ASSERT_TRUE(found.has_value());
+    EXPECT_EQ(found->name, first_name);
+    EXPECT_EQ(found->function_id, eps[0].function_id);
+}
+
+TEST(SPIRVModule, RenameEntryPoint) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    auto eps = spirv_rewriter::entry_points(*module);
+    ASSERT_GT(eps.size(), size_t(0));
+    std::string old_name = eps[0].name;
+    std::string new_name = "renamed";  // fits in available space
+
+    bool renamed = spirv_rewriter::rename_entry_point(*module, old_name, new_name);
+    EXPECT_TRUE(renamed);
+
+    auto eps_after = spirv_rewriter::entry_points(*module);
+    bool found = false;
+    for (const auto& ep : eps_after) {
+        if (ep.name == new_name) { found = true; break; }
+    }
+    EXPECT_TRUE(found);
+}
+
+TEST(SPIRVModule, RemoveEntryPointByName) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    auto eps = spirv_rewriter::entry_points(*module);
+    size_t before_count = eps.size();
+
+    auto found = spirv_rewriter::find_entry_point_by_name(*module, eps[0].name);
+    ASSERT_TRUE(found.has_value());
+
+    bool removed = spirv_rewriter::remove_entry_point_by_name(*module, found->name);
+    EXPECT_TRUE(removed);
+
+    auto eps_after = spirv_rewriter::entry_points(*module);
+    EXPECT_EQ(eps_after.size(), before_count - 1);
 }

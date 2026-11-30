@@ -49,6 +49,8 @@ endif()
 add_library(spirv-rewriter STATIC
     src/spirv_rewriter.cpp
     src/spirv_rewriter_pass.cpp
+    src/spirv_rewriter_instruction.cpp
+    src/spirv_rewriter_entry_point.cpp
 )
 add_library(spirv_rewriter::spirv-rewriter ALIAS spirv-rewriter)
 
