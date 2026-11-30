@@ -433,6 +433,20 @@ private:
 
 // ── Instruction builder forward declarations ─────────────────────────
 
+/**
+ * @brief Create a basic instruction skeleton with the given word count and opcode.
+ *
+ * Allocates a result ID via find_next_id(), sets up the opcode word count word,
+ * and initializes opcode_ and result_id_. The caller fills in operand words.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param word_count Total number of words in the instruction.
+ * @param opcode SPIR-V opcode.
+ * @return New Instruction ready for operand filling, or nullptr.
+ */
+std::unique_ptr<Instruction> make_instruction(Module& module,
+    uint16_t word_count, spv::Op opcode);
+
 std::unique_ptr<Instruction> make_type_pointer(Module& module,
     spv::StorageClass storage_class, uint32_t type_id);
 std::unique_ptr<Instruction> make_type_image(Module& module,

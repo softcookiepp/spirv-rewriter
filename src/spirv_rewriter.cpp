@@ -623,16 +623,16 @@ std::span<const uint32_t> Module::find_decoration(uint32_t target_id,
 std::vector<uint8_t> Module::serialize() const {
     // Collect all words from instructions
     std::vector<uint32_t> output_words;
-    output_words.reserve(64);
-
     for (const auto& inst : instructions_) {
-        output_words.insert(output_words.end(), inst->words_.begin(),
-                            inst->words_.end());
+        output_words.insert(output_words.end(), inst->words().begin(),
+                            inst->words().end());
     }
 
     // Build final binary: prepend header
+    const auto total_size =
+        output_words.size() * sizeof(uint32_t) + 5 * sizeof(uint32_t);
     std::vector<uint8_t> binary;
-    binary.reserve(output_words.size() * sizeof(uint32_t) + 5 * sizeof(uint32_t));
+    binary.reserve(total_size);
 
     // Write header (5 words = 20 bytes)
     const uint32_t header[5] = {
@@ -647,11 +647,8 @@ std::vector<uint8_t> Module::serialize() const {
                   reinterpret_cast<const uint8_t*>(header) + sizeof(header));
 
     // Write instruction words
-    for (const auto word : output_words) {
-        binary.insert(binary.end(),
-                      reinterpret_cast<const uint8_t*>(&word),
-                      reinterpret_cast<const uint8_t*>(&word) + sizeof(word));
-    }
+    std::copy(output_words.begin(), output_words.end(),
+              reinterpret_cast<uint8_t*>(binary.data() + 20));
 
     return binary;
 }
