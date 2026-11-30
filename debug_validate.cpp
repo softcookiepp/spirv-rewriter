@@ -70,28 +70,15 @@ int main() {
 
     std::cout << "Original valid: " << (spirv_rewriter::validate(*module) ? "yes" : "no") << "\n";
 
-    // Add decoration on ID 3 (like the SerializeAfterRemap test)
-    const std::vector<uint32_t> ds = {0};
-    module->add_decoration(3u, spv::DecorationDescriptorSet, ds);
-
-    // Remap set 0 -> 99
-    spirv_rewriter::DescriptorSetRemapper remapper(*module);
-    remapper.map_set(0, 99);
-    remapper.apply();
-
-    bool after_remap_valid = spirv_rewriter::validate(*module);
-    std::cout << "After remap valid: " << (after_remap_valid ? "yes" : "no") << "\n";
-    std::cout << "Instructions after remap: " << module->instructions().size() << "\n";
-
-    // Save without validation
+    // Save original
     const auto binary = module->serialize();
-    std::ofstream f("/tmp/debug-remapped.spv", std::ios::binary);
+    std::ofstream f("/tmp/debug-original.spv", std::ios::binary);
     f.write(reinterpret_cast<const char*>(binary.data()), binary.size());
     f.close();
     std::cout << "Wrote " << binary.size() << " bytes\n";
 
     // Reload and validate
-    auto reloaded = spirv_rewriter::Module::load("/tmp/debug-remapped.spv");
+    auto reloaded = spirv_rewriter::Module::load("/tmp/debug-original.spv");
     if (reloaded) {
         std::cout << "Reloaded valid: " << (spirv_rewriter::validate(*reloaded) ? "yes" : "no") << "\n";
         std::cout << "Reloaded instructions: " << reloaded->instructions().size() << "\n";

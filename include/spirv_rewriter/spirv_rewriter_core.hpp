@@ -95,8 +95,6 @@ public:
 
 private:
     friend class Module;
-    friend class DescriptorSetRemapper;
-    friend class ImageSamplerRemapper;
     explicit Instruction(const uint32_t word_count);
 
     /// Set the result ID.
@@ -397,8 +395,6 @@ public:
 
     // ── Friends ──────────────────────────────────────────────────
     friend bool validate(const Module& module) noexcept;
-    friend class DescriptorSetRemapper;
-    friend class ImageSamplerRemapper;
     friend void update_id_map_entry(Module& mod, uint32_t old_id,
                                     uint32_t new_id, const Instruction& inst) noexcept;
     friend uint32_t find_next_id(Module& module) noexcept;

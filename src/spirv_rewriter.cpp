@@ -689,4 +689,16 @@ bool is_descriptor_storage_class(uint32_t sc) noexcept {
            sc == spv::StorageClassOutput;
 }
 
+uint32_t find_next_id(Module& module) noexcept {
+    uint32_t id = module.bound_;
+    while (id < module.id_map_.size() && module.id_map_[id] >= 0) {
+        ++id;
+    }
+    if (id >= module.id_map_.size()) {
+        module.id_map_.resize(id + 1, -1);
+    }
+    module.bound_ = id + 1;
+    return id;
+}
+
 } // namespace spirv_rewriter

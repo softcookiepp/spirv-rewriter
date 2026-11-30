@@ -46,10 +46,8 @@ if(SPIRV_REWRITER_BUILD_TESTS)
 endif()
 
 # ── Library target ───────────────────────────────────────────────────────
-add_library(spirv-rewriter
+add_library(spirv-rewriter STATIC
     src/spirv_rewriter.cpp
-    src/spirv_rewriter_descriptor_set_remapper.cpp
-    src/spirv_rewriter_image_sampler_remapper.cpp
 )
 add_library(spirv_rewriter::spirv-rewriter ALIAS spirv-rewriter)
 
@@ -72,7 +70,6 @@ if(SPIRV_REWRITER_BUILD_TESTS)
     add_executable(test-spirv-rewriter
         tests/main.cpp
         tests/test_module.cpp
-        tests/test_image_sampler.cpp
     )
 
     target_link_libraries(test-spirv-rewriter

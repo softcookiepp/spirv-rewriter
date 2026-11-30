@@ -22,14 +22,13 @@
 
 /**
  * @file spirv_rewriter.hpp
- * @brief SPIR-V module parser and remappers.
+ * @brief SPIR-V module parser and core types.
  *
  * This is the main entry header for the SPIRV-Rewriter library. It pulls in
- * core types (Instruction, Module) and all remapper classes in one include.
+ * core types (Instruction, Module) and all free functions.
  *
  * For projects that only need core types (Instruction, Module) without
- * remappers, use <spirv_rewriter/spirv_rewriter_core.hpp> to avoid dragging
- * in the remapper headers.
+ * helper functions, use <spirv_rewriter/spirv_rewriter_core.hpp>.
  *
  * Usage:
  * @code
@@ -47,6 +46,5 @@
 #define SPIRV_REWRITER_HPP
 
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
-#include "spirv_rewriter/spirv_rewriter_descriptor_set_remapper.hpp"
-#include "spirv_rewriter/spirv_rewriter_image_sampler_remapper.hpp"
+
 #endif // SPIRV_REWRITER_HPP
