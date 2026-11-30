@@ -49,6 +49,4 @@
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
 #include "spirv_rewriter/spirv_rewriter_descriptor_set_remapper.hpp"
 #include "spirv_rewriter/spirv_rewriter_image_sampler_remapper.hpp"
-#include "spirv_rewriter/spirv_rewriter_entry_point_remapper.hpp"
-
 #endif // SPIRV_REWRITER_HPP

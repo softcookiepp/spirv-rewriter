@@ -50,7 +50,6 @@ add_library(spirv-rewriter
     src/spirv_rewriter.cpp
     src/spirv_rewriter_descriptor_set_remapper.cpp
     src/spirv_rewriter_image_sampler_remapper.cpp
-    src/spirv_rewriter_entry_point_remapper.cpp
 )
 add_library(spirv_rewriter::spirv-rewriter ALIAS spirv-rewriter)
 

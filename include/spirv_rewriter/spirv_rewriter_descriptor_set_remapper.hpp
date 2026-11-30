@@ -100,7 +100,7 @@ public:
     // Exposed for ImageSamplerRemapper to read mappings.
     std::map<uint32_t, std::map<uint32_t, uint32_t>> set_mapping_;
     std::map<uint32_t, std::map<uint32_t, std::map<uint32_t, uint32_t>>> type_mapping_;
-    // Variable ID remapping (old → new), exposed for EntryPointRemapper.
+    // Variable ID remapping (old → new), exposed for ImageSamplerRemapper.
     std::map<uint32_t, uint32_t> var_remap_;
 
     Module& module_;
