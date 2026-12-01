@@ -73,6 +73,7 @@ if(SPIRV_REWRITER_BUILD_TESTS)
     add_executable(test-spirv-rewriter
         tests/main.cpp
         tests/test_module.cpp
+        tests/test_multi_module.cpp
     )
 
     target_link_libraries(test-spirv-rewriter

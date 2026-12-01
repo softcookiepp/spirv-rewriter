@@ -663,8 +663,8 @@ std::vector<uint8_t> Module::serialize() const
     // Collect all words from instructions
     std::vector<uint32_t> output_words;
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
-        output_words.insert(output_words.end(), inst->words().begin(),
-                            inst->words().end());
+        const auto& w = inst->words();
+        output_words.insert(output_words.end(), w.begin(), w.end());
     }
 
     // Build final binary: prepend header
@@ -674,20 +674,28 @@ std::vector<uint8_t> Module::serialize() const
     binary.reserve(total_size);
 
     // Write header (5 words = 20 bytes)
+    // Use the stored bound from the original parsed header rather than
+    // output_words.size() (total instruction word count), so that a
+    // serialize -> reload -> serialize round-trip produces identical
+    // output.
     const uint32_t header[5] = {
         MagicNumber,
         version_,
         generator_,
-        static_cast<uint32_t>(output_words.size()), // bound
+        bound_,
         0 // schema
     };
     binary.insert(binary.end(),
                   reinterpret_cast<const uint8_t*>(header),
                   reinterpret_cast<const uint8_t*>(header) + sizeof(header));
 
+    // Resize to total size FIRST so that subsequent memcpy doesn't get
+    // overwritten by resize's zero-fill
+    binary.resize(total_size);
+
     // Write instruction words
-    std::copy(output_words.begin(), output_words.end(),
-              reinterpret_cast<uint8_t*>(binary.data() + 20));
+    std::memcpy(binary.data() + 20, output_words.data(),
+                output_words.size() * sizeof(uint32_t));
 
     return binary;
 }
