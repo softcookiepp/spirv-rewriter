@@ -419,8 +419,38 @@ public:
      */
     bool save(std::string_view path) const;
 
+    // ── Validation ───────────────────────────────────────────────
+
+    /**
+     * @brief Validate the serialized SPIR-V binary.
+     * @return true if valid.
+     */
+    bool validate() const noexcept;
+
+    /**
+     * @brief Validate and return any error message.
+     * @return Empty string if valid; error description if invalid.
+     */
+    std::string validate_string() const noexcept;
+
+    /**
+     * @brief Dump the module's instruction list to a string.
+     *
+     * Shows each instruction's word index, opcode, result ID, type ID,
+     * and raw words. Useful for debugging serialization mismatches.
+     */
+    std::string dump() const noexcept;
+
+    /**
+     * @brief Verify internal consistency of the module.
+     *
+     * Checks: id_map entries, bound_ bounds, word_count consistency,
+     * and that serialize() produces consistent word counts.
+     * @return Error message if inconsistent; empty if all good.
+     */
+    std::string verify_integrity() const noexcept;
+
     // ── Friends ──────────────────────────────────────────────────
-    friend bool validate(const Module& module) noexcept;
     friend class PassManager;
     friend void update_id_map_entry(Module& mod, uint32_t old_id,
                                     uint32_t new_id, const Instruction& inst) noexcept;
@@ -493,13 +523,6 @@ void update_id_map_entry(Module& mod, uint32_t old_id,
  * @return Next available ID.
  */
 uint32_t find_next_id(Module& module) noexcept;
-
-/**
- * @brief Validate a SPIR-V module.
- * @param module The module to validate.
- * @return true if the module is valid SPIR-V.
- */
-bool validate(const Module& module) noexcept;
 
 /**
  * @brief Get the storage class operand value from an instruction.

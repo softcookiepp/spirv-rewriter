@@ -719,19 +719,145 @@ void Module::clear()
     bound_ = 0;
 }
 
-bool validate(const Module& module) noexcept
+bool Module::validate() const noexcept
+{
+    return validate_string().empty();
+}
+
+std::string Module::validate_string() const noexcept
 {
     try {
-        const std::vector<uint8_t> binary = module.serialize();
-        const std::vector<uint32_t> words(
-            reinterpret_cast<const uint32_t*>(binary.data()),
-            reinterpret_cast<const uint32_t*>(binary.data()) +
-                binary.size() / sizeof(uint32_t));
-        spvtools::SpirvTools spirv(SPV_ENV_UNIVERSAL_1_6);
-        return spirv.Validate(words);
+        const std::vector<uint8_t> binary = serialize();
+        if (binary.size() % sizeof(uint32_t) != 0) return "binary size not word-aligned";
+
+        // Copy words into a properly aligned vector
+        const size_t word_count = binary.size() / sizeof(uint32_t);
+        std::vector<uint32_t> words(word_count);
+        std::memcpy(words.data(), binary.data(), binary.size());
+
+        spv_context_t* context = spvContextCreate(SPV_ENV_UNIVERSAL_1_6);
+        if (!context) return "spvContextCreate returned nullptr";
+        spv_const_binary_t bin = {words.data(), word_count};
+        spv_diagnostic_t* diag = nullptr;
+        const bool valid = spvValidate(context, &bin, &diag) == SPV_SUCCESS;
+        std::string msg;
+        if (!valid && diag && diag->error) {
+            msg = diag->error;
+        }
+        if (diag) spvDiagnosticDestroy(diag);
+        spvContextDestroy(context);
+        return valid ? "" : msg;
     } catch (...) {
-        return false;
+        return "validate() threw exception";
     }
+}
+
+std::string Module::dump() const noexcept
+{
+    std::ostringstream out;
+    out << "Module: version=0x" << std::hex << version_
+        << " generator=0x" << generator_
+        << " bound=" << std::dec << bound_
+        << " instructions=" << instructions_.size() << "\n";
+
+    size_t word_offset = 0;
+    for (size_t idx = 0; idx < instructions_.size(); ++idx) {
+        const Instruction& inst = *instructions_[idx];
+        const std::span<const uint32_t> w = inst.words();
+        const uint32_t raw = w.empty() ? 0 : w[0];
+        const uint16_t wc = static_cast<uint16_t>(raw >> 16);
+        const uint16_t op = static_cast<uint16_t>(raw & 0xFFFF);
+        const uint32_t rid = inst.result_id();
+        const uint32_t tid = inst.type_id();
+
+        out << "  [" << idx << "] word=" << word_offset
+            << " wc=" << wc
+            << " op=" << op
+            << " (0x" << std::hex << op << std::dec << ")"
+            << " result_id=" << rid
+            << " type_id=" << tid << "\n";
+        if (wc > 0 && !w.empty()) {
+            out << "    words=[";
+            for (uint16_t i = 0; i < wc; ++i) {
+                out << w[i];
+                if (i + 1 < wc) out << ", ";
+            }
+            out << "]\n";
+        }
+        word_offset += wc;
+    }
+    return out.str();
+}
+
+std::string Module::verify_integrity() const noexcept
+{
+    // 1. Check every instruction's word_count matches words().size()
+    for (size_t idx = 0; idx < instructions_.size(); ++idx) {
+        const Instruction& inst = *instructions_[idx];
+        if (inst.words().size() != inst.word_count()) {
+            std::ostringstream err;
+            err << "instruction[" << idx << "]: word_count="
+                << inst.word_count() << " but words().size()="
+                << inst.words().size();
+            return err.str();
+        }
+    }
+
+    // 2. Check id_map_ entries point to valid instructions with correct result_id
+    for (uint32_t id = 0; id < static_cast<uint32_t>(id_map_.size()); ++id) {
+        int32_t entry = id_map_[id];
+        if (entry >= 0 && static_cast<size_t>(entry) < instructions_.size()) {
+            const Instruction* inst = instructions_[entry].get();
+            if (inst->result_id() != id) {
+                std::ostringstream err;
+                err << "id_map_[" << id << "]=" << entry
+                    << " but instruction at index " << entry
+                    << " has result_id=" << inst->result_id();
+                return err.str();
+            }
+        }
+    }
+
+    // 3. Check bound_ >= all known IDs
+    for (uint32_t id = 0; id < static_cast<uint32_t>(id_map_.size()); ++id) {
+        int32_t entry = id_map_[id];
+        if (entry >= 0 && static_cast<size_t>(entry) < instructions_.size()) {
+            if (id >= bound_) {
+                std::ostringstream err;
+                err << "bound_=" << bound_ << " but id_map_ references id=" << id;
+                return err.str();
+            }
+        }
+    }
+
+    // 4. Check that serialized binary has consistent word counts
+    std::vector<uint32_t> output_words;
+    for (const std::unique_ptr<Instruction>& inst : instructions_) {
+        output_words.insert(output_words.end(), inst->words().begin(),
+                            inst->words().end());
+    }
+    size_t word_offset = 5; // after 5-word header
+    size_t inst_idx = 0;
+    for (const std::unique_ptr<Instruction>& inst : instructions_) {
+        if (word_offset >= output_words.size()) break;
+        const uint16_t wc = static_cast<uint16_t>(inst->word_count());
+        if (wc == 0) {
+            std::ostringstream err;
+            err << "serialized instruction[" << inst_idx << "]: word_count=0";
+            return err.str();
+        }
+        if (word_offset + wc > output_words.size()) {
+            std::ostringstream err;
+            err << "serialized instruction[" << inst_idx << "] at word " << word_offset
+                << ": wc=" << wc << " but only "
+                << output_words.size() - word_offset << " words remain";
+            return err.str();
+        }
+        word_offset += wc;
+        ++inst_idx;
+    }
+
+    return "";
 }
 
 uint32_t get_storage_class(const Instruction& inst) noexcept

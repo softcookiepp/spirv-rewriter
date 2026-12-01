@@ -476,7 +476,7 @@ TEST(SPIRVModule, Validate) {
     const auto data = make_minimal_spv();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
-    EXPECT_FALSE(spirv_rewriter::validate(*module));
+    EXPECT_FALSE(module->validate());
 }
 
 TEST(SPIRVModule, ValidateLoadedShader) {
@@ -485,7 +485,7 @@ TEST(SPIRVModule, ValidateLoadedShader) {
     ASSERT_NE(module, nullptr);
 
     // glslc-compiled shader should be valid
-    EXPECT_TRUE(spirv_rewriter::validate(*module));
+    EXPECT_TRUE(module->validate());
 }
 
 // ─── PassManager ────────────────────────────────────────────────────────
@@ -534,7 +534,7 @@ TEST(SPIRVModule, PassManagerEmpty) {
     mgr.run(*module);
 
     // Module unchanged after empty run
-    EXPECT_TRUE(spirv_rewriter::validate(*module));
+    EXPECT_TRUE(module->validate());
 }
 
 TEST(SPIRVModule, PassManagerSinglePass) {
@@ -552,7 +552,7 @@ TEST(SPIRVModule, PassManagerSinglePass) {
     EXPECT_EQ(counter, 1);
 
     // Module still valid after no-op pass
-    EXPECT_TRUE(spirv_rewriter::validate(*module));
+    EXPECT_TRUE(module->validate());
 }
 
 TEST(SPIRVModule, PassManagerMultiplePasses) {
@@ -589,7 +589,7 @@ TEST(SPIRVModule, PassManagerRunSingleConvenience) {
     int counter = 0;
     spirv_rewriter::PassManager::run(*module, std::make_unique<TestPass>(&counter));
     EXPECT_EQ(counter, 1);
-    EXPECT_TRUE(spirv_rewriter::validate(*module));
+    EXPECT_TRUE(module->validate());
 }
 
 TEST(SPIRVModule, PassManagerPassesEraseInstructions) {
