@@ -99,7 +99,21 @@ public:
         uint32_t offset;    // word offset from instruction start
         uint32_t value;     // operand value
         uint32_t type;      // SPIRV-Tools operand type (spv_operand_type_t)
+        const char* name;   // human-readable operand name (e.g. "IdResult")
     };
+
+    /// Human-readable name for an operand type code.
+    static const char* operand_type_name(uint32_t type_code) noexcept;
+
+    /// Return the instruction's opcode as a human-readable string
+    /// (e.g. "OpVariable", "OpDecorate", "OpFunction").
+    const char* instruction_name() const noexcept;
+
+    /// Return the human-readable name for this operand's type.
+    const char* operand_type_name() const noexcept;
+
+    /// Return the decoded value of the operand at index @p index.
+    uint32_t operand_value_at(size_t index) const noexcept;
 
     /// All operands parsed for this instruction.
     std::span<const Operand> operands() const noexcept;

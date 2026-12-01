@@ -56,6 +56,7 @@ add_library(spirv_rewriter::spirv-rewriter ALIAS spirv-rewriter)
 
 target_include_directories(spirv-rewriter PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${SPIRV_HEADERS_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
 
