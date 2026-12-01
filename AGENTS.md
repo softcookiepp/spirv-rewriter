@@ -118,6 +118,14 @@ spirv_rewriter_*_module.hpp      (each includes core independently)
 - Add new tests alongside existing ones following the same pattern (entry point in `main.cpp`, individual test files per feature).
 - Run the full suite: `ctest --output-on-failure`.
 
+### SPIR-V Test Data Conventions
+
+- **All SPIR-V used in tests must be compiled from proper source languages** such as GLSL, HLSL, or WGSL — never manually written hex/word arrays.
+- SPIR-V copied from dependencies (e.g. SPIRV-Tools test fixtures) is acceptable, since it is itself the product of a compiler.
+- Prefer compiling GLSL/HLSL snippets inline in the test source (using the `glslc` or `dxc` compiler) and embedding the resulting binary, rather than hand-crafting SPIR-V word arrays.
+- If a test requires a specific SPIR-V binary, document the source file and compiler flags used to produce it in a comment above the embedded data.
+- Manually hand-crafted SPIR-V is discouraged because agents frequently miscount operand words, misalign word boundaries, or get operand types wrong — leading to tests that pass silently on incorrect implementations.
+
 ## File Layout Reference
 
 ```
