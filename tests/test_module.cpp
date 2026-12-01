@@ -274,6 +274,90 @@ TEST(SPIRVModule, FindDecoration) {
     EXPECT_TRUE(loc.empty());
 }
 
+// ─── capability management ─────────────────────────────────────────────
+
+TEST(SPIRVModule, AddCapability) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Add FloatingPointCapabilities — doesn't exist in test shader
+    EXPECT_TRUE(module->add_capability(spv::CapabilityFloat16));
+
+    auto cap = module->find_capability(spv::CapabilityFloat16);
+    ASSERT_NE(cap, nullptr);
+    EXPECT_EQ(cap->opcode(), spv::Op::OpCapability);
+
+    const auto serialized = module->serialize();
+    ASSERT_GT(serialized.size(), 0u);
+
+    // Verify round-trip
+    auto reloaded = spirv_rewriter::Module::load(std::span(serialized));
+    ASSERT_NE(reloaded, nullptr);
+    auto re_cap = reloaded->find_capability(spv::CapabilityFloat16);
+    ASSERT_NE(re_cap, nullptr);
+}
+
+TEST(SPIRVModule, AddCapabilityIdempotent) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Shader capability should already exist in the test shader
+    EXPECT_FALSE(module->add_capability(spv::CapabilityShader));
+
+    // Count should be exactly 1
+    auto caps = module->find_all(spv::Op::OpCapability);
+    size_t shader_count = 0;
+    for (const auto& cap : caps) {
+        if (cap->words()[1] == static_cast<uint32_t>(spv::CapabilityShader)) {
+            ++shader_count;
+        }
+    }
+    EXPECT_EQ(shader_count, 1u);
+}
+
+TEST(SPIRVModule, RemoveCapability) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Shader capability should exist
+    auto cap = module->find_capability(spv::CapabilityShader);
+    ASSERT_NE(cap, nullptr);
+
+    EXPECT_TRUE(module->remove_capability(spv::CapabilityShader));
+
+    cap = module->find_capability(spv::CapabilityShader);
+    EXPECT_EQ(cap, nullptr);
+
+    const auto serialized = module->serialize();
+    ASSERT_GT(serialized.size(), 0u);
+}
+
+TEST(SPIRVModule, RemoveNonExistentCapability) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // FloatingPointCapabilities should not exist initially
+    EXPECT_FALSE(module->remove_capability(spv::CapabilityFloat16));
+}
+
+TEST(SPIRVModule, FindCapability) {
+    const auto data = make_test_shader();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Shader capability must exist
+    auto shader_cap = module->find_capability(spv::CapabilityShader);
+    ASSERT_NE(shader_cap, nullptr);
+    EXPECT_EQ(shader_cap->words()[1], static_cast<uint32_t>(spv::CapabilityShader));
+
+    // Non-existent capability
+    auto fp_cap = module->find_capability(spv::CapabilityFloat16);
+    EXPECT_EQ(fp_cap, nullptr);
+}
 
 // ─── find_all ──────────────────────────────────────────────────────────
 

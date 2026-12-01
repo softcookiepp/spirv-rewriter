@@ -408,7 +408,30 @@ public:
      * @return Span of operands (e.g., {set, binding}), empty span if not found.
      */
     std::span<const uint32_t> find_decoration(uint32_t target_id,
-                                               spv::Decoration decor) const noexcept;
+                                                spv::Decoration decor) const noexcept;
+
+    // ── Capability management ────────────────────────────────────────
+
+    /**
+     * @brief Add a capability to the module (idempotent).
+     * @param capability The SPIR-V capability to add.
+     * @return true if the capability was added, false if already present.
+     */
+    bool add_capability(spv::Capability capability);
+
+    /**
+     * @brief Remove a capability from the module.
+     * @param capability The SPIR-V capability to remove.
+     * @return true if a matching capability was found and removed.
+     */
+    bool remove_capability(spv::Capability capability);
+
+    /**
+     * @brief Find a capability instruction in the module.
+     * @param capability The SPIR-V capability to find.
+     * @return shared_ptr to the OpCapability instruction, or empty if not found.
+     */
+    std::shared_ptr<const Instruction> find_capability(spv::Capability capability) const noexcept;
 
     /**
      * @brief Remove all instructions from the module.

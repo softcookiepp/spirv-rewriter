@@ -1005,6 +1005,15 @@ static bool is_matching_decoration(const Instruction& inst,
     return inst.words()[2] == static_cast<uint32_t>(decor);
 }
 
+// Check whether an instruction matches the given capability.
+static bool is_matching_capability(const Instruction& inst,
+                                   spv::Capability capability) noexcept
+{
+    return inst.opcode() == spv::Op::OpCapability &&
+           inst.words().size() >= 2 &&
+           inst.words()[1] == static_cast<uint32_t>(capability);
+}
+
 // Find the first instruction matching (OpDecorate, target_id, decor)
 // Returns iterator to it, or end() if not found.
 static std::vector<std::unique_ptr<Instruction>>::iterator
@@ -1182,6 +1191,62 @@ std::span<const uint32_t> Module::find_decoration(uint32_t target_id,
         }
     }
     return {};
+}
+
+bool Module::add_capability(spv::Capability capability)
+{
+    // Idempotent: return false if the capability already exists.
+    for (const auto& inst : instructions_) {
+        if (is_matching_capability(*inst, capability)) {
+            return false;
+        }
+    }
+
+    // Create a new OpCapability instruction.
+    // Layout: [opcode+count, capability_value] (2 words, no result/type ID)
+    std::unique_ptr<Instruction> new_inst(new Instruction(2));
+    new_inst->mutable_words()[0] =
+        (static_cast<uint32_t>(2) << 16) | spv::Op::OpCapability;
+    new_inst->mutable_words()[1] = static_cast<uint32_t>(capability);
+
+    // Insert after OpMemoryModel (which is typically near the start).
+    std::vector<std::unique_ptr<Instruction>>::iterator mm_it = instructions_.begin();
+    for (; mm_it != instructions_.end(); ++mm_it) {
+        if (*mm_it && (*mm_it)->opcode() == spv::Op::OpMemoryModel) {
+            ++mm_it;
+            break;
+        }
+    }
+    insert(mm_it, std::move(new_inst));
+
+    // Shift all id_map_ entries after the insertion point.
+    for (int32_t& entry : id_map_) {
+        if (entry >= static_cast<int32_t>(std::distance(instructions_.begin(), mm_it))) {
+            entry += 1;
+        }
+    }
+    return true;
+}
+
+bool Module::remove_capability(spv::Capability capability)
+{
+    for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
+        if (is_matching_capability(**it, capability)) {
+            erase(it);
+            return true;
+        }
+    }
+    return false;
+}
+
+std::shared_ptr<const Instruction> Module::find_capability(spv::Capability capability) const noexcept
+{
+    for (const auto& inst : instructions_) {
+        if (is_matching_capability(*inst, capability)) {
+            return std::shared_ptr<const Instruction>(inst.get(), [](Instruction*) {});
+        }
+    }
+    return nullptr;
 }
 
 std::vector<uint8_t> Module::serialize() const
