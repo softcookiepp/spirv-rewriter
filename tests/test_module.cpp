@@ -182,7 +182,7 @@ TEST(SPIRVModule, ReplaceOperand) {
     const auto& ops = var->operands();
     int storage_idx = -1;
     for (int i = 0; i < static_cast<int>(ops.size()); ++i) {
-        if (ops[i].type == 17u) {  // SPV_OPERAND_TYPE_STORAGE_CLASS
+        if (ops[i].type == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS)) {
             storage_idx = i;
             break;
         }
@@ -469,7 +469,6 @@ TEST(SPIRVModule, RemoveIfPredicate) {
 }
 
 // ─── validation ─────────────────────────────────────────────────────────
-// ─── validation ──────────────────────────────────────────────────────────
 
 TEST(SPIRVModule, Validate) {
     // Minimal module has no entry point — should be invalid
@@ -488,7 +487,6 @@ TEST(SPIRVModule, ValidateLoadedShader) {
     EXPECT_TRUE(module->validate());
 }
 
-// ─── PassManager ────────────────────────────────────────────────────────
 // ─── PassManager ────────────────────────────────────────────────────────
 
 namespace {

@@ -43,8 +43,7 @@ namespace {
 
 std::vector<std::string> corpus_files()
 {
-    const std::string base =
-        "/home/me/development/spirv-rewriter/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/";
+    const std::string base = SPIRV_TOOLS_FUZZER_CORPUS_DIR;
     std::vector<std::string> files;
     for (const auto& entry : std::filesystem::directory_iterator(base)) {
         if (entry.path().extension() == ".spv") {

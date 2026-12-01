@@ -22,8 +22,6 @@
 
 #include "spirv_rewriter/spirv_rewriter_pass.hpp"
 
-#include "spirv_rewriter/spirv_rewriter_core.hpp"
-
 #include <string_view>
 
 namespace spirv_rewriter {

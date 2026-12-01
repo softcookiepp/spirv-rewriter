@@ -22,8 +22,6 @@
 
 #include "spirv_rewriter/spirv_rewriter_entry_point.hpp"
 
-#include <algorithm>
-
 namespace spirv_rewriter {
 
 // ── Helpers ────────────────────────────────────────────────────────
@@ -40,18 +38,25 @@ static std::optional<std::pair<std::string, size_t>> parse_entry_point_words(
     std::string name_str;
     size_t interface_start = words.size();  // default: no interface
 
-    for (size_t i = 3; i < words.size(); ++i) {
-        uint32_t word = words[i];
-        const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&word);
+    auto scan_bytes = [&](const uint8_t* bytes, size_t word_idx) -> bool {
         for (int j = 0; j < 4; ++j) {
             if (bytes[j] == '\0') {
-                interface_start = i + 1;
-                goto done;
+                interface_start = word_idx + 1;
+                return true;
             }
             name_str += static_cast<char>(bytes[j]);
         }
+        return false;
+    };
+
+    for (size_t i = 3; i < words.size(); ++i) {
+        uint32_t word = words[i];
+        const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&word);
+        if (scan_bytes(bytes, i)) {
+            break;
+        }
     }
-done:
+
     return std::make_pair(std::move(name_str), interface_start);
 }
 
@@ -91,11 +96,18 @@ std::optional<EntryPoint> find_entry_point(const Module& module,
         if (inst->opcode() != spv::Op::OpEntryPoint) continue;
         const auto& words = inst->words();
         if (words.size() >= 3 && words[2] == function_id) {
-            std::vector<EntryPoint> eps = entry_points(module);
-            for (EntryPoint& ep : eps) {
-                if (ep.function_id == function_id) return ep;
+            std::optional<std::pair<std::string, size_t>> parsed = parse_entry_point_words(*inst);
+            if (!parsed) continue;
+
+            // Build the entry point directly instead of re-scanning the module.
+            EntryPoint ep;
+            ep.execution_model = static_cast<spv::ExecutionModel>(words[1]);
+            ep.function_id = words[2];
+            ep.name = std::move(parsed->first);
+            for (size_t i = parsed->second; i < words.size(); ++i) {
+                ep.interface_ids.push_back(words[i]);
             }
-            return std::nullopt;
+            return ep;
         }
     }
     return std::nullopt;
@@ -126,31 +138,48 @@ bool rename_entry_point(Module& module, std::string_view old_name,
         const auto& words = inst->words();
         const size_t total_bytes = (words.size() - 3) * 4;
 
-        // Copy new name into instruction words (truncate if too long)
+        // Write a single byte at the given offset into the instruction words.
+        auto write_byte = [&](size_t offset, uint8_t byte) {
+            const size_t word_idx = 3 + offset / 4;
+            const size_t byte_idx = offset % 4;
+            uint8_t* word_bytes = reinterpret_cast<uint8_t*>(&inst->mutable_words()[word_idx]);
+            word_bytes[byte_idx] = byte;
+        };
+
+        // Copy new name into instruction words (truncate if too long).
         size_t write_offset = 0;
         for (size_t i = 0; i < new_name.size() && write_offset < total_bytes - 1; ++i) {
-            const uint8_t byte = static_cast<uint8_t>(new_name[i]);
-            const size_t word_idx = 3 + write_offset / 4;
-            const size_t byte_idx = write_offset % 4;
-            uint32_t& word = inst->mutable_words()[word_idx];
-            uint8_t* word_bytes = reinterpret_cast<uint8_t*>(&word);
-            word_bytes[byte_idx] = byte;
+            write_byte(write_offset, static_cast<uint8_t>(new_name[i]));
             write_offset++;
         }
 
-        // Null-terminate at the end of available space
+        // Null-terminate at the end of available space.
         if (write_offset < total_bytes) {
-            const size_t word_idx = 3 + write_offset / 4;
-            const size_t byte_idx = write_offset % 4;
-            uint32_t& word = inst->mutable_words()[word_idx];
-            uint8_t* word_bytes = reinterpret_cast<uint8_t*>(&word);
-            word_bytes[byte_idx] = '\0';
+            write_byte(write_offset, '\0');
         }
 
         return true;
     }
 
     return false;
+}
+
+// Remove all OpExecutionMode instructions referencing the given function ID.
+static void remove_execution_modes_for_function(Module& module,
+                                                uint32_t function_id) noexcept
+{
+    for (auto it = module.begin(); it != module.end(); ) {
+        if ((*it)->opcode() == spv::Op::OpExecutionMode) {
+            const auto& words = (*it)->words();
+            if (words.size() >= 3 && words[2] == function_id) {
+                it = module.erase(it);
+            } else {
+                ++it;
+            }
+        } else {
+            ++it;
+        }
+    }
 }
 
 bool remove_entry_point(Module& module, uint32_t function_id)
@@ -168,18 +197,7 @@ bool remove_entry_point(Module& module, uint32_t function_id)
     }
 
     if (removed) {
-        for (auto it = module.begin(); it != module.end(); ) {
-            if ((*it)->opcode() == spv::Op::OpExecutionMode) {
-                const auto& words = (*it)->words();
-                if (words.size() >= 3 && words[2] == function_id) {
-                    it = module.erase(it);
-                } else {
-                    ++it;
-                }
-            } else {
-                ++it;
-            }
-        }
+        remove_execution_modes_for_function(module, function_id);
     }
 
     return removed;
@@ -200,19 +218,7 @@ bool remove_entry_point_by_name(Module& module, std::string_view name)
         const auto& words = (*it)->words();
         uint32_t function_id = (words.size() >= 3) ? words[2] : 0;
         it = module.erase(it);
-
-        for (auto it2 = module.begin(); it2 != module.end(); ) {
-            if ((*it2)->opcode() == spv::Op::OpExecutionMode) {
-                const auto& words2 = (*it2)->words();
-                if (words2.size() >= 3 && words2[2] == function_id) {
-                    it2 = module.erase(it2);
-                } else {
-                    ++it2;
-                }
-            } else {
-                ++it2;
-            }
-        }
+        remove_execution_modes_for_function(module, function_id);
         return true;
     }
 

@@ -87,6 +87,11 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/include
     )
 
+    # Provide the SPIRV-Tools fuzzer corpus path as a preprocessor define.
+    target_compile_definitions(test-spirv-rewriter PRIVATE
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/"
+    )
+
     include(GoogleTest)
     gtest_discover_tests(test-spirv-rewriter)
 endif()

@@ -32,7 +32,6 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
-#include <system_error>
 
 namespace spirv_rewriter {
 
@@ -817,18 +816,19 @@ void update_id_map_entry(Module& mod, uint32_t old_id,
     if (old_id < static_cast<uint32_t>(mod.id_map_.size()) && mod.id_map_[old_id] >= 0) {
         mod.id_map_[old_id] = -1;
     }
+
+    // Ensure the ID map is large enough for the new ID.
     if (new_id >= mod.id_map_.size()) {
         mod.id_map_.resize(new_id + 1, -1);
     }
-    if (new_id < mod.id_map_.size()) {
-        std::vector<std::unique_ptr<Instruction>>::const_iterator it = std::find_if(
-            mod.instructions_.cbegin(), mod.instructions_.cend(),
-            [&inst](const std::unique_ptr<Instruction>& p) { return p.get() == &inst; });
-        if (it != mod.instructions_.cend()) {
-            mod.id_map_[new_id] =
-                static_cast<int32_t>(std::distance(mod.instructions_.cbegin(), it));
-        }
+
+    // Record the instruction's position in the module.
+    auto it = std::find_if(mod.instructions_.cbegin(), mod.instructions_.cend(),
+                           [&inst](const auto& p) { return p.get() == &inst; });
+    if (it != mod.instructions_.cend()) {
+        mod.id_map_[new_id] = static_cast<int32_t>(std::distance(mod.instructions_.cbegin(), it));
     }
+
     if (new_id >= mod.bound_) {
         mod.bound_ = new_id + 1;
     }
@@ -958,7 +958,6 @@ static std::vector<Ptr> find_all_referencing_impl(
         if (inst->result_id() == id || inst->type_id() == id) {
             results.push_back(Ptr(inst.get(),
                 [](Instruction*) {}));
-            continue;
         }
         // Scan operand words
         const std::span<const Instruction::Operand>& ops = inst->operands();
@@ -980,7 +979,7 @@ bool Module::erase_by_id(const uint32_t id) noexcept
 {
     if (id < id_map_.size() && id_map_[id] >= 0) {
         const int32_t idx = id_map_[id];
-        if (idx >= 0 && static_cast<uint32_t>(idx) < instructions_.size()) {
+        if (static_cast<uint32_t>(idx) < instructions_.size()) {
             // Verify the instruction at this index actually has the expected
             // result_id (id_map_ entries may be stale after insertions)
             if (instructions_[idx]->result_id() != id) {
@@ -996,6 +995,16 @@ bool Module::erase_by_id(const uint32_t id) noexcept
 
 // ── find_all_referencing ─────────────────────────────────────────────
 
+// Check whether an instruction matches the given decoration target/decor.
+static bool is_matching_decoration(const Instruction& inst,
+                                   uint32_t target_id, spv::Decoration decor) noexcept
+{
+    if (inst.opcode() != spv::Op::OpDecorate) return false;
+    if (inst.words().size() < 3) return false;
+    if (inst.words()[1] != target_id) return false;
+    return inst.words()[2] == static_cast<uint32_t>(decor);
+}
+
 // Find the first instruction matching (OpDecorate, target_id, decor)
 // Returns iterator to it, or end() if not found.
 static std::vector<std::unique_ptr<Instruction>>::iterator
@@ -1003,12 +1012,9 @@ find_decoration_it(std::vector<std::unique_ptr<Instruction>>& vec,
                    uint32_t target_id, spv::Decoration decor) noexcept
 {
     for (std::vector<std::unique_ptr<Instruction>>::iterator it = vec.begin(); it != vec.end(); ++it) {
-        std::unique_ptr<Instruction>& inst = *it;
-        if (inst->opcode() != spv::Op::OpDecorate) continue;
-        if (inst->words().size() < 3) continue;
-        if (inst->words()[1] != target_id) continue;
-        if (inst->words()[2] != static_cast<uint32_t>(decor)) continue;
-        return it;
+        if (is_matching_decoration(**it, target_id, decor)) {
+            return it;
+        }
     }
     return vec.end();
 }
@@ -1169,14 +1175,11 @@ std::span<const uint32_t> Module::find_decoration(uint32_t target_id,
                                                   spv::Decoration decor) const noexcept
 {
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
-        if (inst->opcode() != spv::Op::OpDecorate) continue;
-        // OpDecorate: words[1] = target_id (spirv-tools sets result_id=0)
-        if (inst->words()[1] != target_id) continue;
-        if (inst->words()[2] != static_cast<uint32_t>(decor)) continue;
-
-        // Return operands starting at word[3]
-        return {inst->words().data() + 3,
-                static_cast<size_t>(inst->word_count()) - 3};
+        if (is_matching_decoration(*inst, target_id, decor)) {
+            // Return operands starting at word[3]
+            return {inst->words().data() + 3,
+                    static_cast<size_t>(inst->word_count()) - 3};
+        }
     }
     return {};
 }

@@ -40,7 +40,7 @@ find_type_by_opcode_val(const spirv_rewriter::Module& mod, uint32_t opcode_val) 
 TEST(TypeRemapping, ReplaceTypeScalar)
 {
     auto mod = spirv_rewriter::Module::load(
-        "/home/me/development/spirv-rewriter/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/simple.spv");
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
 
     // Find int32 type
     auto int32_type = mod->find_first(spv::Op::OpTypeInt);
@@ -80,7 +80,7 @@ TEST(TypeRemapping, ReplaceTypeScalar)
 TEST(TypeRemapping, ReplaceTypePointer)
 {
     auto mod = spirv_rewriter::Module::load(
-        "/home/me/development/spirv-rewriter/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/simple.spv");
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
 
     // The array type in simple.spv has opcode 23 (OpTypeArray), id=7
     auto array_type = find_type_by_opcode_val(*mod, 23);
@@ -119,7 +119,7 @@ TEST(TypeRemapping, ReplaceTypePointer)
 TEST(TypeRemapping, RemapTypeParameters)
 {
     auto mod = spirv_rewriter::Module::load(
-        "/home/me/development/spirv-rewriter/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/simple.spv");
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
 
     // Find int32 type
     auto int32_type = mod->find_first(spv::Op::OpTypeInt);
@@ -148,7 +148,7 @@ TEST(TypeRemapping, RemapTypeParameters)
 TEST(TypeRemapping, FindTypeDependents)
 {
     auto mod = spirv_rewriter::Module::load(
-        "/home/me/development/spirv-rewriter/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/simple.spv");
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
 
     // Find array type (opcode 23)
     auto array_type = find_type_by_opcode_val(*mod, 23);
@@ -172,9 +172,9 @@ TEST(TypeRemapping, FindTypeDependents)
 TEST(TypeRemapping, RoundTripConsistency)
 {
     const auto files = {
-        "/home/me/development/spirv-rewriter/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/graphicsfuzz_000.spv",
-        "/home/me/development/spirv-rewriter/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/graphicsfuzz_027.spv",
-        "/home/me/development/spirv-rewriter/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/simple.spv",
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "graphicsfuzz_000.spv",
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "graphicsfuzz_027.spv",
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv",
     };
 
     for (const auto& file : files) {
@@ -207,7 +207,7 @@ TEST(TypeRemapping, RoundTripConsistency)
 TEST(TypeRemapping, ReplaceSameId)
 {
     auto mod = spirv_rewriter::Module::load(
-        "/home/me/development/spirv-rewriter/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/simple.spv");
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
     ASSERT_NE(int_type, nullptr);
