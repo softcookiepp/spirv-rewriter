@@ -28,31 +28,37 @@
 
 namespace spirv_rewriter {
 
-void PassManager::add(std::unique_ptr<Pass> pass) {
+void PassManager::add(std::unique_ptr<Pass> pass)
+{
     passes_.push_back(std::move(pass));
 }
 
-void PassManager::run(Module& module) {
-    for (auto& pass : passes_) {
+void PassManager::run(Module& module)
+{
+    for (std::unique_ptr<Pass>& pass : passes_) {
         pass->run(module);
     }
 }
 
-void PassManager::run(Module& module, std::unique_ptr<Pass> pass) {
+void PassManager::run(Module& module, std::unique_ptr<Pass> pass)
+{
     PassManager mgr;
     mgr.add(std::move(pass));
     mgr.run(module);
 }
 
-size_t PassManager::pass_count() const noexcept {
+size_t PassManager::pass_count() const noexcept
+{
     return passes_.size();
 }
 
-void PassManager::clear() {
+void PassManager::clear()
+{
     passes_.clear();
 }
 
-bool PassManager::empty() const noexcept {
+bool PassManager::empty() const noexcept
+{
     return passes_.empty();
 }
 

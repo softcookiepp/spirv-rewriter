@@ -42,62 +42,75 @@ namespace {
 } // namespace
 
 Instruction::Instruction(const uint32_t word_count)
-    : word_count_(word_count), opcode_(0), result_id_(0), type_id_(0) {
+    : word_count_(word_count), opcode_(0), result_id_(0), type_id_(0)
+{
     words_.resize(word_count, 0);
 }
 
-spv::Op Instruction::opcode() const noexcept {
+spv::Op Instruction::opcode() const noexcept
+{
     // Opcode is in the high 16 bits of the first word.
     return static_cast<spv::Op>(words_.front() & 0xFFFF);
 }
 
-uint16_t Instruction::word_count() const noexcept {
+uint16_t Instruction::word_count() const noexcept
+{
     return static_cast<uint16_t>(word_count_);
 }
 
-uint32_t Instruction::result_id() const noexcept {
+uint32_t Instruction::result_id() const noexcept
+{
     return result_id_;
 }
 
-uint32_t Instruction::type_id() const noexcept {
+uint32_t Instruction::type_id() const noexcept
+{
     return type_id_;
 }
 
-std::span<const uint32_t> Instruction::words() const noexcept {
+std::span<const uint32_t> Instruction::words() const noexcept
+{
     return words_;
 }
 
-std::vector<uint32_t>& Instruction::words() {
+std::vector<uint32_t>& Instruction::words()
+{
     return words_;
 }
 
-std::span<uint32_t> Instruction::mutable_words() noexcept {
+std::span<uint32_t> Instruction::mutable_words() noexcept
+{
     return words_;
 }
 
-uint32_t& Instruction::opcode() {
+uint32_t& Instruction::opcode()
+{
     // Keep opcode_ in sync with words_[0]
     opcode_ = words_.front() & 0xFFFF;
     return opcode_;
 }
 
-std::span<const Instruction::Operand> Instruction::operands() const noexcept {
+std::span<const Instruction::Operand> Instruction::operands() const noexcept
+{
     return operands_;
 }
 
-void Instruction::set_result_id(const uint32_t id) noexcept {
+void Instruction::set_result_id(const uint32_t id) noexcept
+{
     result_id_ = id;
 }
 
-void Instruction::set_type_id(const uint32_t id) noexcept {
+void Instruction::set_type_id(const uint32_t id) noexcept
+{
     type_id_ = id;
 }
 
-void Instruction::resize(const uint16_t new_word_count) {
-    const auto old_size = words_.size();
+void Instruction::resize(const uint16_t new_word_count)
+{
+    const size_t old_size = words_.size();
     words_.resize(new_word_count, 0);
     // Adjust operand offsets if we grew
-    for (auto& op : operands_) {
+    for (Instruction::Operand& op : operands_) {
         if (op.offset >= static_cast<uint32_t>(old_size)) {
             op.offset += new_word_count - old_size;
         }
@@ -109,18 +122,20 @@ void Instruction::resize(const uint16_t new_word_count) {
 
 Module::Module(const uint32_t version, const uint32_t generator,
                const uint32_t bound)
-    : version_(version), generator_(generator), bound_(bound) {
+    : version_(version), generator_(generator), bound_(bound)
+{
     // Reserve room in id_map_ (will be resized as we parse)
     id_map_.resize(bound, -1);
 }
 
-std::unique_ptr<Module> Module::load(const std::string_view path) {
+std::unique_ptr<Module> Module::load(const std::string_view path)
+{
     std::ifstream file(std::string(path), std::ios::binary | std::ios::ate);
     if (!file.is_open()) {
         throw std::runtime_error("Failed to open file: " + std::string(path));
     }
 
-    const auto file_size = file.tellg();
+    const std::streamsize file_size = file.tellg();
     file.seekg(0, std::ios::beg);
 
     std::vector<uint8_t> data(static_cast<size_t>(file_size));
@@ -131,14 +146,15 @@ std::unique_ptr<Module> Module::load(const std::string_view path) {
     return load(std::span(data));
 }
 
-std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data) {
+std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
+{
     // Validate minimum size for header
     if (data.size() < 5 * sizeof(uint32_t)) {
         throw std::runtime_error("Input too small for SPIR-V header");
     }
 
     // Check magic number
-    const auto* words = reinterpret_cast<const uint32_t*>(data.data());
+    const uint32_t* words = reinterpret_cast<const uint32_t*>(data.data());
     if (words[0] != MagicNumber) {
         throw std::runtime_error("Invalid SPIR-V magic number: 0x" +
                                  std::to_string(words[0]));
@@ -149,7 +165,7 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data) {
     const uint32_t bound = words[3];
 
     // Create module with estimated capacity
-    auto module = std::unique_ptr<Module>(new Module(version, generator, bound));
+    std::unique_ptr<Module> module(new Module(version, generator, bound));
 
     // Parse using SPIRV-Tools callback parser
     spv_diagnostic diagnostic = nullptr;
@@ -161,7 +177,7 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data) {
         // Header parser callback
         [](void* user_data, spv_endianness_t, uint32_t magic, uint32_t version,
            uint32_t generator, uint32_t bound, uint32_t) -> spv_result_t {
-            auto* mod = static_cast<Module*>(user_data);
+            Module* mod = static_cast<Module*>(user_data);
             // Version and generator already set in constructor
             mod->bound_ = bound;
             // Resize id_map to actual bound
@@ -170,10 +186,10 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data) {
         },
         // Instruction parser callback
         [](void* user_data, const spv_parsed_instruction_t* parsed) -> spv_result_t {
-            auto* module = static_cast<Module*>(user_data);
+            Module* module = static_cast<Module*>(user_data);
 
             const uint32_t word_count = parsed->num_words;
-            auto inst = std::unique_ptr<Instruction>(new Instruction(word_count));
+            std::unique_ptr<Instruction> inst(new Instruction(word_count));
 
             // Copy words
             std::memcpy(inst->words_.data(), parsed->words,
@@ -195,7 +211,7 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data) {
             inst->type_id_ = parsed->type_id;
 
             for (uint16_t i = 0; i < parsed->num_operands; ++i) {
-                const auto& op = parsed->operands[i];
+                const spv_parsed_operand_t& op = parsed->operands[i];
                 Instruction::Operand operand;
                 operand.offset = op.offset;
                 operand.type = static_cast<uint32_t>(op.type);
@@ -224,26 +240,31 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data) {
     return module;
 }
 
-uint32_t Module::version() const noexcept {
+uint32_t Module::version() const noexcept
+{
     return version_;
 }
 
-uint32_t Module::generator() const noexcept {
+uint32_t Module::generator() const noexcept
+{
     return generator_;
 }
 
-uint32_t Module::bound() const noexcept {
+uint32_t Module::bound() const noexcept
+{
     return bound_;
 }
 
 const std::vector<std::unique_ptr<Instruction>>&
-Module::instructions() const noexcept {
+Module::instructions() const noexcept
+{
     return instructions_;
 }
 
 template<typename Vec>
-static Instruction* find_first_impl(spv::Op opcode, const Vec& vec) noexcept {
-    for (auto& inst : vec) {
+static Instruction* find_first_impl(spv::Op opcode, const Vec& vec) noexcept
+{
+    for (const std::unique_ptr<Instruction>& inst : vec) {
         if (inst->opcode() == opcode) {
             return inst.get();
         }
@@ -253,7 +274,8 @@ static Instruction* find_first_impl(spv::Op opcode, const Vec& vec) noexcept {
 
 template<typename Vec>
 static Instruction* find_by_id_impl(uint32_t id, const Vec& vec,
-                                     const std::vector<int32_t>& id_map) noexcept {
+                                     const std::vector<int32_t>& id_map) noexcept
+{
     if (id < id_map.size() && id_map[id] >= 0) {
         return vec[id_map[id]].get();
     }
@@ -262,9 +284,10 @@ static Instruction* find_by_id_impl(uint32_t id, const Vec& vec,
 
 // Template for opcode-based search — Ptr defaults to shared_ptr<Instruction>
 template<typename Vec, typename Ptr = std::shared_ptr<Instruction>>
-static std::vector<Ptr> find_all_impl(spv::Op opcode, const Vec& vec) noexcept {
+static std::vector<Ptr> find_all_impl(spv::Op opcode, const Vec& vec) noexcept
+{
     std::vector<Ptr> results;
-    for (auto& inst : vec) {
+    for (const std::unique_ptr<Instruction>& inst : vec) {
         if (inst->opcode() == opcode) {
             results.push_back(Ptr(inst.get(), [](Instruction*) {}));
         }
@@ -274,7 +297,8 @@ static std::vector<Ptr> find_all_impl(spv::Op opcode, const Vec& vec) noexcept {
 
 // Update id_map_ and bound_ after a result_id change.
 void update_id_map_entry(Module& mod, uint32_t old_id,
-                         uint32_t new_id, const Instruction& inst) noexcept {
+                         uint32_t new_id, const Instruction& inst) noexcept
+{
     if (old_id < static_cast<uint32_t>(mod.id_map_.size()) && mod.id_map_[old_id] >= 0) {
         mod.id_map_[old_id] = -1;
     }
@@ -282,11 +306,12 @@ void update_id_map_entry(Module& mod, uint32_t old_id,
         mod.id_map_.resize(new_id + 1, -1);
     }
     if (new_id < mod.id_map_.size()) {
-        auto it = std::find_if(mod.instructions_.begin(), mod.instructions_.end(),
-            [&inst](const auto& p) { return p.get() == &inst; });
-        if (it != mod.instructions_.end()) {
+        std::vector<std::unique_ptr<Instruction>>::const_iterator it = std::find_if(
+            mod.instructions_.cbegin(), mod.instructions_.cend(),
+            [&inst](const std::unique_ptr<Instruction>& p) { return p.get() == &inst; });
+        if (it != mod.instructions_.cend()) {
             mod.id_map_[new_id] =
-                static_cast<int32_t>(std::distance(mod.instructions_.begin(), it));
+                static_cast<int32_t>(std::distance(mod.instructions_.cbegin(), it));
         }
     }
     if (new_id >= mod.bound_) {
@@ -294,42 +319,47 @@ void update_id_map_entry(Module& mod, uint32_t old_id,
     }
 }
 
-std::shared_ptr<Instruction> Module::find_by_id(const uint32_t id) noexcept {
+std::shared_ptr<Instruction> Module::find_by_id(const uint32_t id) noexcept
+{
     if (Instruction* ptr = find_by_id_impl(id, instructions_, id_map_)) {
         return std::shared_ptr<Instruction>(ptr, [](Instruction*) {});
     }
     return nullptr;
 }
 
-std::shared_ptr<const Instruction> Module::find_by_id(const uint32_t id) const noexcept {
+std::shared_ptr<const Instruction> Module::find_by_id(const uint32_t id) const noexcept
+{
     if (Instruction* ptr = find_by_id_impl(id, instructions_, id_map_)) {
         return std::shared_ptr<const Instruction>(ptr, [](Instruction*) {});
     }
     return nullptr;
 }
 
-std::shared_ptr<Instruction> Module::find_first(spv::Op opcode) noexcept {
+std::shared_ptr<Instruction> Module::find_first(spv::Op opcode) noexcept
+{
     if (Instruction* ptr = find_first_impl(opcode, instructions_)) {
         return std::shared_ptr<Instruction>(ptr, [](Instruction*) {});
     }
     return nullptr;
 }
 
-std::shared_ptr<const Instruction> Module::find_first(spv::Op opcode) const noexcept {
+std::shared_ptr<const Instruction> Module::find_first(spv::Op opcode) const noexcept
+{
     if (Instruction* ptr = find_first_impl(opcode, instructions_)) {
         return std::shared_ptr<const Instruction>(ptr, [](Instruction*) {});
     }
     return nullptr;
 }
 
-auto Module::erase(
+std::vector<std::unique_ptr<Instruction>>::iterator
+Module::erase(
     std::vector<std::unique_ptr<Instruction>>::iterator it) noexcept
-    -> std::vector<std::unique_ptr<Instruction>>::iterator {
+{
     // Invalidate id_map entries for this instruction
-    const auto idx =
+    const int32_t idx =
         static_cast<int32_t>(std::distance(instructions_.begin(), it));
     if (idx >= 0 && static_cast<uint32_t>(idx) < id_map_.size()) {
-        const auto& inst = *it;
+        const std::unique_ptr<Instruction>& inst = *it;
         if (inst->result_id() < id_map_.size()) {
             id_map_[inst->result_id()] = -1;
         }
@@ -337,9 +367,10 @@ auto Module::erase(
     return instructions_.erase(it);
 }
 
-auto Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
-                    std::unique_ptr<Instruction> inst)
-    -> std::vector<std::unique_ptr<Instruction>>::iterator {
+std::vector<std::unique_ptr<Instruction>>::iterator
+Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
+                std::unique_ptr<Instruction> inst)
+{
     // Update id_map for inserted instruction
     if (inst->result_id() < id_map_.size()) {
         id_map_[inst->result_id()] =
@@ -353,7 +384,8 @@ auto Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
 
 void Module::modify_instruction(
     Instruction& inst,
-    std::function<void(std::span<uint32_t>)> mutator) noexcept {
+    std::function<void(std::span<uint32_t>)> mutator) noexcept
+{
     // Snapshot old state
     const uint32_t old_id = inst.result_id();
 
@@ -376,9 +408,11 @@ void Module::modify_instruction(
 
 
 
+
 void Module::replace_operand(Instruction& inst, const size_t operand_index,
-                             const uint32_t value) noexcept {
-    const auto& ops = inst.operands();
+                             const uint32_t value) noexcept
+{
+    const std::span<const Instruction::Operand>& ops = inst.operands();
     if (operand_index >= ops.size()) return;
 
     const uint32_t offset = ops[operand_index].offset;
@@ -388,29 +422,32 @@ void Module::replace_operand(Instruction& inst, const size_t operand_index,
 // ── find_all ──────────────────────────────────────────────────────────
 
 std::vector<std::shared_ptr<const Instruction>>
-Module::find_all(const spv::Op opcode) const noexcept {
+Module::find_all(const spv::Op opcode) const noexcept
+{
     return find_all_impl<std::vector<std::unique_ptr<Instruction>>,
                          std::shared_ptr<const Instruction>>(opcode, instructions_);
 }
 
 std::vector<std::shared_ptr<Instruction>>
-Module::find_all_mut(const spv::Op opcode) noexcept {
+Module::find_all_mut(const spv::Op opcode) noexcept
+{
     return find_all_impl<std::vector<std::unique_ptr<Instruction>>>(opcode, instructions_);
 }
 
 template<typename Vec, typename Ptr>
 static std::vector<Ptr> find_all_referencing_impl(
-    const uint32_t id, const Vec& vec) noexcept {
+    const uint32_t id, const Vec& vec) noexcept
+{
     std::vector<Ptr> results;
-    for (auto& inst : vec) {
+    for (const std::unique_ptr<Instruction>& inst : vec) {
         if (inst->result_id() == id || inst->type_id() == id) {
             results.push_back(Ptr(inst.get(),
                 [](Instruction*) {}));
             continue;
         }
         // Scan operand words
-        const auto& ops = inst->operands();
-        for (const auto& op : ops) {
+        const std::span<const Instruction::Operand>& ops = inst->operands();
+        for (const Instruction::Operand& op : ops) {
             if (op.value == id) {
                 results.push_back(Ptr(inst.get(),
                     [](Instruction*) {}));
@@ -423,7 +460,8 @@ static std::vector<Ptr> find_all_referencing_impl(
 
 // ── erase_by_id ───────────────────────────────────────────────────────
 
-bool Module::erase_by_id(const uint32_t id) noexcept {
+bool Module::erase_by_id(const uint32_t id) noexcept
+{
     if (id < id_map_.size() && id_map_[id] >= 0) {
         const int32_t idx = id_map_[id];
         if (idx >= 0 && static_cast<uint32_t>(idx) < instructions_.size()) {
@@ -446,9 +484,10 @@ bool Module::erase_by_id(const uint32_t id) noexcept {
 // Returns iterator to it, or end() if not found.
 static std::vector<std::unique_ptr<Instruction>>::iterator
 find_decoration_it(std::vector<std::unique_ptr<Instruction>>& vec,
-                   uint32_t target_id, spv::Decoration decor) noexcept {
-    for (auto it = vec.begin(); it != vec.end(); ++it) {
-        auto& inst = *it;
+                   uint32_t target_id, spv::Decoration decor) noexcept
+{
+    for (std::vector<std::unique_ptr<Instruction>>::iterator it = vec.begin(); it != vec.end(); ++it) {
+        std::unique_ptr<Instruction>& inst = *it;
         if (inst->opcode() != spv::Op::OpDecorate) continue;
         if (inst->words().size() < 3) continue;
         if (inst->words()[1] != target_id) continue;
@@ -459,13 +498,15 @@ find_decoration_it(std::vector<std::unique_ptr<Instruction>>& vec,
 }
 
 std::vector<std::shared_ptr<const Instruction>>
-Module::find_all_referencing(const uint32_t id) const noexcept {
+Module::find_all_referencing(const uint32_t id) const noexcept
+{
     return find_all_referencing_impl<std::vector<std::unique_ptr<Instruction>>,
                                       std::shared_ptr<const Instruction>>(id, instructions_);
 }
 
 std::vector<std::shared_ptr<Instruction>>
-Module::find_all_referencing_mut(const uint32_t id) noexcept {
+Module::find_all_referencing_mut(const uint32_t id) noexcept
+{
     return find_all_referencing_impl<std::vector<std::unique_ptr<Instruction>>,
                                       std::shared_ptr<Instruction>>(id, instructions_);
 }
@@ -473,7 +514,8 @@ Module::find_all_referencing_mut(const uint32_t id) noexcept {
 // ── create_instruction ───────────────────────────────────────────────
 
 std::unique_ptr<Instruction>
-Module::create_instruction(const std::span<const uint32_t> words) {
+Module::create_instruction(const std::span<const uint32_t> words)
+{
     if (words.size() < 2) return nullptr;
 
     const uint32_t raw = words[0];
@@ -490,7 +532,7 @@ Module::create_instruction(const std::span<const uint32_t> words) {
         return nullptr;
     }
 
-    auto inst = std::unique_ptr<Instruction>(new Instruction(word_count));
+    std::unique_ptr<Instruction> inst(new Instruction(word_count));
     std::memcpy(inst->words_.data(), words.data(), word_count * sizeof(uint32_t));
 
     inst->opcode_ = static_cast<uint32_t>(opcode_val);
@@ -503,7 +545,8 @@ Module::create_instruction(const std::span<const uint32_t> words) {
 // ── remap_id_references ──────────────────────────────────────────────
 
 void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
-                                 const uint32_t new_id) noexcept {
+                                 const uint32_t new_id) noexcept
+{
     if (old_id == new_id) return;
 
     // Update id_map_ for old -> new result_id change
@@ -530,7 +573,7 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
     }
 
     // Update all operand words
-    for (auto& op : inst.operands_) {
+    for (Instruction::Operand& op : inst.operands_) {
         if (op.value == old_id) {
             w[op.offset] = new_id;
             op.value = new_id;
@@ -539,13 +582,14 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
 }
 
 void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
-                            std::span<const uint32_t> operands) {
+                            std::span<const uint32_t> operands)
+{
     // Check if an existing OpDecorate matches
-    auto it = find_decoration_it(instructions_, target_id, decor);
+    std::vector<std::unique_ptr<Instruction>>::iterator it = find_decoration_it(instructions_, target_id, decor);
     if (it != instructions_.end()) {
         // Found matching decoration — append additional operands
-        auto& inst = *it;
-        for (const auto val : operands) {
+        std::unique_ptr<Instruction>& inst = *it;
+        for (const uint32_t val : operands) {
             const uint32_t offset = static_cast<uint32_t>(inst->words_.size());
             inst->words_.push_back(val);
 
@@ -567,7 +611,7 @@ void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
     // No matching decoration — create new OpDecorate
     // Word layout: [opcode+count, target_id, decor, ...operands]
     const uint16_t wc = static_cast<uint16_t>(3 + operands.size());
-    auto new_inst = std::unique_ptr<Instruction>(new Instruction(wc));
+    std::unique_ptr<Instruction> new_inst(new Instruction(wc));
     new_inst->mutable_words()[0] =
         (static_cast<uint32_t>(wc) << 16) | spv::Op::OpDecorate;
     new_inst->mutable_words()[1] = target_id;
@@ -577,27 +621,28 @@ void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
     }
 
     // Insert after OpMemoryModel (which is typically near the start)
-    auto mm_it = instructions_.begin();
+    std::vector<std::unique_ptr<Instruction>>::iterator mm_it = instructions_.begin();
     for (; mm_it != instructions_.end(); ++mm_it) {
         if (*mm_it && (*mm_it)->opcode() == spv::Op::OpMemoryModel) {
             ++mm_it;
             break;
         }
     }
-    const auto insert_pos = static_cast<int32_t>(
+    const int32_t insert_pos = static_cast<int32_t>(
         std::distance(instructions_.begin(), mm_it));
     insert(mm_it, std::move(new_inst));
 
     // Shift all id_map_ entries after insertion point
-    for (auto& entry : id_map_) {
+    for (int32_t& entry : id_map_) {
         if (entry >= insert_pos) {
             entry += 1;
         }
     }
 }
 
-bool Module::remove_decoration(uint32_t target_id, spv::Decoration decor) {
-    auto it = find_decoration_it(instructions_, target_id, decor);
+bool Module::remove_decoration(uint32_t target_id, spv::Decoration decor)
+{
+    std::vector<std::unique_ptr<Instruction>>::iterator it = find_decoration_it(instructions_, target_id, decor);
     if (it != instructions_.end()) {
         erase(it);
         return true;
@@ -606,8 +651,9 @@ bool Module::remove_decoration(uint32_t target_id, spv::Decoration decor) {
 }
 
 std::span<const uint32_t> Module::find_decoration(uint32_t target_id,
-                                                  spv::Decoration decor) const noexcept {
-    for (const auto& inst : instructions_) {
+                                                  spv::Decoration decor) const noexcept
+{
+    for (const std::unique_ptr<Instruction>& inst : instructions_) {
         if (inst->opcode() != spv::Op::OpDecorate) continue;
         // OpDecorate: words[1] = target_id (spirv-tools sets result_id=0)
         if (inst->words()[1] != target_id) continue;
@@ -620,16 +666,17 @@ std::span<const uint32_t> Module::find_decoration(uint32_t target_id,
     return {};
 }
 
-std::vector<uint8_t> Module::serialize() const {
+std::vector<uint8_t> Module::serialize() const
+{
     // Collect all words from instructions
     std::vector<uint32_t> output_words;
-    for (const auto& inst : instructions_) {
+    for (const std::unique_ptr<Instruction>& inst : instructions_) {
         output_words.insert(output_words.end(), inst->words().begin(),
                             inst->words().end());
     }
 
     // Build final binary: prepend header
-    const auto total_size =
+    const size_t total_size =
         output_words.size() * sizeof(uint32_t) + 5 * sizeof(uint32_t);
     std::vector<uint8_t> binary;
     binary.reserve(total_size);
@@ -653,8 +700,9 @@ std::vector<uint8_t> Module::serialize() const {
     return binary;
 }
 
-bool Module::save(const std::string_view path) const {
-    const auto binary = serialize();
+bool Module::save(const std::string_view path) const
+{
+    const std::vector<uint8_t> binary = serialize();
     std::ofstream file(std::string(path), std::ios::binary);
     if (!file.is_open()) {
         return false;
@@ -664,16 +712,18 @@ bool Module::save(const std::string_view path) const {
     return file.good();
 }
 
-void Module::clear() {
+void Module::clear()
+{
     instructions_.clear();
     id_map_.clear();
     bound_ = 0;
 }
 
-bool validate(const Module& module) noexcept {
-    const auto binary = module.serialize();
+bool validate(const Module& module) noexcept
+{
+    const std::vector<uint8_t> binary = module.serialize();
     spv_diagnostic diagnostic = nullptr;
-    const auto context = spvContextCreate(SPV_ENV_UNIVERSAL_1_6);
+    const spv_context context = spvContextCreate(SPV_ENV_UNIVERSAL_1_6);
     const spv_result_t result = spvValidateBinary(
         context,
         reinterpret_cast<const uint32_t*>(binary.data()),
@@ -684,7 +734,8 @@ bool validate(const Module& module) noexcept {
     return result == SPV_SUCCESS;
 }
 
-uint32_t get_storage_class(const Instruction& inst) noexcept {
+uint32_t get_storage_class(const Instruction& inst) noexcept
+{
     auto it = std::find_if(
         inst.operands().begin(), inst.operands().end(),
         [](const Instruction::Operand& op) {
@@ -694,7 +745,8 @@ uint32_t get_storage_class(const Instruction& inst) noexcept {
     return it != inst.operands().end() ? inst.words()[it->offset] : 0;
 }
 
-bool is_descriptor_storage_class(uint32_t sc) noexcept {
+bool is_descriptor_storage_class(uint32_t sc) noexcept
+{
     return sc == spv::StorageClassUniformConstant ||
            sc == spv::StorageClassUniform ||
            sc == spv::StorageClassStorageBuffer ||
@@ -702,7 +754,8 @@ bool is_descriptor_storage_class(uint32_t sc) noexcept {
            sc == spv::StorageClassOutput;
 }
 
-uint32_t find_next_id(Module& module) noexcept {
+uint32_t find_next_id(Module& module) noexcept
+{
     uint32_t id = module.bound_;
     while (id < module.id_map_.size() && module.id_map_[id] >= 0) {
         ++id;

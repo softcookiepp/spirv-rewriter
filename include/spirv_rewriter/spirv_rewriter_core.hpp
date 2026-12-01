@@ -189,10 +189,10 @@ public:
     std::shared_ptr<Instruction> find_by_id(uint32_t id) noexcept;
 
     /// Iterate over all instructions (mutable).
-    auto begin() noexcept { return instructions_.begin(); }
-    auto end() noexcept { return instructions_.end(); }
-    auto begin() const noexcept { return instructions_.begin(); }
-    auto end() const noexcept { return instructions_.end(); }
+    std::vector<std::unique_ptr<Instruction>>::iterator begin() noexcept { return instructions_.begin(); }
+    std::vector<std::unique_ptr<Instruction>>::iterator end() noexcept { return instructions_.end(); }
+    std::vector<std::unique_ptr<Instruction>>::const_iterator begin() const noexcept { return instructions_.cbegin(); }
+    std::vector<std::unique_ptr<Instruction>>::const_iterator end() const noexcept { return instructions_.cend(); }
 
     /// Find instruction by opcode. Returns empty shared_ptr if not found.
     std::shared_ptr<const Instruction> find_first(spv::Op opcode) const noexcept;
@@ -217,8 +217,9 @@ public:
      * @return Instruction on success, empty shared_ptr if not found.
      */
     template<typename Pred>
-    std::shared_ptr<Instruction> find_if(Pred&& predicate) noexcept {
-        for (auto& inst : instructions_) {
+    std::shared_ptr<Instruction> find_if(Pred&& predicate) noexcept
+    {
+        for (const std::unique_ptr<Instruction>& inst : instructions_) {
             if (predicate(*inst)) {
                 return std::shared_ptr<Instruction>(inst.get(),
                     [](Instruction*) {});
@@ -233,8 +234,9 @@ public:
      * @return Instruction on success, empty shared_ptr if not found.
      */
     template<typename Pred>
-    std::shared_ptr<const Instruction> find_if(Pred&& predicate) const noexcept {
-        for (const auto& inst : instructions_) {
+    std::shared_ptr<const Instruction> find_if(Pred&& predicate) const noexcept
+    {
+        for (const std::unique_ptr<Instruction>& inst : instructions_) {
             if (predicate(*inst)) {
                 return std::shared_ptr<const Instruction>(inst.get(),
                     [](Instruction*) {});
@@ -250,9 +252,10 @@ public:
      */
     template<typename Pred>
     std::vector<std::shared_ptr<const Instruction>>
-        find_all_if(Pred&& predicate) const noexcept {
+        find_all_if(Pred&& predicate) const noexcept
+    {
         std::vector<std::shared_ptr<const Instruction>> results;
-        for (const auto& inst : instructions_) {
+        for (const std::unique_ptr<Instruction>& inst : instructions_) {
             if (predicate(*inst)) {
                 results.push_back(
                     std::shared_ptr<const Instruction>(inst.get(),
@@ -268,11 +271,12 @@ public:
      * @return Number of instructions removed.
      */
     template<typename Pred>
-    size_t remove_if(Pred&& predicate) noexcept {
+    size_t remove_if(Pred&& predicate) noexcept
+    {
         size_t count = 0;
-        for (auto it = instructions_.begin(); it != instructions_.end(); ) {
+        for (std::vector<std::unique_ptr<Instruction>>::iterator it = instructions_.begin(); it != instructions_.end(); ) {
             if (predicate(**it)) {
-                const auto erased = this->erase(it);
+                const std::vector<std::unique_ptr<Instruction>>::iterator erased = this->erase(it);
                 it = erased;
                 ++count;
             } else {

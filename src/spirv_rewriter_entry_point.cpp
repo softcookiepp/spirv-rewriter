@@ -32,7 +32,8 @@ namespace spirv_rewriter {
 // and find the word index of the first interface ID.
 // Returns {name, interface_start_word_index} or nullopt if malformed.
 static std::optional<std::pair<std::string, size_t>> parse_entry_point_words(
-    const Instruction& inst) {
+    const Instruction& inst)
+{
     const auto& words = inst.words();
     if (words.size() < 4) return std::nullopt;
 
@@ -56,13 +57,14 @@ done:
 
 // ── Entry point queries ────────────────────────────────────────────
 
-std::vector<EntryPoint> entry_points(const Module& module) {
+std::vector<EntryPoint> entry_points(const Module& module)
+{
     std::vector<EntryPoint> result;
 
-    for (const auto& inst : module) {
+    for (const std::unique_ptr<Instruction>& inst : module) {
         if (inst->opcode() != spv::Op::OpEntryPoint) continue;
 
-        auto parsed = parse_entry_point_words(*inst);
+        std::optional<std::pair<std::string, size_t>> parsed = parse_entry_point_words(*inst);
         if (!parsed) continue;
 
         const auto& words = inst->words();
@@ -83,13 +85,14 @@ std::vector<EntryPoint> entry_points(const Module& module) {
 }
 
 std::optional<EntryPoint> find_entry_point(const Module& module,
-                                           uint32_t function_id) {
-    for (const auto& inst : module) {
+                                           uint32_t function_id)
+{
+    for (const std::unique_ptr<Instruction>& inst : module) {
         if (inst->opcode() != spv::Op::OpEntryPoint) continue;
         const auto& words = inst->words();
         if (words.size() >= 3 && words[2] == function_id) {
-            auto eps = entry_points(module);
-            for (auto& ep : eps) {
+            std::vector<EntryPoint> eps = entry_points(module);
+            for (EntryPoint& ep : eps) {
                 if (ep.function_id == function_id) return ep;
             }
             return std::nullopt;
@@ -99,8 +102,9 @@ std::optional<EntryPoint> find_entry_point(const Module& module,
 }
 
 std::optional<EntryPoint> find_entry_point_by_name(const Module& module,
-                                                   std::string_view name) {
-    for (const auto& ep : entry_points(module)) {
+                                                   std::string_view name)
+{
+    for (const EntryPoint& ep : entry_points(module)) {
         if (ep.name == name) {
             return ep;
         }
@@ -111,11 +115,12 @@ std::optional<EntryPoint> find_entry_point_by_name(const Module& module,
 // ── Entry point mutation ───────────────────────────────────────────
 
 bool rename_entry_point(Module& module, std::string_view old_name,
-                        std::string_view new_name) {
-    for (auto& inst : module) {
+                        std::string_view new_name)
+{
+    for (std::unique_ptr<Instruction>& inst : module) {
         if (inst->opcode() != spv::Op::OpEntryPoint) continue;
 
-        auto parsed = parse_entry_point_words(*inst);
+        std::optional<std::pair<std::string, size_t>> parsed = parse_entry_point_words(*inst);
         if (!parsed || parsed->first != old_name) continue;
 
         const auto& words = inst->words();
@@ -148,7 +153,8 @@ bool rename_entry_point(Module& module, std::string_view old_name,
     return false;
 }
 
-bool remove_entry_point(Module& module, uint32_t function_id) {
+bool remove_entry_point(Module& module, uint32_t function_id)
+{
     bool removed = false;
 
     for (auto it = module.begin(); it != module.end(); ++it) {
@@ -179,13 +185,14 @@ bool remove_entry_point(Module& module, uint32_t function_id) {
     return removed;
 }
 
-bool remove_entry_point_by_name(Module& module, std::string_view name) {
+bool remove_entry_point_by_name(Module& module, std::string_view name)
+{
     for (auto it = module.begin(); it != module.end(); ) {
         if ((*it)->opcode() != spv::Op::OpEntryPoint) {
             ++it;
             continue;
         }
-        auto parsed = parse_entry_point_words(**it);
+        std::optional<std::pair<std::string, size_t>> parsed = parse_entry_point_words(**it);
         if (!parsed || parsed->first != name) {
             ++it;
             continue;
