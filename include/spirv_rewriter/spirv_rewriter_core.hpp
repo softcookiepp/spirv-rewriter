@@ -97,7 +97,6 @@ public:
     /// Operand at position @p index.
     struct Operand {
         uint32_t offset;    // word offset from instruction start
-        uint32_t value;     // operand value
         uint32_t type;      // SPIRV-Tools operand type (spv_operand_type_t)
         const char* name;   // human-readable operand name (e.g. "IdResult")
     };

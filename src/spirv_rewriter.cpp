@@ -674,7 +674,7 @@ std::unique_ptr<Module> Module::load(const std::string_view path)
 std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
 {
     // Validate minimum size for header
-    if (data.size() < 5 * sizeof(uint32_t)) {
+    if (data.size() < Module::HeaderSize * sizeof(uint32_t)) {
         throw std::runtime_error("Input too small for SPIR-V header");
     }
 
@@ -737,10 +737,6 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
                 Instruction::Operand operand;
                 operand.offset = op.offset;
                 operand.type = static_cast<uint32_t>(op.type);
-
-                // Read operand value from words
-                operand.value =
-                    inst->words_[operand.offset]; // simplified: assumes 1 word
 
                 // Set human-readable name from operand type
                 operand.name = operand_type_name_from_code(static_cast<uint32_t>(op.type));
@@ -966,8 +962,9 @@ static std::vector<Ptr> find_all_referencing_impl(
         }
         // Scan operand words
         const std::span<const Instruction::Operand>& ops = inst->operands();
+        const std::span<const uint32_t> w = inst->words();
         for (const Instruction::Operand& op : ops) {
-            if (op.value == id) {
+            if (op.offset < w.size() && w[op.offset] == id) {
                 results.push_back(Ptr(inst.get(),
                     [](Instruction*) {}));
                 break;
@@ -1093,9 +1090,8 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
 
     // Update all operand words
     for (Instruction::Operand& op : inst.operands_) {
-        if (op.value == old_id) {
+        if (op.offset < w.size() && w[op.offset] == old_id) {
             w[op.offset] = new_id;
-            op.value = new_id;
         }
     }
 }
@@ -1114,7 +1110,6 @@ void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
 
             Instruction::Operand op;
             op.offset = offset;
-            op.value = val;
             op.type = 0;
             op.name = "Additional";
             inst->operands_.push_back(op);
@@ -1197,16 +1192,16 @@ std::vector<uint8_t> Module::serialize() const
 
     // Build final binary: prepend header
     const size_t total_size =
-        output_words.size() * sizeof(uint32_t) + 5 * sizeof(uint32_t);
+        (output_words.size() + Module::HeaderSize) * sizeof(uint32_t);
     std::vector<uint8_t> binary;
     binary.reserve(total_size);
 
-    // Write header (5 words = 20 bytes)
+    // Write header
     // Use the stored bound from the original parsed header rather than
     // output_words.size() (total instruction word count), so that a
     // serialize -> reload -> serialize round-trip produces identical
     // output.
-    const uint32_t header[5] = {
+    const uint32_t header[Module::HeaderSize] = {
         MagicNumber,
         version_,
         generator_,
@@ -1222,7 +1217,8 @@ std::vector<uint8_t> Module::serialize() const
     binary.resize(total_size);
 
     // Write instruction words
-    std::memcpy(binary.data() + 20, output_words.data(),
+    std::memcpy(binary.data() + Module::HeaderSize * sizeof(uint32_t),
+                output_words.data(),
                 output_words.size() * sizeof(uint32_t));
 
     return binary;
