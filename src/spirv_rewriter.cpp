@@ -26,6 +26,7 @@
 #include "spirv_rewriter/spirv_rewriter.hpp"
 
 #include <spirv-tools/libspirv.h>
+#include <spirv-tools/libspirv.hpp>
 
 #include <cstring>
 #include <fstream>
@@ -167,51 +168,48 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
     // Create module with estimated capacity
     std::unique_ptr<Module> module(new Module(version, generator, bound));
 
-    // Parse using SPIRV-Tools callback parser
-    spv_diagnostic diagnostic = nullptr;
-    const spv_result_t result = spvBinaryParse(
-        spvContextCreate(SPV_ENV_UNIVERSAL_1_6),
-        module.get(),
-        words,
-        data.size() / sizeof(uint32_t),
+    // Convert bytes to word vector for C++ API
+    const size_t num_words = data.size() / sizeof(uint32_t);
+    std::vector<uint32_t> words_vec(num_words);
+    std::memcpy(words_vec.data(), words, num_words * sizeof(uint32_t));
+
+    // Use SpirvTools::Parse() with std::function callbacks
+    spvtools::SpirvTools spirv(SPV_ENV_UNIVERSAL_1_6);
+
+    const bool result = spirv.Parse(words_vec,
         // Header parser callback
-        [](void* user_data, spv_endianness_t, uint32_t magic, uint32_t version,
-           uint32_t generator, uint32_t bound, uint32_t) -> spv_result_t {
-            Module* mod = static_cast<Module*>(user_data);
-            // Version and generator already set in constructor
-            mod->bound_ = bound;
-            // Resize id_map to actual bound
-            mod->id_map_.resize(bound + 1, -1);
+        [&module](spv_endianness_t, const spv_parsed_header_t& hdr) -> spv_result_t {
+            // Header parser updates the module's bound and id_map
+            module->bound_ = hdr.bound;
+            module->id_map_.resize(hdr.bound + 1, -1);
             return SPV_SUCCESS;
         },
         // Instruction parser callback
-        [](void* user_data, const spv_parsed_instruction_t* parsed) -> spv_result_t {
-            Module* module = static_cast<Module*>(user_data);
-
-            const uint32_t word_count = parsed->num_words;
+        [&module](const spv_parsed_instruction_t& parsed) -> spv_result_t {
+            const uint32_t word_count = parsed.num_words;
             std::unique_ptr<Instruction> inst(new Instruction(word_count));
 
             // Copy words
-            std::memcpy(inst->words_.data(), parsed->words,
+            std::memcpy(inst->words_.data(), parsed.words,
                         word_count * sizeof(uint32_t));
 
             // Track IDs for lookup
-            if (parsed->result_id != 0) {
+            if (parsed.result_id != 0) {
                 const int32_t idx =
                     static_cast<int32_t>(module->instructions_.size());
-                if (static_cast<uint32_t>(parsed->result_id) <
+                if (static_cast<uint32_t>(parsed.result_id) <
                     module->id_map_.size()) {
-                    module->id_map_[parsed->result_id] = idx;
+                    module->id_map_[parsed.result_id] = idx;
                 }
             }
 
             // Collect operands
-            inst->opcode_ = parsed->opcode;
-            inst->result_id_ = parsed->result_id;
-            inst->type_id_ = parsed->type_id;
+            inst->opcode_ = parsed.opcode;
+            inst->result_id_ = parsed.result_id;
+            inst->type_id_ = parsed.type_id;
 
-            for (uint16_t i = 0; i < parsed->num_operands; ++i) {
-                const spv_parsed_operand_t& op = parsed->operands[i];
+            for (uint16_t i = 0; i < parsed.num_operands; ++i) {
+                const spv_parsed_operand_t& op = parsed.operands[i];
                 Instruction::Operand operand;
                 operand.offset = op.offset;
                 operand.type = static_cast<uint32_t>(op.type);
@@ -225,16 +223,10 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
 
             module->instructions_.push_back(std::move(inst));
             return SPV_SUCCESS;
-        },
-        &diagnostic);
+        });
 
-    if (diagnostic) {
-        spvDiagnosticDestroy(diagnostic);
-    }
-
-    if (result != SPV_SUCCESS) {
-        throw std::runtime_error("Failed to parse SPIR-V: error code " +
-                                 std::to_string(result));
+    if (!result) {
+        throw std::runtime_error("Failed to parse SPIR-V");
     }
 
     return module;
@@ -721,17 +713,17 @@ void Module::clear()
 
 bool validate(const Module& module) noexcept
 {
-    const std::vector<uint8_t> binary = module.serialize();
-    spv_diagnostic diagnostic = nullptr;
-    const spv_context context = spvContextCreate(SPV_ENV_UNIVERSAL_1_6);
-    const spv_result_t result = spvValidateBinary(
-        context,
-        reinterpret_cast<const uint32_t*>(binary.data()),
-        binary.size() / sizeof(uint32_t),
-        &diagnostic);
-    if (diagnostic) spvDiagnosticDestroy(diagnostic);
-    spvContextDestroy(context);
-    return result == SPV_SUCCESS;
+    try {
+        const std::vector<uint8_t> binary = module.serialize();
+        const std::vector<uint32_t> words(
+            reinterpret_cast<const uint32_t*>(binary.data()),
+            reinterpret_cast<const uint32_t*>(binary.data()) +
+                binary.size() / sizeof(uint32_t));
+        spvtools::SpirvTools spirv(SPV_ENV_UNIVERSAL_1_6);
+        return spirv.Validate(words);
+    } catch (...) {
+        return false;
+    }
 }
 
 uint32_t get_storage_class(const Instruction& inst) noexcept
