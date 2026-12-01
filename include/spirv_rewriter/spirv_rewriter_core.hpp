@@ -159,6 +159,9 @@ public:
     /// SPIR-V version format: major=0x0000MMMM, minor=0xNNNN0000.
     static constexpr uint32_t VersionShift = 8;
 
+    /// Number of words in the SPIR-V binary header.
+    static constexpr uint32_t HeaderSize = 5;
+
     // ── Construction ─────────────────────────────────────────────
 
     /**

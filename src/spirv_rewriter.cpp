@@ -1288,7 +1288,7 @@ std::string Module::dump() const noexcept
         << " bound=" << std::dec << bound_
         << " instructions=" << instructions_.size() << "\n";
 
-    size_t word_offset = 0;
+    size_t word_offset = Module::HeaderSize; // after SPIR-V binary header
     for (size_t idx = 0; idx < instructions_.size(); ++idx) {
         const Instruction& inst = *instructions_[idx];
         const std::span<const uint32_t> w = inst.words();
@@ -1305,25 +1305,23 @@ std::string Module::dump() const noexcept
             << " result_id=" << rid
             << " type_id=" << tid << "\n";
 
-        // Show decoded operands if available
+        if (!w.empty()) {
+            out << "    words=[";
+            for (uint16_t i = 0; i < wc; ++i) {
+                out << w[i];
+                if (i + 1 < wc) out << ", ";
+            }
+            out << "]\n";
+        }
+
         const auto& ops = inst.operands();
         if (!ops.empty()) {
-            out << "    operands=[";
+            out << "    decoded=[";
             for (size_t oi = 0; oi < ops.size(); ++oi) {
                 const Instruction::Operand& op = ops[oi];
                 uint32_t val = op.offset < w.size() ? w[op.offset] : 0;
                 out << op.name << "=" << val;
                 if (oi + 1 < ops.size()) out << ", ";
-            }
-            out << "]\n";
-        }
-
-        // Show raw words as a fallback
-        if (wc > 0 && !w.empty()) {
-            out << "    words=[";
-            for (uint16_t i = 0; i < wc; ++i) {
-                out << w[i];
-                if (i + 1 < wc) out << ", ";
             }
             out << "]\n";
         }
@@ -1379,7 +1377,7 @@ std::string Module::verify_integrity() const noexcept
         output_words.insert(output_words.end(), inst->words().begin(),
                             inst->words().end());
     }
-    size_t word_offset = 5; // after 5-word header
+    size_t word_offset = Module::HeaderSize; // after SPIR-V binary header
     size_t inst_idx = 0;
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
         if (word_offset >= output_words.size()) break;
