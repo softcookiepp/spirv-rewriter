@@ -98,14 +98,53 @@ make_ternary(Module& module, uint16_t word_count, spv::Op opcode,
 
 // ── Type builders ──────────────────────────────────────────────────
 
+/**
+ * @brief Helper for two-operand type instructions (OpTypePointer, OpTypeArray, etc.)
+ *
+ * Word layout: [0]=wc+opcode, [1]=result_id, [2]=op1, [3]=op2
+ */
+std::unique_ptr<Instruction>
+make_two_operand_type(Module& module, uint16_t word_count, spv::Op opcode,
+                      uint32_t op1, uint32_t op2, bool set_type_id)
+{
+    std::unique_ptr<Instruction> inst = make_instruction(module, word_count, opcode);
+    inst->words()[2] = op1;
+    inst->words()[3] = op2;
+    if (set_type_id) {
+        inst->set_type_id(op1);
+    }
+    return inst;
+}
+
 std::unique_ptr<Instruction>
 make_type_pointer(Module& module, spv::StorageClass storage_class,
                   uint32_t type_id)
 {
-    std::unique_ptr<Instruction> inst = make_instruction(module, 4, spv::Op::OpTypePointer);
-    inst->words()[2] = static_cast<uint32_t>(storage_class);
-    inst->words()[3] = type_id;
-    return inst;
+    return make_two_operand_type(module, 4, spv::Op::OpTypePointer,
+                                 static_cast<uint32_t>(storage_class), type_id, false);
+}
+
+std::unique_ptr<Instruction>
+make_type_array(Module& module, uint32_t element_type_id,
+                uint32_t num_elements_id)
+{
+    return make_two_operand_type(module, 4, spv::Op::OpTypeArray,
+                                 element_type_id, num_elements_id, true);
+}
+
+std::unique_ptr<Instruction>
+make_type_vector(Module& module, uint32_t component_type_id,
+                 uint32_t component_count)
+{
+    return make_two_operand_type(module, 5, spv::Op::OpTypeVector,
+                                 component_type_id, component_count, false);
+}
+
+std::unique_ptr<Instruction>
+make_type_sampled_image(Module& module, uint32_t image_type_id)
+{
+    return make_two_operand_type(module, 4, spv::Op::OpTypeSampledImage,
+                                 image_type_id, 0, true);
 }
 
 std::unique_ptr<Instruction>
@@ -122,6 +161,51 @@ make_type_image(Module& module, uint32_t sampled_type_id,
     inst->words()[7] = 0u;  // format (unknown)
     inst->words()[8] = sampled ? 1u : 0u;  // sampled
     return inst;
+}
+
+// ── Function type builder ──────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_type_function(Module& module, uint32_t return_type_id,
+                   std::span<const uint32_t> parameter_type_ids)
+{
+    const uint16_t wc = static_cast<uint16_t>(4 + parameter_type_ids.size());
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeFunction);
+    inst->words()[2] = return_type_id;
+    for (size_t i = 0; i < parameter_type_ids.size(); ++i) {
+        inst->words()[3 + i] = parameter_type_ids[i];
+    }
+    inst->set_type_id(return_type_id);
+    return inst;
+}
+
+// ── Struct type builder ────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_type_struct(Module& module, std::span<const uint32_t> member_type_ids)
+{
+    const uint16_t wc = static_cast<uint16_t>(3 + member_type_ids.size());
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeStruct);
+    for (size_t i = 0; i < member_type_ids.size(); ++i) {
+        inst->words()[2 + i] = member_type_ids[i];
+    }
+    // Set type_id to the first member if available
+    if (!member_type_ids.empty()) {
+        inst->set_type_id(member_type_ids[0]);
+    }
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_bool(Module& module)
+{
+    return make_instruction(module, 3, spv::Op::OpTypeBool);
+}
+
+std::unique_ptr<Instruction>
+make_type_sampler(Module& module)
+{
+    return make_instruction(module, 3, spv::Op::OpTypeSampler);
 }
 
 // ── Variable builder ──────────────────────────────────────────────
@@ -147,11 +231,16 @@ make_variable(Module& module, uint32_t type_id,
 
 // ── Constant builders ──────────────────────────────────────────────
 
+/**
+ * @brief Helper for single-value OpConstant instructions.
+ *
+ * Word layout: [0]=wc+opcode, [1]=result_id, [2]=type_id, [3]=value
+ */
 std::unique_ptr<Instruction>
-make_constant_int(Module& module, uint32_t type_id, uint32_t value)
+make_constant(Module& module, uint16_t word_count, uint32_t type_id,
+              uint32_t value)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpConstant);
+    std::unique_ptr<Instruction> inst = make_instruction(module, word_count, spv::Op::OpConstant);
     inst->words()[2] = type_id;
     inst->words()[3] = value;
     inst->set_type_id(type_id);
@@ -159,67 +248,68 @@ make_constant_int(Module& module, uint32_t type_id, uint32_t value)
 }
 
 std::unique_ptr<Instruction>
+make_constant_int(Module& module, uint32_t type_id, uint32_t value)
+{
+    return make_constant(module, 4, type_id, value);
+}
+
+std::unique_ptr<Instruction>
 make_constant_int64(Module& module, uint32_t type_id,
                     uint32_t value_hi, uint32_t value_lo)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpConstant);
-    inst->words()[2] = type_id;
-    inst->words()[3] = value_lo;
+    std::unique_ptr<Instruction> inst = make_constant(module, 5, type_id, value_lo);
     inst->words()[4] = value_hi;
-    inst->set_type_id(type_id);
     return inst;
 }
 
 std::unique_ptr<Instruction>
 make_constant_float(Module& module, uint32_t type_id, float value)
 {
-    const uint32_t bits = std::bit_cast<uint32_t>(value);
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpConstant);
-    inst->words()[2] = type_id;
-    inst->words()[3] = bits;
-    inst->set_type_id(type_id);
-    return inst;
+    return make_constant(module, 4, type_id, std::bit_cast<uint32_t>(value));
 }
 
 std::unique_ptr<Instruction>
 make_constant_double(Module& module, uint32_t type_id, double value)
 {
     const uint64_t bits = std::bit_cast<uint64_t>(value);
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpConstant);
-    inst->words()[2] = type_id;
-    inst->words()[3] = static_cast<uint32_t>(bits);        // low
-    inst->words()[4] = static_cast<uint32_t>(bits >> 32);  // high
-    inst->set_type_id(type_id);
+    std::unique_ptr<Instruction> inst = make_constant(module, 5, type_id,
+                                                      static_cast<uint32_t>(bits));
+    inst->words()[4] = static_cast<uint32_t>(bits >> 32);
     return inst;
 }
 
 // ── Decoration builders ────────────────────────────────────────────
 
+/**
+ * @brief Helper for single-operand decoration instructions (OpDecorate).
+ *
+ * Word layout: [0]=wc+opcode, [1]=target_id, [2]=decoration, [3]=operand
+ */
+std::unique_ptr<Instruction>
+make_single_operand_decoration(Module& module, uint32_t target_id,
+                               spv::Decoration decor, uint32_t operand)
+{
+    std::unique_ptr<Instruction> inst = make_instruction(module, 4, spv::Op::OpDecorate);
+    inst->words()[1] = target_id;
+    inst->words()[2] = static_cast<uint32_t>(decor);
+    inst->words()[3] = operand;
+    return inst;
+}
+
 std::unique_ptr<Instruction>
 make_decoration_descriptor_set(Module& module, uint32_t target_id,
                                uint32_t descriptor_set)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpDecorate);
-    inst->words()[1] = target_id;
-    inst->words()[2] = static_cast<uint32_t>(spv::DecorationDescriptorSet);
-    inst->words()[3] = descriptor_set;
-    return inst;
+    return make_single_operand_decoration(module, target_id,
+                                          spv::DecorationDescriptorSet, descriptor_set);
 }
 
 std::unique_ptr<Instruction>
 make_decoration_binding(Module& module, uint32_t target_id,
                         uint32_t binding)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpDecorate);
-    inst->words()[1] = target_id;
-    inst->words()[2] = static_cast<uint32_t>(spv::DecorationBinding);
-    inst->words()[3] = binding;
-    return inst;
+    return make_single_operand_decoration(module, target_id,
+                                          spv::DecorationBinding, binding);
 }
 
 // ── Capability builder ─────────────────────────────────────────────
@@ -246,98 +336,6 @@ make_execution_mode(Module& module, uint32_t entry_point_id,
     inst->words()[3] = static_cast<uint32_t>(mode);
     for (size_t i = 0; i < operands.size(); ++i) {
         inst->words()[4 + i] = operands[i];
-    }
-    return inst;
-}
-
-// ── Array type builder ─────────────────────────────────────────────
-
-std::unique_ptr<Instruction>
-make_type_array(Module& module, uint32_t element_type_id,
-                uint32_t num_elements_id)
-{
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeArray);
-    inst->words()[2] = element_type_id;
-    inst->words()[3] = num_elements_id;
-    inst->set_type_id(element_type_id);
-    return inst;
-}
-
-// ── Vector type builder ────────────────────────────────────────────
-
-std::unique_ptr<Instruction>
-make_type_vector(Module& module, uint32_t component_type_id,
-                 uint32_t component_count)
-{
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeVector);
-    inst->words()[2] = component_type_id;
-    inst->words()[3] = component_count;
-    return inst;
-}
-
-// ── Bool type builder ──────────────────────────────────────────────
-
-std::unique_ptr<Instruction>
-make_type_bool(Module& module)
-{
-    constexpr uint16_t wc = 3;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeBool);
-    return inst;
-}
-
-// ── Sampler type builder ───────────────────────────────────────────
-
-std::unique_ptr<Instruction>
-make_type_sampler(Module& module)
-{
-    constexpr uint16_t wc = 3;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeSampler);
-    return inst;
-}
-
-// ── Sampled image type builder ─────────────────────────────────────
-
-std::unique_ptr<Instruction>
-make_type_sampled_image(Module& module, uint32_t image_type_id)
-{
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeSampledImage);
-    inst->words()[2] = image_type_id;
-    inst->set_type_id(image_type_id);
-    return inst;
-}
-
-// ── Function type builder ──────────────────────────────────────────
-
-std::unique_ptr<Instruction>
-make_type_function(Module& module, uint32_t return_type_id,
-                   std::span<const uint32_t> parameter_type_ids)
-{
-    const uint16_t wc = static_cast<uint16_t>(4 + parameter_type_ids.size());
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeFunction);
-    inst->words()[2] = return_type_id;
-    inst->set_type_id(return_type_id);
-    for (size_t i = 0; i < parameter_type_ids.size(); ++i) {
-        inst->words()[3 + i] = parameter_type_ids[i];
-    }
-    return inst;
-}
-
-// ── Struct type builder ────────────────────────────────────────────
-
-std::unique_ptr<Instruction>
-make_type_struct(Module& module, std::span<const uint32_t> member_type_ids)
-{
-    const uint16_t wc = static_cast<uint16_t>(3 + member_type_ids.size());
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeStruct);
-    for (size_t i = 0; i < member_type_ids.size(); ++i) {
-        inst->words()[2 + i] = member_type_ids[i];
-    }
-    // Set type_id to the first member if available
-    if (!member_type_ids.empty()) {
-        inst->set_type_id(member_type_ids[0]);
     }
     return inst;
 }
