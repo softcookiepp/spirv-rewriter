@@ -26,6 +26,7 @@
  */
 
 #include <spirv_rewriter/spirv_rewriter.hpp>
+#include "test_shader.h"
 #include <gtest/gtest.h>
 
 // ── Type builders ─────────────────────────────────────────────────
@@ -429,4 +430,711 @@ TEST(Builder, MakeReturnValue)
     EXPECT_EQ(ret->word_count(), 2u);
 
     mod->insert(mod->end(), std::move(ret));
+}
+
+// ── Unary arithmetic / conversion builders ─────────────────────────
+
+TEST(Builder, MakeBitcast)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    // Find int and float types for bitcast
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    auto float_type = mod->find_first(spv::Op::OpTypeFloat);
+    ASSERT_NE(int_type, nullptr);
+    ASSERT_NE(float_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+    uint32_t float_id = float_type->result_id();
+
+    // Find a constant to bitcast
+    auto const_int = mod->find_first(spv::Op::OpConstant);
+    ASSERT_NE(const_int, nullptr);
+    uint32_t const_id = const_int->result_id();
+
+    auto bc = spirv_rewriter::make_bitcast(*mod, float_id, const_id);
+    ASSERT_NE(bc, nullptr);
+    EXPECT_EQ(bc->opcode(), spv::Op::OpBitcast);
+    EXPECT_EQ(bc->words()[2], float_id);
+    EXPECT_EQ(bc->words()[3], const_id);
+    EXPECT_EQ(bc->word_count(), 4u);
+
+    mod->insert(mod->end(), std::move(bc));
+}
+
+TEST(Builder, MakeSNegate)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    auto const_int = mod->find_first(spv::Op::OpConstant);
+    ASSERT_NE(const_int, nullptr);
+    uint32_t const_id = const_int->result_id();
+
+    auto neg = spirv_rewriter::make_snegate(*mod, int_id, const_id);
+    ASSERT_NE(neg, nullptr);
+    EXPECT_EQ(neg->opcode(), spv::Op::OpSNegate);
+    EXPECT_EQ(neg->words()[2], int_id);
+    EXPECT_EQ(neg->words()[3], const_id);
+    EXPECT_EQ(neg->word_count(), 4u);
+
+    mod->insert(mod->end(), std::move(neg));
+}
+
+TEST(Builder, MakeBitwiseNot)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    auto const_int = mod->find_first(spv::Op::OpConstant);
+    ASSERT_NE(const_int, nullptr);
+    uint32_t const_id = const_int->result_id();
+
+    auto not_op = spirv_rewriter::make_bitwise_not(*mod, int_id, const_id);
+    ASSERT_NE(not_op, nullptr);
+    EXPECT_EQ(not_op->opcode(), spv::Op::OpNot);
+    EXPECT_EQ(not_op->words()[2], int_id);
+    EXPECT_EQ(not_op->words()[3], const_id);
+    EXPECT_EQ(not_op->word_count(), 4u);
+
+    mod->insert(mod->end(), std::move(not_op));
+}
+
+// ── Binary arithmetic builders ─────────────────────────────────────
+
+TEST(Builder, MakeIAdd)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto add = spirv_rewriter::make_iadd(*mod, int_id, consts[0], consts[1]);
+    ASSERT_NE(add, nullptr);
+    EXPECT_EQ(add->opcode(), spv::Op::OpIAdd);
+    EXPECT_EQ(add->words()[2], int_id);
+    EXPECT_EQ(add->words()[3], consts[0]);
+    EXPECT_EQ(add->words()[4], consts[1]);
+    EXPECT_EQ(add->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(add));
+}
+
+TEST(Builder, MakeISub)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto sub = spirv_rewriter::make_isub(*mod, int_id, consts[0], consts[1]);
+    ASSERT_NE(sub, nullptr);
+    EXPECT_EQ(sub->opcode(), spv::Op::OpISub);
+    EXPECT_EQ(sub->words()[2], int_id);
+    EXPECT_EQ(sub->words()[3], consts[0]);
+    EXPECT_EQ(sub->words()[4], consts[1]);
+    EXPECT_EQ(sub->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(sub));
+}
+
+TEST(Builder, MakeIMul)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto mul = spirv_rewriter::make_imul(*mod, int_id, consts[0], consts[1]);
+    ASSERT_NE(mul, nullptr);
+    EXPECT_EQ(mul->opcode(), spv::Op::OpIMul);
+    EXPECT_EQ(mul->words()[2], int_id);
+    EXPECT_EQ(mul->words()[3], consts[0]);
+    EXPECT_EQ(mul->words()[4], consts[1]);
+    EXPECT_EQ(mul->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(mul));
+}
+
+TEST(Builder, MakeUMod)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto mod_op = spirv_rewriter::make_umod(*mod, int_id, consts[0], consts[1]);
+    ASSERT_NE(mod_op, nullptr);
+    EXPECT_EQ(mod_op->opcode(), spv::Op::OpUMod);
+    EXPECT_EQ(mod_op->words()[2], int_id);
+    EXPECT_EQ(mod_op->words()[3], consts[0]);
+    EXPECT_EQ(mod_op->words()[4], consts[1]);
+    EXPECT_EQ(mod_op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(mod_op));
+}
+
+// ── Bitwise / shift builders ───────────────────────────────────────
+
+TEST(Builder, MakeBitwiseAnd)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_bitwise_and(*mod, int_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpBitwiseAnd);
+    EXPECT_EQ(op->words()[2], int_id);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeBitwiseOr)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_bitwise_or(*mod, int_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpBitwiseOr);
+    EXPECT_EQ(op->words()[2], int_id);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeBitwiseXor)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_bitwise_xor(*mod, int_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpBitwiseXor);
+    EXPECT_EQ(op->words()[2], int_id);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeShiftRightLogical)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_shift_right_logical(*mod, int_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpShiftRightLogical);
+    EXPECT_EQ(op->words()[2], int_id);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+// ── Comparison builders ────────────────────────────────────────────
+
+TEST(Builder, MakeIEqual)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto bool_type = mod->find_first(spv::Op::OpTypeBool);
+    uint32_t bool_id = bool_type ? bool_type->result_id() : 1u;
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_iequal(*mod, bool_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpIEqual);
+    EXPECT_EQ(op->words()[2], bool_id);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeINotEqual)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto bool_type = mod->find_first(spv::Op::OpTypeBool);
+    uint32_t bool_id = bool_type ? bool_type->result_id() : 1u;
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_inot_equal(*mod, bool_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpINotEqual);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeSGreaterThan)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto bool_type = mod->find_first(spv::Op::OpTypeBool);
+    uint32_t bool_id = bool_type ? bool_type->result_id() : 1u;
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_sgreater_than(*mod, bool_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpSGreaterThan);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeSLessThan)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto bool_type = mod->find_first(spv::Op::OpTypeBool);
+    uint32_t bool_id = bool_type ? bool_type->result_id() : 1u;
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_sless_than(*mod, bool_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpSLessThan);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeSGreaterEqual)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto bool_type = mod->find_first(spv::Op::OpTypeBool);
+    uint32_t bool_id = bool_type ? bool_type->result_id() : 1u;
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_sgreater_equal(*mod, bool_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpSGreaterThanEqual);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeSLessEqual)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto bool_type = mod->find_first(spv::Op::OpTypeBool);
+    uint32_t bool_id = bool_type ? bool_type->result_id() : 1u;
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_sless_equal(*mod, bool_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpSLessThanEqual);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+// ── Logical / select builders ──────────────────────────────────────
+
+TEST(Builder, MakeLogicalAnd)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto bool_type = mod->find_first(spv::Op::OpTypeBool);
+    uint32_t bool_id = bool_type ? bool_type->result_id() : 1u;
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_logical_and(*mod, bool_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpLogicalAnd);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeLogicalOr)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto bool_type = mod->find_first(spv::Op::OpTypeBool);
+    uint32_t bool_id = bool_type ? bool_type->result_id() : 1u;
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 2) break;
+        }
+    }
+    if (consts.size() == 1) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, 42);
+        ASSERT_NE(extra, nullptr);
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(extra->result_id());
+    }
+    ASSERT_GE(consts.size(), 2u);
+
+    auto op = spirv_rewriter::make_logical_or(*mod, bool_id, consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpLogicalOr);
+    EXPECT_EQ(op->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeLogicalNot)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto bool_type = mod->find_first(spv::Op::OpTypeBool);
+    uint32_t bool_id = bool_type ? bool_type->result_id() : 1u;
+
+    auto op = spirv_rewriter::make_logical_not(*mod, bool_id, bool_id);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpLogicalNot);
+    EXPECT_EQ(op->word_count(), 4u);
+
+    mod->insert(mod->end(), std::move(op));
+}
+
+TEST(Builder, MakeSelect)
+{
+    const auto data = test_shader::get_span();
+    auto mod = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<uint32_t> consts;
+    for (auto& inst : mod->instructions()) {
+        if (inst->opcode() == spv::Op::OpConstant) {
+            consts.push_back(inst->result_id());
+            if (consts.size() == 3) break;
+        }
+    }
+    while (consts.size() < 3) {
+        auto extra = spirv_rewriter::make_constant_int(*mod, int_id, static_cast<uint32_t>(consts.size()));
+        ASSERT_NE(extra, nullptr);
+        uint32_t eid = extra->result_id();
+        mod->insert(mod->end(), std::move(extra));
+        consts.push_back(eid);
+    }
+
+    auto op = spirv_rewriter::make_select(*mod, int_id, consts[2], consts[0], consts[1]);
+    ASSERT_NE(op, nullptr);
+    EXPECT_EQ(op->opcode(), spv::Op::OpSelect);
+    EXPECT_EQ(op->words()[2], int_id);
+    EXPECT_EQ(op->word_count(), 6u);
+
+    mod->insert(mod->end(), std::move(op));
 }

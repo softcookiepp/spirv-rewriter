@@ -407,6 +407,306 @@ make_return(Module& module);
 std::unique_ptr<Instruction>
 make_return_value(Module& module, uint32_t value_id);
 
+// ── Unary arithmetic / conversion builders ─────────────────────────
+
+/**
+ * @brief Create an OpBitcast instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the result type.
+ * @param source_id ID of the source value.
+ * @return New OpBitcast instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_bitcast(Module& module, uint32_t result_type_id, uint32_t source_id);
+
+/**
+ * @brief Create an OpSNegate instruction (signed negate).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the signed integer result type.
+ * @param operand_id ID of the operand.
+ * @return New OpSNegate instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_snegate(Module& module, uint32_t result_type_id, uint32_t operand_id);
+
+/**
+ * @brief Create an OpFNegate instruction (floating-point negate).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the float result type.
+ * @param operand_id ID of the operand.
+ * @return New OpFNegate instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_fnegate(Module& module, uint32_t result_type_id, uint32_t operand_id);
+
+/**
+ * @brief Create an OpNot instruction (bitwise NOT).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the result type.
+ * @param operand_id ID of the operand.
+ * @return New OpNot instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_bitwise_not(Module& module, uint32_t result_type_id, uint32_t operand_id);
+
+// ── Binary arithmetic builders ─────────────────────────────────────
+
+/**
+ * @brief Create an OpIAdd instruction (integer addition).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the signed integer result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpIAdd instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_iadd(Module& module, uint32_t result_type_id,
+          uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpISub instruction (integer subtraction).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the signed integer result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpISub instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_isub(Module& module, uint32_t result_type_id,
+          uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpIMul instruction (integer multiplication).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the signed integer result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpIMul instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_imul(Module& module, uint32_t result_type_id,
+          uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpSDiv instruction (signed integer division).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the signed integer result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpSDiv instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_sdiv(Module& module, uint32_t result_type_id,
+          uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpUMod instruction (unsigned remainder).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the unsigned integer result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpUMod instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_umod(Module& module, uint32_t result_type_id,
+          uint32_t left_id, uint32_t right_id);
+
+// ── Bitwise / shift builders ───────────────────────────────────────
+
+/**
+ * @brief Create an OpBitwiseAnd instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the integer result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpBitwiseAnd instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_bitwise_and(Module& module, uint32_t result_type_id,
+                 uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpBitwiseOr instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the integer result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpBitwiseOr instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_bitwise_or(Module& module, uint32_t result_type_id,
+                uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpBitwiseXor instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the integer result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpBitwiseXor instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_bitwise_xor(Module& module, uint32_t result_type_id,
+                 uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpShiftRightLogical instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the unsigned integer result type.
+ * @param left_id ID of the left operand (value to shift).
+ * @param right_id ID of the right operand (shift amount).
+ * @return New OpShiftRightLogical instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_shift_right_logical(Module& module, uint32_t result_type_id,
+                         uint32_t left_id, uint32_t right_id);
+
+// ── Comparison builders ────────────────────────────────────────────
+
+/**
+ * @brief Create an OpIEqual instruction (integer equality).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the boolean result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpIEqual instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_iequal(Module& module, uint32_t result_type_id,
+            uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpINotEqual instruction (integer inequality).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the boolean result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpINotEqual instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_inot_equal(Module& module, uint32_t result_type_id,
+                uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpSGreaterThan instruction (signed greater-than).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the boolean result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpSGreaterThan instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_sgreater_than(Module& module, uint32_t result_type_id,
+                   uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpSLessThan instruction (signed less-than).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the boolean result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpSLessThan instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_sless_than(Module& module, uint32_t result_type_id,
+                uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpSGreaterThanEqual instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the boolean result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpSGreaterThanEqual instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_sgreater_equal(Module& module, uint32_t result_type_id,
+                    uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpSLessThanEqual instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the boolean result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpSLessThanEqual instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_sless_equal(Module& module, uint32_t result_type_id,
+                 uint32_t left_id, uint32_t right_id);
+
+// ── Logical / select builders ──────────────────────────────────────
+
+/**
+ * @brief Create an OpLogicalAnd instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the boolean result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpLogicalAnd instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_logical_and(Module& module, uint32_t result_type_id,
+                 uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpLogicalOr instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the boolean result type.
+ * @param left_id ID of the left operand.
+ * @param right_id ID of the right operand.
+ * @return New OpLogicalOr instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_logical_or(Module& module, uint32_t result_type_id,
+                uint32_t left_id, uint32_t right_id);
+
+/**
+ * @brief Create an OpLogicalNot instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the boolean result type.
+ * @param operand_id ID of the operand.
+ * @return New OpLogicalNot instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_logical_not(Module& module, uint32_t result_type_id, uint32_t operand_id);
+
+/**
+ * @brief Create an OpSelect instruction (conditional select).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the result type.
+ * @param condition_id ID of the boolean condition.
+ * @param true_id ID of the true-value.
+ * @param false_id ID of the false-value.
+ * @return New OpSelect instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_select(Module& module, uint32_t result_type_id,
+            uint32_t condition_id, uint32_t true_id, uint32_t false_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
