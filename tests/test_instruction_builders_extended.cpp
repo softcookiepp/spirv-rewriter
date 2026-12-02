@@ -35,15 +35,28 @@
  */
 
 #include <spirv_rewriter/spirv_rewriter.hpp>
-#include "test_shader.h"
 #include <gtest/gtest.h>
+
+// ── Test helper ─────────────────────────────────────────────────────
+// Loads the test SPIR-V module from a file path and verifies it is non-null.
+// Replaces the repetitive `auto mod = Module::load(...); ASSERT_NE(mod, nullptr)`
+// pattern found in all builder tests.
+
+static constexpr const char* kTestShaderPath =
+    SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv";
+
+static std::shared_ptr<spirv_rewriter::Module>
+load_test_module()
+{
+    auto mod = spirv_rewriter::Module::load(kTestShaderPath);
+    return mod;
+}
 
 // ── Type builders (float, matrix, pointer, etc.) ────────────────────
 
 TEST(BuilderExt, MakeTypeFloat)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto f32 = spirv_rewriter::make_type_float(*mod, 32);
@@ -55,8 +68,7 @@ TEST(BuilderExt, MakeTypeFloat)
 
 TEST(BuilderExt, MakeTypeMatrix)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -73,8 +85,7 @@ TEST(BuilderExt, MakeTypeMatrix)
 
 TEST(BuilderExt, MakeTypePointer)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -92,8 +103,7 @@ TEST(BuilderExt, MakeTypePointer)
 
 TEST(BuilderExt, MakeTypeRuntimeArray)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -109,8 +119,7 @@ TEST(BuilderExt, MakeTypeRuntimeArray)
 
 TEST(BuilderExt, MakeTypeForwardPointer)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto ptr = spirv_rewriter::make_type_forward_pointer(*mod, 1u,
@@ -124,8 +133,7 @@ TEST(BuilderExt, MakeTypeForwardPointer)
 
 TEST(BuilderExt, MakeTypeOpaque)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto opaque = spirv_rewriter::make_type_opaque(*mod, "MyOpaqueType");
@@ -137,8 +145,7 @@ TEST(BuilderExt, MakeTypeOpaque)
 
 TEST(BuilderExt, MakeTypeEvent)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto evt = spirv_rewriter::make_type_event(*mod);
@@ -149,8 +156,7 @@ TEST(BuilderExt, MakeTypeEvent)
 
 TEST(BuilderExt, MakeTypeQueue)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto q = spirv_rewriter::make_type_queue(*mod);
@@ -161,8 +167,7 @@ TEST(BuilderExt, MakeTypeQueue)
 
 TEST(BuilderExt, MakeTypePipe)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto p = spirv_rewriter::make_type_pipe(*mod);
@@ -173,8 +178,7 @@ TEST(BuilderExt, MakeTypePipe)
 
 TEST(BuilderExt, MakeTypeImage)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -194,8 +198,7 @@ TEST(BuilderExt, MakeTypeImage)
 
 TEST(BuilderExt, MakeTypePipeStorage)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto ps = spirv_rewriter::make_type_pipe_storage(*mod);
@@ -206,8 +209,7 @@ TEST(BuilderExt, MakeTypePipeStorage)
 
 TEST(BuilderExt, MakeTypeNamedBarrier)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto nb = spirv_rewriter::make_type_named_barrier(*mod);
@@ -220,8 +222,7 @@ TEST(BuilderExt, MakeTypeNamedBarrier)
 
 TEST(BuilderExt, MakeConstantInt64)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     // Create a 64-bit int type
@@ -240,8 +241,7 @@ TEST(BuilderExt, MakeConstantInt64)
 
 TEST(BuilderExt, MakeConstantTrue)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -256,8 +256,7 @@ TEST(BuilderExt, MakeConstantTrue)
 
 TEST(BuilderExt, MakeConstantFalse)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -272,8 +271,7 @@ TEST(BuilderExt, MakeConstantFalse)
 
 TEST(BuilderExt, MakeConstantNull)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto void_type = mod->find_first(spv::Op::OpTypeVoid);
@@ -289,8 +287,7 @@ TEST(BuilderExt, MakeConstantNull)
 
 TEST(BuilderExt, MakeConstantComposite)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -324,8 +321,7 @@ TEST(BuilderExt, MakeConstantComposite)
 
 TEST(BuilderExt, MakeConstantSampler)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto sampler_type = mod->find_first(spv::Op::OpTypeSampler);
@@ -341,8 +337,7 @@ TEST(BuilderExt, MakeConstantSampler)
 
 TEST(BuilderExt, MakeSpecConstant)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -359,8 +354,7 @@ TEST(BuilderExt, MakeSpecConstant)
 
 TEST(BuilderExt, MakeSpecConstantInt64)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int64_type = spirv_rewriter::make_type_int(*mod, 64, false);
@@ -378,8 +372,7 @@ TEST(BuilderExt, MakeSpecConstantInt64)
 
 TEST(BuilderExt, MakeSpecConstantComposite)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -399,8 +392,7 @@ TEST(BuilderExt, MakeSpecConstantComposite)
 
 TEST(BuilderExt, MakeSpecConstantOp)
 {
-    auto mod = spirv_rewriter::Module::load(
-        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -422,8 +414,7 @@ TEST(BuilderExt, MakeSpecConstantOp)
 
 TEST(BuilderExt, MakeConvertFToU)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -440,8 +431,7 @@ TEST(BuilderExt, MakeConvertFToU)
 
 TEST(BuilderExt, MakeConvertFToS)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -458,8 +448,7 @@ TEST(BuilderExt, MakeConvertFToS)
 
 TEST(BuilderExt, MakeConvertSToF)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -476,8 +465,7 @@ TEST(BuilderExt, MakeConvertSToF)
 
 TEST(BuilderExt, MakeConvertUToF)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -494,8 +482,7 @@ TEST(BuilderExt, MakeConvertUToF)
 
 TEST(BuilderExt, MakeUConvert)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -510,8 +497,7 @@ TEST(BuilderExt, MakeUConvert)
 
 TEST(BuilderExt, MakeSConvert)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -526,8 +512,7 @@ TEST(BuilderExt, MakeSConvert)
 
 TEST(BuilderExt, MakeFConvert)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -544,8 +529,7 @@ TEST(BuilderExt, MakeFConvert)
 
 TEST(BuilderExt, MakeFAdd)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -562,9 +546,11 @@ TEST(BuilderExt, MakeFAdd)
     if (consts.size() < 2) {
         auto c1 = spirv_rewriter::make_constant_int(*mod, float_id, 1u);
         auto c2 = spirv_rewriter::make_constant_int(*mod, float_id, 2u);
+        uint32_t c1_id = c1->result_id();
+        uint32_t c2_id = c2->result_id();
         mod->insert(mod->end(), std::move(c1));
         mod->insert(mod->end(), std::move(c2));
-        consts = {c1->result_id(), c2->result_id()};
+        consts = {c1_id, c2_id};
     }
 
     auto f = spirv_rewriter::make_fadd(*mod, float_id, consts[0], consts[1]);
@@ -575,8 +561,7 @@ TEST(BuilderExt, MakeFAdd)
 
 TEST(BuilderExt, MakeFSub)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -593,9 +578,11 @@ TEST(BuilderExt, MakeFSub)
     if (consts.size() < 2) {
         auto c1 = spirv_rewriter::make_constant_int(*mod, float_id, 1u);
         auto c2 = spirv_rewriter::make_constant_int(*mod, float_id, 2u);
+        uint32_t c1_id = c1->result_id();
+        uint32_t c2_id = c2->result_id();
         mod->insert(mod->end(), std::move(c1));
         mod->insert(mod->end(), std::move(c2));
-        consts = {c1->result_id(), c2->result_id()};
+        consts = {c1_id, c2_id};
     }
 
     auto f = spirv_rewriter::make_fsub(*mod, float_id, consts[0], consts[1]);
@@ -606,8 +593,7 @@ TEST(BuilderExt, MakeFSub)
 
 TEST(BuilderExt, MakeFMul)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -624,9 +610,11 @@ TEST(BuilderExt, MakeFMul)
     if (consts.size() < 2) {
         auto c1 = spirv_rewriter::make_constant_int(*mod, float_id, 1u);
         auto c2 = spirv_rewriter::make_constant_int(*mod, float_id, 2u);
+        uint32_t c1_id = c1->result_id();
+        uint32_t c2_id = c2->result_id();
         mod->insert(mod->end(), std::move(c1));
         mod->insert(mod->end(), std::move(c2));
-        consts = {c1->result_id(), c2->result_id()};
+        consts = {c1_id, c2_id};
     }
 
     auto f = spirv_rewriter::make_fmul(*mod, float_id, consts[0], consts[1]);
@@ -637,8 +625,7 @@ TEST(BuilderExt, MakeFMul)
 
 TEST(BuilderExt, MakeFDiv)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -655,9 +642,11 @@ TEST(BuilderExt, MakeFDiv)
     if (consts.size() < 2) {
         auto c1 = spirv_rewriter::make_constant_int(*mod, float_id, 1u);
         auto c2 = spirv_rewriter::make_constant_int(*mod, float_id, 2u);
+        uint32_t c1_id = c1->result_id();
+        uint32_t c2_id = c2->result_id();
         mod->insert(mod->end(), std::move(c1));
         mod->insert(mod->end(), std::move(c2));
-        consts = {c1->result_id(), c2->result_id()};
+        consts = {c1_id, c2_id};
     }
 
     auto f = spirv_rewriter::make_fdiv(*mod, float_id, consts[0], consts[1]);
@@ -668,8 +657,7 @@ TEST(BuilderExt, MakeFDiv)
 
 TEST(BuilderExt, MakeFRem)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -686,9 +674,11 @@ TEST(BuilderExt, MakeFRem)
     if (consts.size() < 2) {
         auto c1 = spirv_rewriter::make_constant_int(*mod, float_id, 1u);
         auto c2 = spirv_rewriter::make_constant_int(*mod, float_id, 2u);
+        uint32_t c1_id = c1->result_id();
+        uint32_t c2_id = c2->result_id();
         mod->insert(mod->end(), std::move(c1));
         mod->insert(mod->end(), std::move(c2));
-        consts = {c1->result_id(), c2->result_id()};
+        consts = {c1_id, c2_id};
     }
 
     auto f = spirv_rewriter::make_frem(*mod, float_id, consts[0], consts[1]);
@@ -699,8 +689,7 @@ TEST(BuilderExt, MakeFRem)
 
 TEST(BuilderExt, MakeFMod)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -717,9 +706,11 @@ TEST(BuilderExt, MakeFMod)
     if (consts.size() < 2) {
         auto c1 = spirv_rewriter::make_constant_int(*mod, float_id, 1u);
         auto c2 = spirv_rewriter::make_constant_int(*mod, float_id, 2u);
+        uint32_t c1_id = c1->result_id();
+        uint32_t c2_id = c2->result_id();
         mod->insert(mod->end(), std::move(c1));
         mod->insert(mod->end(), std::move(c2));
-        consts = {c1->result_id(), c2->result_id()};
+        consts = {c1_id, c2_id};
     }
 
     auto f = spirv_rewriter::make_fmod(*mod, float_id, consts[0], consts[1]);
@@ -732,8 +723,7 @@ TEST(BuilderExt, MakeFMod)
 
 TEST(BuilderExt, MakeFOrdEqual)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -751,8 +741,7 @@ TEST(BuilderExt, MakeFOrdEqual)
 
 TEST(BuilderExt, MakeFOrdLessThan)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -772,8 +761,7 @@ TEST(BuilderExt, MakeFOrdLessThan)
 
 TEST(BuilderExt, MakeFUnordEqual)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -793,8 +781,7 @@ TEST(BuilderExt, MakeFUnordEqual)
 
 TEST(BuilderExt, MakeIAddCarry)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -809,8 +796,7 @@ TEST(BuilderExt, MakeIAddCarry)
 
 TEST(BuilderExt, MakeISubBorrow)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -825,8 +811,7 @@ TEST(BuilderExt, MakeISubBorrow)
 
 TEST(BuilderExt, MakeUMulExtended)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -841,8 +826,7 @@ TEST(BuilderExt, MakeUMulExtended)
 
 TEST(BuilderExt, MakeSMulExtended)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -859,8 +843,7 @@ TEST(BuilderExt, MakeSMulExtended)
 
 TEST(BuilderExt, MakeShiftRightArithmetic)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -875,8 +858,7 @@ TEST(BuilderExt, MakeShiftRightArithmetic)
 
 TEST(BuilderExt, MakeShiftLeftLogical)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -891,8 +873,7 @@ TEST(BuilderExt, MakeShiftLeftLogical)
 
 TEST(BuilderExt, MakeBitFieldInsert)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -921,8 +902,7 @@ TEST(BuilderExt, MakeBitFieldInsert)
 
 TEST(BuilderExt, MakeBitFieldExtract)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -951,8 +931,7 @@ TEST(BuilderExt, MakeBitFieldExtract)
 
 TEST(BuilderExt, MakeBitReverse)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -967,8 +946,7 @@ TEST(BuilderExt, MakeBitReverse)
 
 TEST(BuilderExt, MakeBitCount)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -985,8 +963,7 @@ TEST(BuilderExt, MakeBitCount)
 
 TEST(BuilderExt, MakeUGreaterThan)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1006,9 +983,11 @@ TEST(BuilderExt, MakeUGreaterThan)
     if (consts.size() < 2) {
         auto c1 = spirv_rewriter::make_constant_int(*mod, int_id, 1u);
         auto c2 = spirv_rewriter::make_constant_int(*mod, int_id, 2u);
+        uint32_t c1_id = c1->result_id();
+        uint32_t c2_id = c2->result_id();
         mod->insert(mod->end(), std::move(c1));
         mod->insert(mod->end(), std::move(c2));
-        consts = {c1->result_id(), c2->result_id()};
+        consts = {c1_id, c2_id};
     }
 
     auto c = spirv_rewriter::make_u_greater_than(*mod, bool_id, consts[0], consts[1]);
@@ -1019,8 +998,7 @@ TEST(BuilderExt, MakeUGreaterThan)
 
 TEST(BuilderExt, MakeULessThan)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1040,9 +1018,11 @@ TEST(BuilderExt, MakeULessThan)
     if (consts.size() < 2) {
         auto c1 = spirv_rewriter::make_constant_int(*mod, int_id, 1u);
         auto c2 = spirv_rewriter::make_constant_int(*mod, int_id, 2u);
+        uint32_t c1_id = c1->result_id();
+        uint32_t c2_id = c2->result_id();
         mod->insert(mod->end(), std::move(c1));
         mod->insert(mod->end(), std::move(c2));
-        consts = {c1->result_id(), c2->result_id()};
+        consts = {c1_id, c2_id};
     }
 
     auto c = spirv_rewriter::make_u_less_than(*mod, bool_id, consts[0], consts[1]);
@@ -1055,8 +1035,7 @@ TEST(BuilderExt, MakeULessThan)
 
 TEST(BuilderExt, MakeLogicalEqual)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1070,8 +1049,7 @@ TEST(BuilderExt, MakeLogicalEqual)
 
 TEST(BuilderExt, MakeLogicalNotEqual)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1087,8 +1065,7 @@ TEST(BuilderExt, MakeLogicalNotEqual)
 
 TEST(BuilderExt, MakeIsNan)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1105,8 +1082,7 @@ TEST(BuilderExt, MakeIsNan)
 
 TEST(BuilderExt, MakeIsInf)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1123,8 +1099,7 @@ TEST(BuilderExt, MakeIsInf)
 
 TEST(BuilderExt, MakeIsFinite)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1141,8 +1116,7 @@ TEST(BuilderExt, MakeIsFinite)
 
 TEST(BuilderExt, MakeIsNormal)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1159,8 +1133,7 @@ TEST(BuilderExt, MakeIsNormal)
 
 TEST(BuilderExt, MakeSignBitSet)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1179,8 +1152,7 @@ TEST(BuilderExt, MakeSignBitSet)
 
 TEST(BuilderExt, MakeDPdx)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -1195,8 +1167,7 @@ TEST(BuilderExt, MakeDPdx)
 
 TEST(BuilderExt, MakeDPdy)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -1211,8 +1182,7 @@ TEST(BuilderExt, MakeDPdy)
 
 TEST(BuilderExt, MakeFwidth)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -1227,8 +1197,7 @@ TEST(BuilderExt, MakeFwidth)
 
 TEST(BuilderExt, MakeDPdxFine)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -1243,8 +1212,7 @@ TEST(BuilderExt, MakeDPdxFine)
 
 TEST(BuilderExt, MakeFwidthCoarse)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -1261,8 +1229,7 @@ TEST(BuilderExt, MakeFwidthCoarse)
 
 TEST(BuilderExt, MakeLoopMerge)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto c = spirv_rewriter::make_loop_merge(*mod, 1u, 1u, 0u);
@@ -1273,8 +1240,7 @@ TEST(BuilderExt, MakeLoopMerge)
 
 TEST(BuilderExt, MakeSelectionMerge)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto c = spirv_rewriter::make_selection_merge(*mod, 1u, 0u);
@@ -1285,8 +1251,7 @@ TEST(BuilderExt, MakeSelectionMerge)
 
 TEST(BuilderExt, MakeUnreachable)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto c = spirv_rewriter::make_unreachable(*mod);
@@ -1297,8 +1262,7 @@ TEST(BuilderExt, MakeUnreachable)
 
 TEST(BuilderExt, MakeKill)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto c = spirv_rewriter::make_kill(*mod);
@@ -1309,8 +1273,7 @@ TEST(BuilderExt, MakeKill)
 
 TEST(BuilderExt, MakeTerminateInvocation)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto c = spirv_rewriter::make_terminate_invocation(*mod);
@@ -1323,8 +1286,7 @@ TEST(BuilderExt, MakeTerminateInvocation)
 
 TEST(BuilderExt, MakeLifetimeStart)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1339,8 +1301,7 @@ TEST(BuilderExt, MakeLifetimeStart)
 
 TEST(BuilderExt, MakeLifetimeStop)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1356,8 +1317,7 @@ TEST(BuilderExt, MakeLifetimeStop)
 
 TEST(BuilderExt, MakeMemoryBarrier)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto scope_id = 1u; // Generic scope
@@ -1370,8 +1330,7 @@ TEST(BuilderExt, MakeMemoryBarrier)
 
 TEST(BuilderExt, MakeControlBarrier)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto c = spirv_rewriter::make_control_barrier(*mod, 1u, 1u, 0u);
@@ -1382,8 +1341,7 @@ TEST(BuilderExt, MakeControlBarrier)
 
 TEST(BuilderExt, MakeCopyMemory)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto c = spirv_rewriter::make_copy_memory(*mod, 1u, 1u);
@@ -1394,8 +1352,7 @@ TEST(BuilderExt, MakeCopyMemory)
 
 TEST(BuilderExt, MakeCopyMemorySized)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1411,8 +1368,7 @@ TEST(BuilderExt, MakeCopyMemorySized)
 
 TEST(BuilderExt, MakeAtomicLoad)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1426,8 +1382,7 @@ TEST(BuilderExt, MakeAtomicLoad)
 
 TEST(BuilderExt, MakeAtomicStore)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto c = spirv_rewriter::make_atomic_store(*mod, 1u, 1u, 1u, 1u);
@@ -1438,8 +1393,7 @@ TEST(BuilderExt, MakeAtomicStore)
 
 TEST(BuilderExt, MakeAtomicExchange)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1453,8 +1407,7 @@ TEST(BuilderExt, MakeAtomicExchange)
 
 TEST(BuilderExt, MakeAtomicIAdd)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1468,8 +1421,7 @@ TEST(BuilderExt, MakeAtomicIAdd)
 
 TEST(BuilderExt, MakeAtomicCompareExchange)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1483,8 +1435,7 @@ TEST(BuilderExt, MakeAtomicCompareExchange)
 
 TEST(BuilderExt, MakeAtomicIIncDec)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1505,8 +1456,7 @@ TEST(BuilderExt, MakeAtomicIIncDec)
 
 TEST(BuilderExt, MakeCompositeConstruct)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     std::vector<uint32_t> consts;
@@ -1534,8 +1484,7 @@ TEST(BuilderExt, MakeCompositeConstruct)
 
 TEST(BuilderExt, MakeCompositeExtract)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1549,8 +1498,7 @@ TEST(BuilderExt, MakeCompositeExtract)
 
 TEST(BuilderExt, MakeCompositeInsert)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1580,8 +1528,7 @@ TEST(BuilderExt, MakeCompositeInsert)
 
 TEST(BuilderExt, MakeArrayLength)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1597,8 +1544,7 @@ TEST(BuilderExt, MakeArrayLength)
 
 TEST(BuilderExt, MakeAccessChain)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1614,8 +1560,7 @@ TEST(BuilderExt, MakeAccessChain)
 
 TEST(BuilderExt, MakeInBoundsAccessChain)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1631,8 +1576,7 @@ TEST(BuilderExt, MakeInBoundsAccessChain)
 
 TEST(BuilderExt, MakePtrAccessChain)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1650,8 +1594,7 @@ TEST(BuilderExt, MakePtrAccessChain)
 
 TEST(BuilderExt, MakeGroupNonUniformElect)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1665,8 +1608,7 @@ TEST(BuilderExt, MakeGroupNonUniformElect)
 
 TEST(BuilderExt, MakeGroupNonUniformAll)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1680,8 +1622,7 @@ TEST(BuilderExt, MakeGroupNonUniformAll)
 
 TEST(BuilderExt, MakeGroupNonUniformAny)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1695,8 +1636,7 @@ TEST(BuilderExt, MakeGroupNonUniformAny)
 
 TEST(BuilderExt, MakeGroupNonUniformShuffle)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1710,8 +1650,7 @@ TEST(BuilderExt, MakeGroupNonUniformShuffle)
 
 TEST(BuilderExt, MakeGroupNonUniformIAdd)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1725,8 +1664,7 @@ TEST(BuilderExt, MakeGroupNonUniformIAdd)
 
 TEST(BuilderExt, MakeGroupNonUniformFAdd)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto float_type = spirv_rewriter::make_type_float(*mod, 32);
@@ -1742,8 +1680,7 @@ TEST(BuilderExt, MakeGroupNonUniformFAdd)
 
 TEST(BuilderExt, MakeReadPipe)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1758,8 +1695,7 @@ TEST(BuilderExt, MakeReadPipe)
 
 TEST(BuilderExt, MakeWritePipe)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1776,8 +1712,7 @@ TEST(BuilderExt, MakeWritePipe)
 
 TEST(BuilderExt, MakeEvent)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto c = spirv_rewriter::make_event(*mod, 1u, 1u);
@@ -1788,8 +1723,7 @@ TEST(BuilderExt, MakeEvent)
 
 TEST(BuilderExt, MakeIsValidUserEvent)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto bool_type = mod->find_first(spv::Op::OpTypeBool);
@@ -1805,8 +1739,7 @@ TEST(BuilderExt, MakeIsValidUserEvent)
 
 TEST(BuilderExt, MakeSampledImage)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto si = spirv_rewriter::make_sampled_image(*mod, 1u, 1u);
@@ -1817,8 +1750,7 @@ TEST(BuilderExt, MakeSampledImage)
 
 TEST(BuilderExt, MakeImageFetch)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1832,8 +1764,7 @@ TEST(BuilderExt, MakeImageFetch)
 
 TEST(BuilderExt, MakeImageGather)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1847,8 +1778,7 @@ TEST(BuilderExt, MakeImageGather)
 
 TEST(BuilderExt, MakeImageDrefGather)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1862,8 +1792,7 @@ TEST(BuilderExt, MakeImageDrefGather)
 
 TEST(BuilderExt, MakeImageTexelPointer)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto int_type = mod->find_first(spv::Op::OpTypeInt);
@@ -1879,8 +1808,7 @@ TEST(BuilderExt, MakeImageTexelPointer)
 
 TEST(BuilderExt, MakeLayout)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto l = spirv_rewriter::make_layout(*mod, 1u, 0u, spv::StorageClassUniformConstant);
@@ -1893,8 +1821,7 @@ TEST(BuilderExt, MakeLayout)
 
 TEST(BuilderExt, MakeDecorationGroup)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto dg = spirv_rewriter::make_decoration_group(*mod);
@@ -1905,8 +1832,7 @@ TEST(BuilderExt, MakeDecorationGroup)
 
 TEST(BuilderExt, MakeGroupDecorate)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     std::vector<uint32_t> decor_ids = {2u, 3u};
@@ -1918,8 +1844,7 @@ TEST(BuilderExt, MakeGroupDecorate)
 
 TEST(BuilderExt, MakeGroupMemberDecorate)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     std::vector<uint32_t> member_ids = {2u, 3u};
@@ -1933,8 +1858,7 @@ TEST(BuilderExt, MakeGroupMemberDecorate)
 
 TEST(BuilderExt, MakeExecutionMode)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto em = spirv_rewriter::make_execution_mode(*mod, 1u, spv::ExecutionModeInvocations);
@@ -1945,8 +1869,7 @@ TEST(BuilderExt, MakeExecutionMode)
 
 TEST(BuilderExt, MakeExecutionModeId)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     std::vector<uint32_t> local_size = {8u, 8u, 1u};
@@ -1960,8 +1883,7 @@ TEST(BuilderExt, MakeExecutionModeId)
 
 TEST(BuilderExt, MakeMemoryModel)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto mm = spirv_rewriter::make_memory_model(*mod, spv::AddressingModelLogical, spv::MemoryModelGLSL450);
@@ -1974,8 +1896,7 @@ TEST(BuilderExt, MakeMemoryModel)
 
 TEST(BuilderExt, MakeEntryPoint)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto ep = spirv_rewriter::make_entry_point(*mod, 1u, 1u, "main");
@@ -1988,8 +1909,7 @@ TEST(BuilderExt, MakeEntryPoint)
 
 TEST(BuilderExt, MakeCapability)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto cap = spirv_rewriter::make_capability(*mod, spv::CapabilityMatrix);
@@ -2002,8 +1922,7 @@ TEST(BuilderExt, MakeCapability)
 
 TEST(BuilderExt, MakeExtInst)
 {
-    const auto data = test_shader::get_span();
-    auto mod = spirv_rewriter::Module::load(std::span(data));
+    auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
     auto ext = spirv_rewriter::make_extinst(*mod, 1u, 1u, 0u);
