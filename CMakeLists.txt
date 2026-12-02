@@ -80,6 +80,7 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         tests/test_module.cpp
         tests/test_multi_module.cpp
         tests/test_instruction_builders.cpp
+        tests/test_instruction_builders_extended.cpp
         tests/test_capabilities.cpp
     )
 

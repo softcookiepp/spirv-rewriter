@@ -427,7 +427,7 @@ TEST(Builder, MakeReturnValue)
     ASSERT_NE(ret, nullptr);
     EXPECT_EQ(ret->opcode(), spv::Op::OpReturnValue);
     EXPECT_EQ(ret->words()[2], val_id);
-    EXPECT_EQ(ret->word_count(), 2u);
+    EXPECT_EQ(ret->word_count(), 3u);
 
     mod->insert(mod->end(), std::move(ret));
 }
