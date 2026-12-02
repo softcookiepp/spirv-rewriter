@@ -72,6 +72,81 @@ make_type_pointer(Module& module, spv::StorageClass storage_class,
                   uint32_t type_id);
 
 /**
+ * @brief Create an OpTypeArray instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param element_type_id ID of the element type.
+ * @param num_elements_id ID of the constant specifying the array length.
+ * @return New OpTypeArray instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_type_array(Module& module, uint32_t element_type_id,
+                uint32_t num_elements_id);
+
+/**
+ * @brief Create an OpTypeVector instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param component_type_id ID of the component type.
+ * @param component_count Number of components (2, 3, or 4).
+ * @return New OpTypeVector instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_type_vector(Module& module, uint32_t component_type_id,
+                 uint32_t component_count);
+
+/**
+ * @brief Create an OpTypeBool instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @return New OpTypeBool instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_type_bool(Module& module);
+
+/**
+ * @brief Create an OpTypeSampler instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @return New OpTypeSampler instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_type_sampler(Module& module);
+
+/**
+ * @brief Create an OpTypeSampledImage instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param image_type_id ID of the OpTypeImage.
+ * @return New OpTypeSampledImage instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_type_sampled_image(Module& module, uint32_t image_type_id);
+
+/**
+ * @brief Create an OpTypeFunction instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param return_type_id ID of the return type.
+ * @param parameter_type_ids IDs of the parameter types.
+ * @return New OpTypeFunction instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_type_function(Module& module, uint32_t return_type_id,
+                   std::span<const uint32_t> parameter_type_ids);
+
+/**
+ * @brief Create an OpTypeStruct instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param member_type_ids IDs of the member types.
+ * @return New OpTypeStruct instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_type_struct(Module& module,
+                 std::span<const uint32_t> member_type_ids);
+
+/**
  * @brief Create an OpTypeImage instruction.
  *
  * @param module Module to allocate the result ID from.
@@ -105,6 +180,30 @@ make_type_image(Module& module, uint32_t sampled_type_id,
 std::unique_ptr<Instruction>
 make_variable(Module& module, uint32_t type_id,
               uint32_t descriptor_set, uint32_t binding);
+
+// ── Load / Store builders ──────────────────────────────────────────
+
+/**
+ * @brief Create an OpLoad instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the result type.
+ * @param pointer_id ID of the pointer to load from.
+ * @return New OpLoad instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_load(Module& module, uint32_t result_type_id, uint32_t pointer_id);
+
+/**
+ * @brief Create an OpStore instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param pointer_id ID of the pointer to store to.
+ * @param value_id ID of the value to store.
+ * @return New OpStore instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_store(Module& module, uint32_t pointer_id, uint32_t value_id);
 
 // ── Constant builders ──────────────────────────────────────────────
 

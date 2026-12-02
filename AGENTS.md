@@ -152,6 +152,7 @@ tests/
     test_module.cpp                 # Module + core tests
     test_multi_module.cpp           # Multi-module scenarios
     test_type_remapping.cpp         # Type remapping tests
+    test_instruction_builders.cpp   # Instruction builder function tests
     test_shader.h                       # Embedded SPIR-V for test_module.cpp and test_functions.cpp
     test_functions.cpp                  # Function query tests
     test_shader-src/                    # GLSL source files used to generate test SPIR-V

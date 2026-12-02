@@ -201,4 +201,124 @@ make_execution_mode(Module& module, uint32_t entry_point_id,
     return inst;
 }
 
+// ── Array type builder ─────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_type_array(Module& module, uint32_t element_type_id,
+                uint32_t num_elements_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeArray);
+    inst->words()[2] = element_type_id;
+    inst->words()[3] = num_elements_id;
+    inst->set_type_id(element_type_id);
+    return inst;
+}
+
+// ── Vector type builder ────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_type_vector(Module& module, uint32_t component_type_id,
+                 uint32_t component_count)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeVector);
+    inst->words()[2] = component_type_id;
+    inst->words()[3] = component_count;
+    return inst;
+}
+
+// ── Bool type builder ──────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_type_bool(Module& module)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeBool);
+    inst->set_type_id(0);
+    return inst;
+}
+
+// ── Sampler type builder ───────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_type_sampler(Module& module)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeSampler);
+    inst->set_type_id(0);
+    return inst;
+}
+
+// ── Sampled image type builder ─────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_type_sampled_image(Module& module, uint32_t image_type_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeSampledImage);
+    inst->words()[2] = image_type_id;
+    inst->set_type_id(image_type_id);
+    return inst;
+}
+
+// ── Function type builder ──────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_type_function(Module& module, uint32_t return_type_id,
+                   std::span<const uint32_t> parameter_type_ids)
+{
+    const uint16_t wc = static_cast<uint16_t>(4 + parameter_type_ids.size());
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeFunction);
+    inst->words()[2] = return_type_id;
+    inst->set_type_id(return_type_id);
+    for (size_t i = 0; i < parameter_type_ids.size(); ++i) {
+        inst->words()[3 + i] = parameter_type_ids[i];
+    }
+    return inst;
+}
+
+// ── Struct type builder ────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_type_struct(Module& module, std::span<const uint32_t> member_type_ids)
+{
+    const uint16_t wc = static_cast<uint16_t>(3 + member_type_ids.size());
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeStruct);
+    for (size_t i = 0; i < member_type_ids.size(); ++i) {
+        inst->words()[2 + i] = member_type_ids[i];
+    }
+    // Set type_id to the first member if available
+    if (!member_type_ids.empty()) {
+        inst->set_type_id(member_type_ids[0]);
+    }
+    return inst;
+}
+
+// ── Load builder ───────────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_load(Module& module, uint32_t result_type_id, uint32_t pointer_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpLoad);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = pointer_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Store builder ──────────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_store(Module& module, uint32_t pointer_id, uint32_t value_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpStore);
+    inst->words()[2] = pointer_id;
+    inst->words()[3] = value_id;
+    inst->set_type_id(0);
+    return inst;
+}
+
 } // namespace spirv_rewriter
