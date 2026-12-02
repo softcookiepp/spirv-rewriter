@@ -45,6 +45,57 @@ std::unique_ptr<Instruction> make_instruction(Module& module,
     return inst;
 }
 
+/**
+ * @brief Helper for unary instructions with result type and one operand.
+ *
+ * Word layout: [0]=wc+opcode, [1]=result_id, [2]=result_type_id, [3]=operand_id
+ */
+std::unique_ptr<Instruction>
+make_unary(Module& module, uint16_t word_count, spv::Op opcode,
+           uint32_t result_type_id, uint32_t operand_id)
+{
+    std::unique_ptr<Instruction> inst = make_instruction(module, word_count, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Helper for binary instructions with result type and two operands.
+ *
+ * Word layout: [0]=wc+opcode, [1]=result_id, [2]=result_type_id, [3]=left_id, [4]=right_id
+ */
+std::unique_ptr<Instruction>
+make_binary(Module& module, uint16_t word_count, spv::Op opcode,
+            uint32_t result_type_id, uint32_t left_id, uint32_t right_id)
+{
+    std::unique_ptr<Instruction> inst = make_instruction(module, word_count, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = left_id;
+    inst->words()[4] = right_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Helper for ternary instructions with result type and three operands.
+ *
+ * Word layout: [0]=wc+opcode, [1]=result_id, [2]=result_type_id, [3]=op1_id, [4]=op2_id, [5]=op3_id
+ */
+std::unique_ptr<Instruction>
+make_ternary(Module& module, uint16_t word_count, spv::Op opcode,
+             uint32_t result_type_id, uint32_t op1_id, uint32_t op2_id, uint32_t op3_id)
+{
+    std::unique_ptr<Instruction> inst = make_instruction(module, word_count, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = op1_id;
+    inst->words()[4] = op2_id;
+    inst->words()[5] = op3_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 // ── Type builders ──────────────────────────────────────────────────
 
 std::unique_ptr<Instruction>
@@ -440,45 +491,31 @@ make_return_value(Module& module, uint32_t value_id)
 std::unique_ptr<Instruction>
 make_bitcast(Module& module, uint32_t result_type_id, uint32_t source_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpBitcast);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = source_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_unary(module, 4, spv::Op::OpBitcast, result_type_id, source_id);
 }
 
 std::unique_ptr<Instruction>
 make_snegate(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpSNegate);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = operand_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_unary(module, 4, spv::Op::OpSNegate, result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_fnegate(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpFNegate);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = operand_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_unary(module, 4, spv::Op::OpFNegate, result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_bitwise_not(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpNot);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = operand_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_unary(module, 4, spv::Op::OpNot, result_type_id, operand_id);
+}
+
+std::unique_ptr<Instruction>
+make_logical_not(Module& module, uint32_t result_type_id, uint32_t operand_id)
+{
+    return make_unary(module, 4, spv::Op::OpLogicalNot, result_type_id, operand_id);
 }
 
 // ── Binary arithmetic builders ─────────────────────────────────────
@@ -487,65 +524,35 @@ std::unique_ptr<Instruction>
 make_iadd(Module& module, uint32_t result_type_id,
           uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpIAdd);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpIAdd, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_isub(Module& module, uint32_t result_type_id,
           uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpISub);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpISub, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_imul(Module& module, uint32_t result_type_id,
           uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpIMul);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpIMul, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_sdiv(Module& module, uint32_t result_type_id,
           uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpSDiv);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpSDiv, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_umod(Module& module, uint32_t result_type_id,
           uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpUMod);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpUMod, result_type_id, left_id, right_id);
 }
 
 // ── Bitwise / shift builders ───────────────────────────────────────
@@ -554,52 +561,28 @@ std::unique_ptr<Instruction>
 make_bitwise_and(Module& module, uint32_t result_type_id,
                  uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpBitwiseAnd);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpBitwiseAnd, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_bitwise_or(Module& module, uint32_t result_type_id,
                 uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpBitwiseOr);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpBitwiseOr, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_bitwise_xor(Module& module, uint32_t result_type_id,
                  uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpBitwiseXor);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpBitwiseXor, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_shift_right_logical(Module& module, uint32_t result_type_id,
                          uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpShiftRightLogical);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpShiftRightLogical, result_type_id, left_id, right_id);
 }
 
 // ── Comparison builders ────────────────────────────────────────────
@@ -608,131 +591,65 @@ std::unique_ptr<Instruction>
 make_iequal(Module& module, uint32_t result_type_id,
             uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpIEqual);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpIEqual, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_inot_equal(Module& module, uint32_t result_type_id,
                 uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpINotEqual);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpINotEqual, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_sgreater_than(Module& module, uint32_t result_type_id,
                    uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpSGreaterThan);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpSGreaterThan, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_sless_than(Module& module, uint32_t result_type_id,
                 uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpSLessThan);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpSLessThan, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_sgreater_equal(Module& module, uint32_t result_type_id,
                     uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpSGreaterThanEqual);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpSGreaterThanEqual, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_sless_equal(Module& module, uint32_t result_type_id,
                  uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpSLessThanEqual);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpSLessThanEqual, result_type_id, left_id, right_id);
 }
 
-// ── Logical / select builders ──────────────────────────────────────
+// ── Logical builders ───────────────────────────────────────────────
 
 std::unique_ptr<Instruction>
 make_logical_and(Module& module, uint32_t result_type_id,
                  uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpLogicalAnd);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpLogicalAnd, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_logical_or(Module& module, uint32_t result_type_id,
                 uint32_t left_id, uint32_t right_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpLogicalOr);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = left_id;
-    inst->words()[4] = right_id;
-    inst->set_type_id(result_type_id);
-    return inst;
-}
-
-std::unique_ptr<Instruction>
-make_logical_not(Module& module, uint32_t result_type_id, uint32_t operand_id)
-{
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpLogicalNot);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = operand_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_binary(module, 5, spv::Op::OpLogicalOr, result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_select(Module& module, uint32_t result_type_id,
             uint32_t condition_id, uint32_t true_id, uint32_t false_id)
 {
-    constexpr uint16_t wc = 6;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpSelect);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = condition_id;
-    inst->words()[4] = true_id;
-    inst->words()[5] = false_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_ternary(module, 6, spv::Op::OpSelect, result_type_id, condition_id, true_id, false_id);
 }
 
 } // namespace spirv_rewriter
