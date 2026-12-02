@@ -22,8 +22,9 @@
 
 #include "spirv_rewriter/spirv_rewriter_capabilities.hpp"
 
-#include <algorithm>
 #include <cstdint>
+
+#include "source/table2.h"
 
 namespace spirv_rewriter {
 
@@ -34,10 +35,9 @@ namespace {
 /**
  * @brief Helper to compute OR of multiple capability bitmasks.
  */
-template <typename... T>
-constexpr CapabilitySet or_caps(T... caps)
+constexpr CapabilitySet or_caps(CapabilitySet a, CapabilitySet b)
 {
-    return (caps | ...);
+    return a | b;
 }
 
 // ── Opcode → capability mapping ─────────────────────────────────────
@@ -163,7 +163,8 @@ CapabilitySet OpCapabilities(spv::Op opcode) noexcept
         case spv::Op::OpImageQueryLod:
         case spv::Op::OpImageQueryLevels:
         case spv::Op::OpImageQuerySamples:
-            return or_caps(kCapabilityShader, kCapabilityImageBasic, kCapabilityImageQuery);
+            return or_caps(kCapabilityShader,
+                           or_caps(kCapabilityImageBasic, kCapabilityImageQuery));
 
         // ── Load / Store ────────────────────────────────────────────
         case spv::Op::OpLoad:
@@ -386,8 +387,8 @@ CapabilitySet OpCapabilities(spv::Op opcode) noexcept
         case spv::Op::OpGroupNonUniformLogicalOr:
         case spv::Op::OpGroupNonUniformLogicalXor:
             return or_caps(kCapabilityShader,
-                           kCapabilityGroupNonUniform,
-                           kCapabilityGroupNonUniformArithmetic);
+                           or_caps(kCapabilityGroupNonUniform,
+                                   kCapabilityGroupNonUniformArithmetic));
 
         // ── GroupNonUniform shuffle ─────────────────────────────────
         case spv::Op::OpGroupNonUniformShuffle:
@@ -485,15 +486,12 @@ CapabilityAnalysis AnalyzeCapabilities(const Module& module)
 
     // Find missing capabilities (required but not declared)
     CapabilitySet missing_mask = required_mask & ~declared_mask;
+    CapabilitySet unused_mask = declared_mask & ~required_mask;
+
     for (uint32_t bit = 0; bit < 64; ++bit) {
         if (missing_mask & (1ULL << bit)) {
             result.missing.insert(static_cast<spv::Capability>(bit));
         }
-    }
-
-    // Find unused capabilities (declared but not required)
-    CapabilitySet unused_mask = declared_mask & ~required_mask;
-    for (uint32_t bit = 0; bit < 64; ++bit) {
         if (unused_mask & (1ULL << bit)) {
             result.unused.insert(static_cast<spv::Capability>(bit));
         }
@@ -542,136 +540,12 @@ size_t AddMissingCapabilities(Module& module,
 
 std::string_view CapabilityName(spv::Capability capability) noexcept
 {
-    switch (capability) {
-        case spv::Capability::CapabilityMatrix:
-            return "Matrix";
-        case spv::Capability::CapabilityShader:
-            return "Shader";
-        case spv::Capability::CapabilityGeometry:
-            return "Geometry";
-        case spv::Capability::CapabilityTessellation:
-            return "Tessellation";
-        case spv::Capability::CapabilityAddresses:
-            return "Addresses";
-        case spv::Capability::CapabilityLinkage:
-            return "Linkage";
-        case spv::Capability::CapabilityKernel:
-            return "Kernel";
-        case spv::Capability::CapabilityVector16:
-            return "Vector16";
-        case spv::Capability::CapabilityFloat16Buffer:
-            return "Float16Buffer";
-        case spv::Capability::CapabilityFloat16:
-            return "Float16";
-        case spv::Capability::CapabilityFloat64:
-            return "Float64";
-        case spv::Capability::CapabilityInt64:
-            return "Int64";
-        case spv::Capability::CapabilityInt64Atomics:
-            return "Int64Atomics";
-        case spv::Capability::CapabilityImageBasic:
-            return "ImageBasic";
-        case spv::Capability::CapabilityImageReadWrite:
-            return "ImageReadWrite";
-        case spv::Capability::CapabilityImageMipmap:
-            return "ImageMipmap";
-        case spv::Capability::CapabilityPipes:
-            return "Pipes";
-        case spv::Capability::CapabilityGroups:
-            return "Groups";
-        case spv::Capability::CapabilityDeviceEnqueue:
-            return "DeviceEnqueue";
-        case spv::Capability::CapabilityLiteralSampler:
-            return "LiteralSampler";
-        case spv::Capability::CapabilityAtomicStorage:
-            return "AtomicStorage";
-        case spv::Capability::CapabilityInt16:
-            return "Int16";
-        case spv::Capability::CapabilityTessellationPointSize:
-            return "TessellationPointSize";
-        case spv::Capability::CapabilityGeometryPointSize:
-            return "GeometryPointSize";
-        case spv::Capability::CapabilityImageGatherExtended:
-            return "ImageGatherExtended";
-        case spv::Capability::CapabilityStorageImageMultisample:
-            return "StorageImageMultisample";
-        case spv::Capability::CapabilityUniformBufferArrayDynamicIndexing:
-            return "UniformBufferArrayDynamicIndexing";
-        case spv::Capability::CapabilitySampledImageArrayDynamicIndexing:
-            return "SampledImageArrayDynamicIndexing";
-        case spv::Capability::CapabilityStorageBufferArrayDynamicIndexing:
-            return "StorageBufferArrayDynamicIndexing";
-        case spv::Capability::CapabilityStorageImageArrayDynamicIndexing:
-            return "StorageImageArrayDynamicIndexing";
-        case spv::Capability::CapabilityClipDistance:
-            return "ClipDistance";
-        case spv::Capability::CapabilityCullDistance:
-            return "CullDistance";
-        case spv::Capability::CapabilityImageCubeArray:
-            return "ImageCubeArray";
-        case spv::Capability::CapabilitySampleRateShading:
-            return "SampleRateShading";
-        case spv::Capability::CapabilityImageRect:
-            return "ImageRect";
-        case spv::Capability::CapabilitySampledRect:
-            return "SampledRect";
-        case spv::Capability::CapabilityGenericPointer:
-            return "GenericPointer";
-        case spv::Capability::CapabilityInt8:
-            return "Int8";
-        case spv::Capability::CapabilityInputAttachment:
-            return "InputAttachment";
-        case spv::Capability::CapabilitySparseResidency:
-            return "SparseResidency";
-        case spv::Capability::CapabilityMinLod:
-            return "MinLod";
-        case spv::Capability::CapabilitySampled1D:
-            return "Sampled1D";
-        case spv::Capability::CapabilityImage1D:
-            return "Image1D";
-        case spv::Capability::CapabilitySampledCubeArray:
-            return "SampledCubeArray";
-        case spv::Capability::CapabilitySampledBuffer:
-            return "SampledBuffer";
-        case spv::Capability::CapabilityImageBuffer:
-            return "ImageBuffer";
-        case spv::Capability::CapabilityImageMSArray:
-            return "ImageMSArray";
-        case spv::Capability::CapabilityStorageImageExtendedFormats:
-            return "StorageImageExtendedFormats";
-        case spv::Capability::CapabilityImageQuery:
-            return "ImageQuery";
-        case spv::Capability::CapabilityDerivativeControl:
-            return "DerivativeControl";
-        case spv::Capability::CapabilityInterpolationFunction:
-            return "InterpolationFunction";
-        case spv::Capability::CapabilityTransformFeedback:
-            return "TransformFeedback";
-        case spv::Capability::CapabilityGeometryStreams:
-            return "GeometryStreams";
-        case spv::Capability::CapabilityStorageImageReadWithoutFormat:
-            return "StorageImageReadWithoutFormat";
-        case spv::Capability::CapabilityStorageImageWriteWithoutFormat:
-            return "StorageImageWriteWithoutFormat";
-        case spv::Capability::CapabilityMultiViewport:
-            return "MultiViewport";
-        case spv::Capability::CapabilitySubgroupDispatch:
-            return "SubgroupDispatch";
-        case spv::Capability::CapabilityNamedBarrier:
-            return "NamedBarrier";
-        case spv::Capability::CapabilityPipeStorage:
-            return "PipeStorage";
-        case spv::Capability::CapabilityGroupNonUniform:
-            return "GroupNonUniform";
-        case spv::Capability::CapabilityGroupNonUniformVote:
-            return "GroupNonUniformVote";
-        case spv::Capability::CapabilityGroupNonUniformArithmetic:
-            return "GroupNonUniformArithmetic";
-        case spv::Capability::CapabilitySubgroupShuffleINTEL:
-            return "SubgroupShuffleINTEL";
-        default:
-            return "Unknown";
+    const spvtools::OperandDesc* desc = nullptr;
+    if (SPV_SUCCESS == spvtools::LookupOperand(SPV_OPERAND_TYPE_CAPABILITY,
+                                                uint32_t(capability), &desc)) {
+        return std::string_view(desc->name().data());
     }
+    return "Unknown";
 }
 
 } // namespace spirv_rewriter
