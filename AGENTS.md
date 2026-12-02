@@ -121,10 +121,17 @@ spirv_rewriter_*_module.hpp      (each includes core independently)
 ### SPIR-V Test Data Conventions
 
 - **All SPIR-V used in tests must be compiled from proper source languages** such as GLSL, HLSL, or WGSL — never manually written hex/word arrays.
+- **SPIR-V modules in the repository must not be manually modified.** If you need a new or updated SPIR-V binary, recompile from source rather than editing an existing word array by hand.
 - SPIR-V copied from dependencies (e.g. SPIRV-Tools test fixtures) is acceptable, since it is itself the product of a compiler.
 - Prefer compiling GLSL/HLSL snippets inline in the test source (using the `glslc` or `dxc` compiler) and embedding the resulting binary, rather than hand-crafting SPIR-V word arrays.
 - If a test requires a specific SPIR-V binary, document the source file and compiler flags used to produce it in a comment above the embedded data.
 - Manually hand-crafted SPIR-V is discouraged because agents frequently miscount operand words, misalign word boundaries, or get operand types wrong — leading to tests that pass silently on incorrect implementations.
+- **Embedded format**: compiled SPIR-V is always stored as a `std::vector<uint32_t>` containing the raw binary words.
+- **GLSL version**: all test shaders use `#version 450`.
+- **SPIR-V target**: all test shaders target SPIR-V 1.5 (`-target-env spv1.5`).
+- **GLSL source storage**: the GLSL source files used to generate test SPIR-V live in `tests/test-shader-src/`. Keep them committed so the binary is always reproducible.
+- **Validation**: running `spirv-val` on compiled test shaders is not required.
+- **Isolated headers**: each embedded SPIR-V binary lives in its own dedicated header file (e.g. `tests/test_shader_example.h`), not mixed into a shared test data file. Include only the headers you need in each test file.
 
 ## File Layout Reference
 
@@ -145,5 +152,7 @@ tests/
     test_module.cpp                 # Module + core tests
     test_multi_module.cpp           # Multi-module scenarios
     test_type_remapping.cpp         # Type remapping tests
-    test_shader_data.h              # Inline test shader data
+    test_shader.h                       # Embedded SPIR-V for test_module.cpp and test_functions.cpp
+    test_functions.cpp                  # Function query tests
+    test_shader-src/                    # GLSL source files used to generate test SPIR-V
 ```

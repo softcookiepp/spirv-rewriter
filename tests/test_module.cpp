@@ -6,7 +6,7 @@
 #include <cstring>
 #include <filesystem>
 
-#include "test_shader_data.h"
+#include "test_shader.h"
 
 namespace {
 
@@ -14,7 +14,7 @@ namespace {
 std::vector<uint8_t> make_minimal_spv() {
     static constexpr uint8_t data[] = {
         0x03, 0x02, 0x23, 0x07,  // Magic: 0x07230203
-        0x00, 0x06, 0x01, 0x00,  // Version: 1.6
+        0x00, 0x05, 0x01, 0x00,  // Version: 1.5
         0x00, 0x00, 0x07, 0x00,  // Generator: 1
         0x01, 0x00, 0x00, 0x00,  // Bound: 1
         0x00, 0x00, 0x00, 0x00,  // Schema: 0
@@ -37,7 +37,7 @@ TEST(SPIRVModule, LoadMinimalModule) {
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
-    EXPECT_EQ(module->version(), 0x00010600);
+    EXPECT_EQ(module->version(), 0x00010500);
     EXPECT_EQ(module->bound(), 1);
     EXPECT_EQ(module->instructions().size(), 2);
 }
@@ -75,7 +75,7 @@ TEST(SPIRVModule, SerializeAndSave) {
 
     const uint32_t* version =
         reinterpret_cast<const uint32_t*>(&serialized[4]);
-    EXPECT_EQ(*version, 0x00010600u);
+    EXPECT_EQ(*version, 0x00010500u);
 }
 
 TEST(SPIRVModule, SaveToTempFile) {
@@ -101,12 +101,12 @@ TEST(SPIRVModule, SaveToTempFile) {
 // Variable result_id=10, type=OpTypePointer(Uniform), DescriptorSet=0, Binding=0
 
 TEST(SPIRVModule, LoadTestShader) {
-    const auto data = make_test_shader();
-    auto module = spirv_rewriter::Module::load(std::span(data));
+    const auto data = test_shader::get_span();
+    auto module = spirv_rewriter::Module::load(data);
     ASSERT_NE(module, nullptr);
 
-    EXPECT_EQ(module->version(), 0x00010000u); // SPIR-V 1.0
-    EXPECT_EQ(module->bound(), 25u);
+    EXPECT_EQ(module->version(), 0x00010500u); // SPIR-V 1.5
+    EXPECT_EQ(module->bound(), 16u);
     EXPECT_GT(module->instructions().size(), 5u);
 
     // Variable is at result_id=10
@@ -119,35 +119,35 @@ TEST(SPIRVModule, LoadTestShader) {
 // ─── modify_instruction ───────────────────────────────────────────────────
 
 TEST(SPIRVModule, ModifyInstruction) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
     auto var = module->find_first(spv::Op::OpVariable);
     ASSERT_NE(var, nullptr);
 
-    // Change storage class from Uniform (2) to StorageBuffer (5)
+    // Change storage class from PhysicalStorageBuffer (12) to Uniform (2)
     auto mod_var = module->find_by_id(10u);
     ASSERT_NE(mod_var, nullptr);
     auto words = mod_var->mutable_words();
     const uint32_t old_storage = words[3];
-    EXPECT_EQ(old_storage, 2u); // Uniform
+    EXPECT_EQ(old_storage, 12u); // PhysicalStorageBuffer
 
     module->modify_instruction(*var, [&](std::span<uint32_t> w) {
-        w[3] = 5; // StorageBuffer
+        w[3] = 2; // Uniform
     });
 
-    EXPECT_EQ(var->words()[3], 5u);
+    EXPECT_EQ(var->words()[3], 2u);
 
     // Serialize and verify
     const auto serialized = module->serialize();
     auto revar = module->find_first(spv::Op::OpVariable);
     ASSERT_NE(revar, nullptr);
-    EXPECT_EQ(revar->words()[3], 5u);
+    EXPECT_EQ(revar->words()[3], 2u);
 }
 
 TEST(SPIRVModule, ModifyInstructionChangesId) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
 
     auto var = module->find_first(spv::Op::OpVariable);
@@ -172,7 +172,7 @@ TEST(SPIRVModule, ModifyInstructionChangesId) {
 // ─── replace_operand ──────────────────────────────────────────────────────
 
 TEST(SPIRVModule, ReplaceOperand) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
 
     auto var = module->find_first(spv::Op::OpVariable);
@@ -195,7 +195,7 @@ TEST(SPIRVModule, ReplaceOperand) {
 // ─── add_decoration ──────────────────────────────────────────────────────
 
 TEST(SPIRVModule, AddDecoration) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
 
     // Add Location decoration to variable (result_id=10) — doesn't exist in test shader
@@ -211,7 +211,7 @@ TEST(SPIRVModule, AddDecoration) {
 }
 
 TEST(SPIRVModule, AddDecorationUpdatesExisting) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
 
     // Existing DescriptorSet decoration is on ID 10. Add another operand.
@@ -227,7 +227,7 @@ TEST(SPIRVModule, AddDecorationUpdatesExisting) {
 // ─── remove_decoration ───────────────────────────────────────────────────
 
 TEST(SPIRVModule, RemoveDecoration) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
 
     // Binding decoration is on ID 10 with value 0
@@ -245,7 +245,7 @@ TEST(SPIRVModule, RemoveDecoration) {
 }
 
 TEST(SPIRVModule, RemoveNonExistentDecoration) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
 
     auto var = module->find_first(spv::Op::OpVariable);
@@ -257,7 +257,7 @@ TEST(SPIRVModule, RemoveNonExistentDecoration) {
 // ─── find_decoration ─────────────────────────────────────────────────────
 
 TEST(SPIRVModule, FindDecoration) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
 
     auto var_id = 10u;
@@ -277,7 +277,7 @@ TEST(SPIRVModule, FindDecoration) {
 // ─── capability management ─────────────────────────────────────────────
 
 TEST(SPIRVModule, AddCapability) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -299,7 +299,7 @@ TEST(SPIRVModule, AddCapability) {
 }
 
 TEST(SPIRVModule, AddCapabilityIdempotent) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -318,7 +318,7 @@ TEST(SPIRVModule, AddCapabilityIdempotent) {
 }
 
 TEST(SPIRVModule, RemoveCapability) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -336,7 +336,7 @@ TEST(SPIRVModule, RemoveCapability) {
 }
 
 TEST(SPIRVModule, RemoveNonExistentCapability) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -345,7 +345,7 @@ TEST(SPIRVModule, RemoveNonExistentCapability) {
 }
 
 TEST(SPIRVModule, FindCapability) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -362,7 +362,7 @@ TEST(SPIRVModule, FindCapability) {
 // ─── find_all ──────────────────────────────────────────────────────────
 
 TEST(SPIRVModule, FindAllOpcode) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -382,7 +382,7 @@ TEST(SPIRVModule, FindAllOpcode) {
 // ─── find_if ───────────────────────────────────────────────────────────
 
 TEST(SPIRVModule, FindIfPredicate) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -403,7 +403,7 @@ TEST(SPIRVModule, FindIfPredicate) {
 // ─── find_all_if ───────────────────────────────────────────────────────
 
 TEST(SPIRVModule, FindAllIfPredicate) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -423,7 +423,7 @@ TEST(SPIRVModule, FindAllIfPredicate) {
 // ─── erase_by_id ───────────────────────────────────────────────────────
 
 TEST(SPIRVModule, EraseById) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -450,7 +450,7 @@ TEST(SPIRVModule, EraseById) {
 // ─── find_all_referencing ─────────────────────────────────────────────
 
 TEST(SPIRVModule, FindAllReferencing) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -474,7 +474,7 @@ TEST(SPIRVModule, FindAllReferencing) {
 }
 
 TEST(SPIRVModule, FindAllReferencingMut) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -507,7 +507,7 @@ TEST(SPIRVModule, CreateInstructionBadInput) {
 // ─── remap_id_references ───────────────────────────────────────────────
 
 TEST(SPIRVModule, RemapIdReferences) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -533,7 +533,7 @@ TEST(SPIRVModule, RemapIdReferences) {
 // ─── remove_if ─────────────────────────────────────────────────────────
 
 TEST(SPIRVModule, RemoveIfPredicate) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -563,7 +563,7 @@ TEST(SPIRVModule, Validate) {
 }
 
 TEST(SPIRVModule, ValidateLoadedShader) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -604,7 +604,7 @@ private:
 } // namespace
 
 TEST(SPIRVModule, PassManagerEmpty) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -620,7 +620,7 @@ TEST(SPIRVModule, PassManagerEmpty) {
 }
 
 TEST(SPIRVModule, PassManagerSinglePass) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -638,7 +638,7 @@ TEST(SPIRVModule, PassManagerSinglePass) {
 }
 
 TEST(SPIRVModule, PassManagerMultiplePasses) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -664,7 +664,7 @@ TEST(SPIRVModule, PassManagerClear) {
 }
 
 TEST(SPIRVModule, PassManagerRunSingleConvenience) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -675,7 +675,7 @@ TEST(SPIRVModule, PassManagerRunSingleConvenience) {
 }
 
 TEST(SPIRVModule, PassManagerPassesEraseInstructions) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -694,7 +694,7 @@ TEST(SPIRVModule, PassManagerPassesEraseInstructions) {
 // ─── Instruction builders ─────────────────────────────────────────────
 
 TEST(SPIRVModule, MakeTypePointer) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -712,7 +712,7 @@ TEST(SPIRVModule, MakeTypePointer) {
 }
 
 TEST(SPIRVModule, MakeVariableWithDecorations) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -736,7 +736,7 @@ TEST(SPIRVModule, MakeVariableWithDecorations) {
 }
 
 TEST(SPIRVModule, MakeConstantInt) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -754,7 +754,7 @@ TEST(SPIRVModule, MakeConstantInt) {
 // ─── Entry point utilities ──────────────────────────────────────────
 
 TEST(SPIRVModule, EntryPointsReturnsCorrectCount) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -768,7 +768,7 @@ TEST(SPIRVModule, EntryPointsReturnsCorrectCount) {
 }
 
 TEST(SPIRVModule, FindEntryPointByName) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -784,7 +784,7 @@ TEST(SPIRVModule, FindEntryPointByName) {
 }
 
 TEST(SPIRVModule, RenameEntryPoint) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
@@ -805,7 +805,7 @@ TEST(SPIRVModule, RenameEntryPoint) {
 }
 
 TEST(SPIRVModule, RemoveEntryPointByName) {
-    const auto data = make_test_shader();
+    const auto data = test_shader::get_span();
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
