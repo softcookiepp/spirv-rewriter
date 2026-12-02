@@ -1856,6 +1856,30 @@ make_copy_memory_sized(Module& module, uint32_t destination_id,
 
 // ── Atomic builders ────────────────────────────────────────────────
 
+// ── Atomic arithmetic helper ───────────────────────────────────────────
+// Consolidated helper for OpAtomicIAdd, OpAtomicISub, OpAtomicSMin,
+// OpAtomicUMin, OpAtomicSMax, OpAtomicUMax, OpAtomicAnd, OpAtomicOr,
+// OpAtomicXor — all share identical layout:
+// [wc+opcode, result_id, result_type, target, scope, semantics, value]
+
+static std::unique_ptr<Instruction>
+make_atomic_arithmetic(Module& module, spv::Op opcode,
+                       uint32_t result_type_id, uint32_t target_id,
+                       uint32_t scope_id, uint32_t semantics_id,
+                       uint32_t value_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = target_id;
+    inst->words()[4] = scope_id;
+    inst->words()[5] = semantics_id;
+    inst->words()[6] = value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 std::unique_ptr<Instruction>
 make_atomic_load(Module& module, uint32_t result_type_id, uint32_t target_id,
                  uint32_t scope_id, uint32_t semantics_id)
@@ -1978,155 +2002,81 @@ make_atomic_i_decrement(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Atomic arithmetic wrappers ──────────────────────────────────────────
+// Each is a thin wrapper delegating to make_atomic_arithmetic.
+
 std::unique_ptr<Instruction>
 make_atomic_i_add(Module& module, uint32_t result_type_id, uint32_t target_id,
-                  uint32_t scope_id, uint32_t semantics_id,
-                  uint32_t value_id)
+                  uint32_t scope_id, uint32_t semantics_id, uint32_t value_id)
 {
-    constexpr uint16_t wc = 7;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicIAdd);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = target_id;
-    inst->words()[4] = scope_id;
-    inst->words()[5] = semantics_id;
-    inst->words()[6] = value_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_atomic_arithmetic(module, spv::Op::OpAtomicIAdd,
+        result_type_id, target_id, scope_id, semantics_id, value_id);
 }
 
 std::unique_ptr<Instruction>
 make_atomic_i_sub(Module& module, uint32_t result_type_id, uint32_t target_id,
-                  uint32_t scope_id, uint32_t semantics_id,
-                  uint32_t value_id)
+                  uint32_t scope_id, uint32_t semantics_id, uint32_t value_id)
 {
-    constexpr uint16_t wc = 8;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicISub);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = target_id;
-    inst->words()[4] = scope_id;
-    inst->words()[5] = semantics_id;
-    inst->words()[6] = value_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_atomic_arithmetic(module, spv::Op::OpAtomicISub,
+        result_type_id, target_id, scope_id, semantics_id, value_id);
 }
 
 std::unique_ptr<Instruction>
 make_atomic_s_min(Module& module, uint32_t result_type_id, uint32_t target_id,
-                  uint32_t scope_id, uint32_t semantics_id,
-                  uint32_t value_id)
+                  uint32_t scope_id, uint32_t semantics_id, uint32_t value_id)
 {
-    constexpr uint16_t wc = 8;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicSMin);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = target_id;
-    inst->words()[4] = scope_id;
-    inst->words()[5] = semantics_id;
-    inst->words()[6] = value_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_atomic_arithmetic(module, spv::Op::OpAtomicSMin,
+        result_type_id, target_id, scope_id, semantics_id, value_id);
 }
 
 std::unique_ptr<Instruction>
 make_atomic_u_min(Module& module, uint32_t result_type_id, uint32_t target_id,
-                  uint32_t scope_id, uint32_t semantics_id,
-                  uint32_t value_id)
+                  uint32_t scope_id, uint32_t semantics_id, uint32_t value_id)
 {
-    constexpr uint16_t wc = 8;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicUMin);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = target_id;
-    inst->words()[4] = scope_id;
-    inst->words()[5] = semantics_id;
-    inst->words()[6] = value_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_atomic_arithmetic(module, spv::Op::OpAtomicUMin,
+        result_type_id, target_id, scope_id, semantics_id, value_id);
 }
 
 std::unique_ptr<Instruction>
 make_atomic_s_max(Module& module, uint32_t result_type_id, uint32_t target_id,
-                  uint32_t scope_id, uint32_t semantics_id,
-                  uint32_t value_id)
+                  uint32_t scope_id, uint32_t semantics_id, uint32_t value_id)
 {
-    constexpr uint16_t wc = 8;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicSMax);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = target_id;
-    inst->words()[4] = scope_id;
-    inst->words()[5] = semantics_id;
-    inst->words()[6] = value_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_atomic_arithmetic(module, spv::Op::OpAtomicSMax,
+        result_type_id, target_id, scope_id, semantics_id, value_id);
 }
 
 std::unique_ptr<Instruction>
 make_atomic_u_max(Module& module, uint32_t result_type_id, uint32_t target_id,
-                  uint32_t scope_id, uint32_t semantics_id,
-                  uint32_t value_id)
+                  uint32_t scope_id, uint32_t semantics_id, uint32_t value_id)
 {
-    constexpr uint16_t wc = 8;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicUMax);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = target_id;
-    inst->words()[4] = scope_id;
-    inst->words()[5] = semantics_id;
-    inst->words()[6] = value_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_atomic_arithmetic(module, spv::Op::OpAtomicUMax,
+        result_type_id, target_id, scope_id, semantics_id, value_id);
 }
 
 std::unique_ptr<Instruction>
 make_atomic_and(Module& module, uint32_t result_type_id, uint32_t target_id,
                 uint32_t scope_id, uint32_t semantics_id, uint32_t value_id)
 {
-    constexpr uint16_t wc = 8;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicAnd);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = target_id;
-    inst->words()[4] = scope_id;
-    inst->words()[5] = semantics_id;
-    inst->words()[6] = value_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_atomic_arithmetic(module, spv::Op::OpAtomicAnd,
+        result_type_id, target_id, scope_id, semantics_id, value_id);
 }
 
 std::unique_ptr<Instruction>
 make_atomic_or(Module& module, uint32_t result_type_id, uint32_t target_id,
                uint32_t scope_id, uint32_t semantics_id, uint32_t value_id)
 {
-    constexpr uint16_t wc = 8;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicOr);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = target_id;
-    inst->words()[4] = scope_id;
-    inst->words()[5] = semantics_id;
-    inst->words()[6] = value_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_atomic_arithmetic(module, spv::Op::OpAtomicOr,
+        result_type_id, target_id, scope_id, semantics_id, value_id);
 }
 
 std::unique_ptr<Instruction>
 make_atomic_xor(Module& module, uint32_t result_type_id, uint32_t target_id,
                 uint32_t scope_id, uint32_t semantics_id, uint32_t value_id)
 {
-    constexpr uint16_t wc = 8;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicXor);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = target_id;
-    inst->words()[4] = scope_id;
-    inst->words()[5] = semantics_id;
-    inst->words()[6] = value_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_atomic_arithmetic(module, spv::Op::OpAtomicXor,
+        result_type_id, target_id, scope_id, semantics_id, value_id);
 }
+
 
 // ── Group Non-Uniform vote ─────────────────────────────────────────
 
@@ -2328,17 +2278,34 @@ make_group_non_uniform_shuffle_down(Module& module, uint32_t result_type_id,
 
 // ── Group Non-Uniform arithmetic ───────────────────────────────────
 
+// ── GNU unary-op helper ──────────────────────────────────────────────────
+// Consolidated helper for all GroupNonUniform unary-op instructions that
+// take (result_type_id, group_op, operand_id) with identical layout:
+// [wc+opcode, result_id, group_op, operand_id]
+
+static std::unique_ptr<Instruction>
+make_gnu_unary_op(Module& module, spv::Op opcode,
+                  uint32_t result_type_id, spv::GroupOperation group_op,
+                  uint32_t operand_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = static_cast<uint32_t>(group_op);
+    inst->words()[3] = operand_id;
+    return inst;
+}
+
+// ── Group Non-Uniform arithmetic ───────────────────────────────────
+// Each is a thin wrapper delegating to make_gnu_unary_op.
+
 std::unique_ptr<Instruction>
 make_group_non_uniform_i_add(Module& module, uint32_t result_type_id,
                              spv::GroupOperation group_op,
                              uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformIAdd);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformIAdd,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
@@ -2346,38 +2313,26 @@ make_group_non_uniform_f_add(Module& module, uint32_t result_type_id,
                              spv::GroupOperation group_op,
                              uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformFAdd);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformFAdd,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_group_non_uniform_imul(Module& module, uint32_t result_type_id,
                             spv::GroupOperation group_op,
-                            uint32_t operand_id)
+                             uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformIMul);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformIMul,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_group_non_uniform_fmul(Module& module, uint32_t result_type_id,
                             spv::GroupOperation group_op,
-                            uint32_t operand_id)
+                             uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformFMul);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformFMul,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
@@ -2385,12 +2340,8 @@ make_group_non_uniform_s_min(Module& module, uint32_t result_type_id,
                              spv::GroupOperation group_op,
                              uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformSMin);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformSMin,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
@@ -2398,25 +2349,17 @@ make_group_non_uniform_u_min(Module& module, uint32_t result_type_id,
                              spv::GroupOperation group_op,
                              uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformUMin);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformUMin,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_group_non_uniform_fmin(Module& module, uint32_t result_type_id,
                             spv::GroupOperation group_op,
-                            uint32_t operand_id)
+                             uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformFMin);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformFMin,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
@@ -2424,12 +2367,8 @@ make_group_non_uniform_s_max(Module& module, uint32_t result_type_id,
                              spv::GroupOperation group_op,
                              uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformSMax);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformSMax,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
@@ -2437,104 +2376,73 @@ make_group_non_uniform_u_max(Module& module, uint32_t result_type_id,
                              spv::GroupOperation group_op,
                              uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformUMax);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformUMax,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_group_non_uniform_fmax(Module& module, uint32_t result_type_id,
                             spv::GroupOperation group_op,
-                            uint32_t operand_id)
+                             uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformFMax);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformFMax,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_group_non_uniform_bitwise_and(Module& module, uint32_t result_type_id,
                                    spv::GroupOperation group_op,
-                                   uint32_t operand_id)
+                             uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformBitwiseAnd);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformBitwiseAnd,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_group_non_uniform_bitwise_or(Module& module, uint32_t result_type_id,
                                   spv::GroupOperation group_op,
-                                  uint32_t operand_id)
+                             uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformBitwiseOr);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformBitwiseOr,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_group_non_uniform_bitwise_xor(Module& module, uint32_t result_type_id,
                                    spv::GroupOperation group_op,
-                                   uint32_t operand_id)
+                             uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformBitwiseXor);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformBitwiseXor,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_group_non_uniform_logical_and(Module& module, uint32_t result_type_id,
                                    spv::GroupOperation group_op,
-                                   uint32_t operand_id)
+                             uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformLogicalAnd);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformLogicalAnd,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_group_non_uniform_logical_or(Module& module, uint32_t result_type_id,
                                   spv::GroupOperation group_op,
-                                  uint32_t operand_id)
+                             uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformLogicalOr);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformLogicalOr,
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_group_non_uniform_logical_xor(Module& module, uint32_t result_type_id,
                                    spv::GroupOperation group_op,
-                                   uint32_t operand_id)
+                             uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGroupNonUniformLogicalXor);
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformLogicalXor,
+        result_type_id, group_op, operand_id);
 }
+
 
 // ── Memory model / entry point ─────────────────────────────────────
 
