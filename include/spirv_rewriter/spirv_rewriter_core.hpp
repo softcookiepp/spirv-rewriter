@@ -187,8 +187,7 @@ public:
     /// Bound (max ID + 1).
     uint32_t bound() const noexcept;
 
-private:
-    /// Constructor used by load().
+    /// Constructor for creating empty modules (for testing).
     explicit Module(const uint32_t version, const uint32_t generator,
                     const uint32_t bound);
 

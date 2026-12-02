@@ -49,5 +49,6 @@
 #include "spirv_rewriter/spirv_rewriter_pass.hpp"
 #include "spirv_rewriter/spirv_rewriter_instruction.hpp"
 #include "spirv_rewriter/spirv_rewriter_entry_point.hpp"
+#include "spirv_rewriter/spirv_rewriter_capabilities.hpp"
 
 #endif // SPIRV_REWRITER_HPP
