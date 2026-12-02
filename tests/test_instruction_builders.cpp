@@ -256,3 +256,172 @@ TEST(Builder, MakeStore)
 
     mod->insert(mod->end(), std::move(store));
 }
+
+// ── Decoration builders ─────────────────────────────────────────────
+
+TEST(Builder, MakeDecoration)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    // Find a variable to decorate
+    auto var = mod->find_first(spv::Op::OpVariable);
+    ASSERT_NE(var, nullptr);
+    uint32_t var_id = var->result_id();
+
+    std::vector<uint32_t> decor_ops = {8u};
+    auto decor = spirv_rewriter::make_decoration(*mod, var_id,
+        spv::DecorationAlignment, decor_ops);
+    ASSERT_NE(decor, nullptr);
+    EXPECT_EQ(decor->opcode(), spv::Op::OpDecorate);
+    EXPECT_EQ(decor->words()[1], var_id);
+    EXPECT_EQ(decor->words()[2], static_cast<uint32_t>(spv::DecorationAlignment));
+    EXPECT_EQ(decor->words()[3], 8u);
+    EXPECT_EQ(decor->word_count(), 5u);
+
+    mod->insert(mod->end(), std::move(decor));
+}
+
+TEST(Builder, MakeMemberDecoration)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    // Find an OpTypeStruct
+    auto sstruct = mod->find_first(spv::Op::OpTypeStruct);
+    ASSERT_NE(sstruct, nullptr);
+    uint32_t struct_id = sstruct->result_id();
+
+    std::vector<uint32_t> decor_ops = {0u};
+    auto decor = spirv_rewriter::make_member_decoration(*mod, struct_id, 0,
+        spv::DecorationOffset, decor_ops);
+    ASSERT_NE(decor, nullptr);
+    EXPECT_EQ(decor->opcode(), spv::Op::OpMemberDecorate);
+    EXPECT_EQ(decor->words()[1], struct_id);
+    EXPECT_EQ(decor->words()[2], 0u);
+    EXPECT_EQ(decor->words()[3], static_cast<uint32_t>(spv::DecorationOffset));
+    EXPECT_EQ(decor->words()[4], 0u);
+    EXPECT_EQ(decor->word_count(), 6u);
+
+    mod->insert(mod->end(), std::move(decor));
+}
+
+TEST(Builder, MakeMemberName)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    // Find an OpTypeStruct
+    auto sstruct = mod->find_first(spv::Op::OpTypeStruct);
+    ASSERT_NE(sstruct, nullptr);
+    uint32_t struct_id = sstruct->result_id();
+
+    auto mname = spirv_rewriter::make_member_name(*mod, struct_id, 0, "my_field");
+    ASSERT_NE(mname, nullptr);
+    EXPECT_EQ(mname->opcode(), spv::Op::OpMemberName);
+    // Word layout: [0]=wc+opcode, [1]=struct_id, [2]=member_index, [3..]=name
+    EXPECT_EQ(mname->words()[1], struct_id);
+    EXPECT_EQ(mname->words()[2], 0u);
+    // "my_field" is 8 chars = 2 name words, little-endian encoding
+    EXPECT_EQ(mname->words()[3], 0x665f796du);
+    EXPECT_EQ(mname->words()[4], 0x646c6569u);
+}
+
+// ── Control flow builders ───────────────────────────────────────────
+
+TEST(Builder, MakeBranch)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    // Find an existing label to branch to
+    auto label = mod->find_if([](const spirv_rewriter::Instruction& i) {
+        return i.opcode() == spv::Op::OpLabel;
+    });
+    ASSERT_NE(label, nullptr);
+    uint32_t label_id = label->result_id();
+
+    auto br = spirv_rewriter::make_branch(*mod, label_id);
+    ASSERT_NE(br, nullptr);
+    EXPECT_EQ(br->opcode(), spv::Op::OpBranch);
+    EXPECT_EQ(br->words()[2], label_id);
+    EXPECT_EQ(br->word_count(), 3u);
+
+    mod->insert(mod->end(), std::move(br));
+}
+
+TEST(Builder, MakeBranchConditional)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    // Find a bool constant for condition
+    auto bool_const = mod->find_first(spv::Op::OpTypeBool);
+    uint32_t cond_id = bool_const ? bool_const->result_id() : 1u;
+
+    // Find labels
+    auto label_true = mod->find_if([](const spirv_rewriter::Instruction& i) {
+        return i.opcode() == spv::Op::OpLabel;
+    });
+    ASSERT_NE(label_true, nullptr);
+    uint32_t true_id = label_true->result_id();
+
+    mod->insert(mod->end(), spirv_rewriter::make_branch_conditional(
+        *mod, cond_id, true_id, true_id));
+
+    mod->insert(mod->end(), spirv_rewriter::make_branch_conditional(
+        *mod, cond_id, true_id, true_id));
+}
+
+TEST(Builder, MakeLabel)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    auto label = spirv_rewriter::make_label(*mod);
+    ASSERT_NE(label, nullptr);
+    EXPECT_EQ(label->opcode(), spv::Op::OpLabel);
+    EXPECT_EQ(label->word_count(), 2u);
+
+    mod->insert(mod->end(), std::move(label));
+}
+
+TEST(Builder, MakeReturn)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    auto ret = spirv_rewriter::make_return(*mod);
+    ASSERT_NE(ret, nullptr);
+    EXPECT_EQ(ret->opcode(), spv::Op::OpReturn);
+    EXPECT_EQ(ret->word_count(), 1u);
+
+    mod->insert(mod->end(), std::move(ret));
+}
+
+TEST(Builder, MakeReturnValue)
+{
+    auto mod = spirv_rewriter::Module::load(
+        SPIRV_TOOLS_FUZZER_CORPUS_DIR "simple.spv");
+    ASSERT_NE(mod, nullptr);
+
+    // Find a constant value to return
+    auto const_val = mod->find_first(spv::Op::OpConstant);
+    ASSERT_NE(const_val, nullptr);
+    uint32_t val_id = const_val->result_id();
+
+    auto ret = spirv_rewriter::make_return_value(*mod, val_id);
+    ASSERT_NE(ret, nullptr);
+    EXPECT_EQ(ret->opcode(), spv::Op::OpReturnValue);
+    EXPECT_EQ(ret->words()[2], val_id);
+    EXPECT_EQ(ret->word_count(), 2u);
+
+    mod->insert(mod->end(), std::move(ret));
+}

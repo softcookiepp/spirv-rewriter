@@ -24,6 +24,7 @@
 
 #include <bit>
 #include <cstring>
+#include <string>
 
 namespace spirv_rewriter {
 
@@ -317,6 +318,133 @@ make_store(Module& module, uint32_t pointer_id, uint32_t value_id)
     std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpStore);
     inst->words()[2] = pointer_id;
     inst->words()[3] = value_id;
+    inst->set_type_id(0);
+    return inst;
+}
+
+// ── Generic decoration builder ─────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_decoration(Module& module, uint32_t target_id, spv::Decoration decor,
+                std::span<const uint32_t> operands)
+{
+    const uint16_t wc = static_cast<uint16_t>(4 + operands.size());
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpDecorate);
+    inst->words()[1] = target_id;
+    inst->words()[2] = static_cast<uint32_t>(decor);
+    for (size_t i = 0; i < operands.size(); ++i) {
+        inst->words()[3 + i] = operands[i];
+    }
+    inst->set_type_id(0);
+    return inst;
+}
+
+// ── Member decoration builder ──────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_member_decoration(Module& module, uint32_t struct_type_id,
+                       uint32_t member_index, spv::Decoration decor,
+                       std::span<const uint32_t> operands)
+{
+    const uint16_t wc = static_cast<uint16_t>(5 + operands.size());
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpMemberDecorate);
+    inst->words()[1] = struct_type_id;
+    inst->words()[2] = member_index;
+    inst->words()[3] = static_cast<uint32_t>(decor);
+    for (size_t i = 0; i < operands.size(); ++i) {
+        inst->words()[4 + i] = operands[i];
+    }
+    inst->set_type_id(0);
+    return inst;
+}
+
+// ── Member name builder ────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_member_name(Module& module, uint32_t struct_type_id,
+                 uint32_t member_index, std::string_view name)
+{
+    // Name is stored as words of 4 characters each, null-padded
+    std::vector<uint32_t> name_words;
+    const size_t padded_len = (name.size() + 3) & ~3u; // round up to multiple of 4
+    for (size_t i = 0; i < padded_len; i += 4) {
+        uint32_t word = 0;
+        for (int j = 0; j < 4; ++j) {
+            if (i + j < name.size()) {
+                word |= static_cast<uint32_t>(static_cast<unsigned char>(name[i + j])) << (j * 8);
+            }
+        }
+        name_words.push_back(word);
+    }
+
+    const uint16_t wc = static_cast<uint16_t>(4 + name_words.size());
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpMemberName);
+    inst->words()[1] = struct_type_id;
+    inst->words()[2] = member_index;
+    for (size_t i = 0; i < name_words.size(); ++i) {
+        inst->words()[3 + i] = name_words[i];
+    }
+    inst->set_type_id(0);
+    return inst;
+}
+
+// ── Branch builder ─────────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_branch(Module& module, uint32_t target_label_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpBranch);
+    inst->words()[2] = target_label_id;
+    inst->set_type_id(0);
+    return inst;
+}
+
+// ── Branch conditional builder ─────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_branch_conditional(Module& module, uint32_t condition_id,
+                        uint32_t true_label_id, uint32_t false_label_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpBranchConditional);
+    inst->words()[2] = condition_id;
+    inst->words()[3] = true_label_id;
+    inst->words()[4] = false_label_id;
+    inst->set_type_id(0);
+    return inst;
+}
+
+// ── Label builder ──────────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_label(Module& module)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpLabel);
+    inst->set_type_id(0);
+    return inst;
+}
+
+// ── Return builder ─────────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_return(Module& module)
+{
+    constexpr uint16_t wc = 1;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpReturn);
+    inst->set_type_id(0);
+    return inst;
+}
+
+// ── Return value builder ───────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_return_value(Module& module, uint32_t value_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpReturnValue);
+    inst->words()[2] = value_id;
     inst->set_type_id(0);
     return inst;
 }

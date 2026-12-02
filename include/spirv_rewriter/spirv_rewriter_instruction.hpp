@@ -311,6 +311,102 @@ make_execution_mode(Module& module, uint32_t entry_point_id,
                     spv::ExecutionMode mode,
                     std::span<const uint32_t> operands = {});
 
+// ── Decoration builders (generic) ──────────────────────────────────
+
+/**
+ * @brief Create a generic OpDecorate instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param target_id SPIR-V ID to decorate.
+ * @param decor Decoration kind.
+ * @param operands Additional decoration operands.
+ * @return New OpDecorate instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_decoration(Module& module, uint32_t target_id, spv::Decoration decor,
+                std::span<const uint32_t> operands = {});
+
+/**
+ * @brief Create a generic OpMemberDecorate instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param struct_type_id SPIR-V ID of the OpTypeStruct.
+ * @param member_index Index of the member to decorate.
+ * @param decor Decoration kind.
+ * @param operands Additional decoration operands.
+ * @return New OpMemberDecorate instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_member_decoration(Module& module, uint32_t struct_type_id,
+                       uint32_t member_index, spv::Decoration decor,
+                       std::span<const uint32_t> operands = {});
+
+/**
+ * @brief Create an OpMemberName instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param struct_type_id SPIR-V ID of the OpTypeStruct.
+ * @param member_index Index of the member.
+ * @param name Member name.
+ * @return New OpMemberName instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_member_name(Module& module, uint32_t struct_type_id,
+                 uint32_t member_index, std::string_view name);
+
+// ── Control flow builders ──────────────────────────────────────────
+
+/**
+ * @brief Create an OpBranch instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param target_label_id ID of the OpLabel to branch to.
+ * @return New OpBranch instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_branch(Module& module, uint32_t target_label_id);
+
+/**
+ * @brief Create an OpBranchConditional instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param condition_id ID of the boolean condition.
+ * @param true_label_id ID of the true-target OpLabel.
+ * @param false_label_id ID of the false-target OpLabel.
+ * @return New OpBranchConditional instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_branch_conditional(Module& module, uint32_t condition_id,
+                        uint32_t true_label_id, uint32_t false_label_id);
+
+/**
+ * @brief Create an OpLabel instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @return New OpLabel instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_label(Module& module);
+
+/**
+ * @brief Create an OpReturn instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @return New OpReturn instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_return(Module& module);
+
+/**
+ * @brief Create an OpReturnValue instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param value_id Value to return.
+ * @return New OpReturnValue instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_return_value(Module& module, uint32_t value_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
