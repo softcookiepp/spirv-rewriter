@@ -1930,3 +1930,84 @@ TEST(BuilderExt, MakeExtInst)
     EXPECT_EQ(ext->opcode(), spv::Op::OpExtInst);
     EXPECT_EQ(ext->word_count(), 5u);
 }
+
+// ── Phi builder ─────────────────────────────────────────────────────
+
+TEST(BuilderExt, MakePhi)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32, 0u);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    // Create a phi with two incoming values
+    std::vector<spirv_rewriter::PhiIncomingPair> incoming{
+        {100u, 10u},
+        {200u, 20u},
+    };
+    auto phi = spirv_rewriter::make_phi(*mod, int_id, incoming);
+    ASSERT_NE(phi, nullptr);
+    EXPECT_EQ(phi->opcode(), spv::Op::OpPhi);
+    EXPECT_EQ(phi->word_count(), 8u);  // 4 + 2*2
+    EXPECT_EQ(phi->type_id(), int_id);
+    EXPECT_EQ(phi->words()[2], int_id);   // result_type_id
+    EXPECT_EQ(phi->words()[3], 100u);     // value_1
+    EXPECT_EQ(phi->words()[4], 10u);      // selector_label_1
+    EXPECT_EQ(phi->words()[5], 200u);     // value_2
+    EXPECT_EQ(phi->words()[6], 20u);      // selector_label_2
+}
+
+TEST(BuilderExt, MakePhi_SingleIncoming)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32, 0u);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    std::vector<spirv_rewriter::PhiIncomingPair> incoming{
+        {42u, 1u},
+    };
+    auto phi = spirv_rewriter::make_phi(*mod, int_id, incoming);
+    ASSERT_NE(phi, nullptr);
+    EXPECT_EQ(phi->opcode(), spv::Op::OpPhi);
+    EXPECT_EQ(phi->word_count(), 6u);  // 4 + 2*1
+    EXPECT_EQ(phi->type_id(), int_id);
+    EXPECT_EQ(phi->words()[3], 42u);
+    EXPECT_EQ(phi->words()[4], 1u);
+}
+
+TEST(BuilderExt, MakePhi_IntoModule)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32, 0u);
+    ASSERT_NE(int_type, nullptr);
+    uint32_t int_id = int_type->result_id();
+
+    // Create some constants to use as phi operands
+    auto c1 = spirv_rewriter::make_constant_int(*mod, int_id, 10u);
+    auto c2 = spirv_rewriter::make_constant_int(*mod, int_id, 20u);
+    uint32_t c1_id = c1->result_id();
+    uint32_t c2_id = c2->result_id();
+    mod->insert(mod->end(), std::move(c1));
+    mod->insert(mod->end(), std::move(c2));
+
+    std::vector<spirv_rewriter::PhiIncomingPair> incoming{
+        {c1_id, 100u},
+        {c2_id, 200u},
+    };
+    auto phi = spirv_rewriter::make_phi(*mod, int_id, incoming);
+    ASSERT_NE(phi, nullptr);
+
+    mod->insert(mod->end(), std::move(phi));
+
+    // Verify we can find it in the module
+    auto phi_found = mod->find_first(spv::Op::OpPhi);
+    ASSERT_NE(phi_found, nullptr);
+    EXPECT_EQ(phi_found->word_count(), 8u);
+}

@@ -2032,9 +2032,41 @@ struct SwitchPair
     uint32_t value;
     uint32_t target_label;
 };
+
+/**
+ * @brief Pair of {value_id, selector_label_id} for OpPhi incoming values.
+ *
+ * Each pair represents one incoming value from a predecessor basic block.
+ * The selector_label_id is the label of the predecessor block.
+ */
+struct PhiIncomingPair
+{
+    uint32_t value_id;
+    uint32_t selector_label_id;
+};
+
 std::unique_ptr<Instruction>
 make_switch(Module& module, uint32_t selector_id, uint32_t false_label_id,
             std::span<const SwitchPair> pairs);
+
+/**
+ * @brief Create an OpPhi instruction.
+ *
+ * OpPhi is used to represent phi nodes in SPIR-V control flow, selecting
+ * a value based on the predecessor block that transferred control.
+ *
+ * Word layout: [wc+opcode, result_id, result_type_id,
+ *               value_1, sel_label_1, value_2, sel_label_2, ...]
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the result type.
+ * @param incoming Vector of {value_id, selector_label_id} pairs — one per
+ *                 predecessor basic block. Must not be empty.
+ * @return New OpPhi instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_phi(Module& module, uint32_t result_type_id,
+         std::span<const PhiIncomingPair> incoming);
 
 /**
  * @brief Create an OpUnreachable instruction.

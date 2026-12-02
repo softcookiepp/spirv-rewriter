@@ -1743,6 +1743,23 @@ make_selection_merge(Module& module, uint32_t merge_id, uint32_t merge_control)
 }
 
 std::unique_ptr<Instruction>
+make_phi(Module& module, uint32_t result_type_id,
+         std::span<const PhiIncomingPair> incoming)
+{
+    const uint16_t wc = static_cast<uint16_t>(4 + incoming.size() * 2);
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpPhi);
+    inst->words()[2] = result_type_id;
+    size_t offset = 3;
+    for (size_t i = 0; i < incoming.size(); ++i) {
+        inst->words()[offset++] = incoming[i].value_id;
+        inst->words()[offset++] = incoming[i].selector_label_id;
+    }
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
 make_switch(Module& module, uint32_t selector_id, uint32_t false_label_id,
             std::span<const SwitchPair> pairs)
 {
