@@ -371,11 +371,16 @@ TEST(Builder, MakeBranchConditional)
     ASSERT_NE(label_true, nullptr);
     uint32_t true_id = label_true->result_id();
 
-    mod->insert(mod->end(), spirv_rewriter::make_branch_conditional(
-        *mod, cond_id, true_id, true_id));
+    auto branch = spirv_rewriter::make_branch_conditional(
+        *mod, cond_id, true_id, true_id);
+    ASSERT_NE(branch, nullptr);
+    EXPECT_EQ(branch->opcode(), spv::Op::OpBranchConditional);
+    EXPECT_EQ(branch->words()[2], cond_id);
+    EXPECT_EQ(branch->words()[3], true_id);
+    EXPECT_EQ(branch->words()[4], true_id);
+    EXPECT_EQ(branch->word_count(), 5u);
 
-    mod->insert(mod->end(), spirv_rewriter::make_branch_conditional(
-        *mod, cond_id, true_id, true_id));
+    mod->insert(mod->end(), std::move(branch));
 }
 
 TEST(Builder, MakeLabel)

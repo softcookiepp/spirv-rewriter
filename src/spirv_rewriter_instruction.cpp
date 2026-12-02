@@ -24,7 +24,6 @@
 
 #include <bit>
 #include <cstring>
-#include <string>
 
 namespace spirv_rewriter {
 
@@ -157,7 +156,6 @@ make_decoration_descriptor_set(Module& module, uint32_t target_id,
     inst->words()[1] = target_id;
     inst->words()[2] = static_cast<uint32_t>(spv::DecorationDescriptorSet);
     inst->words()[3] = descriptor_set;
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -170,7 +168,6 @@ make_decoration_binding(Module& module, uint32_t target_id,
     inst->words()[1] = target_id;
     inst->words()[2] = static_cast<uint32_t>(spv::DecorationBinding);
     inst->words()[3] = binding;
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -236,7 +233,6 @@ make_type_bool(Module& module)
 {
     constexpr uint16_t wc = 3;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeBool);
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -247,7 +243,6 @@ make_type_sampler(Module& module)
 {
     constexpr uint16_t wc = 3;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpTypeSampler);
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -318,7 +313,6 @@ make_store(Module& module, uint32_t pointer_id, uint32_t value_id)
     std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpStore);
     inst->words()[2] = pointer_id;
     inst->words()[3] = value_id;
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -335,7 +329,6 @@ make_decoration(Module& module, uint32_t target_id, spv::Decoration decor,
     for (size_t i = 0; i < operands.size(); ++i) {
         inst->words()[3 + i] = operands[i];
     }
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -354,7 +347,6 @@ make_member_decoration(Module& module, uint32_t struct_type_id,
     for (size_t i = 0; i < operands.size(); ++i) {
         inst->words()[4 + i] = operands[i];
     }
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -384,7 +376,6 @@ make_member_name(Module& module, uint32_t struct_type_id,
     for (size_t i = 0; i < name_words.size(); ++i) {
         inst->words()[3 + i] = name_words[i];
     }
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -396,7 +387,6 @@ make_branch(Module& module, uint32_t target_label_id)
     constexpr uint16_t wc = 3;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpBranch);
     inst->words()[2] = target_label_id;
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -406,12 +396,11 @@ std::unique_ptr<Instruction>
 make_branch_conditional(Module& module, uint32_t condition_id,
                         uint32_t true_label_id, uint32_t false_label_id)
 {
-    constexpr uint16_t wc = 4;
+    constexpr uint16_t wc = 5;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpBranchConditional);
     inst->words()[2] = condition_id;
     inst->words()[3] = true_label_id;
     inst->words()[4] = false_label_id;
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -422,7 +411,6 @@ make_label(Module& module)
 {
     constexpr uint16_t wc = 2;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpLabel);
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -433,7 +421,6 @@ make_return(Module& module)
 {
     constexpr uint16_t wc = 1;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpReturn);
-    inst->set_type_id(0);
     return inst;
 }
 
@@ -445,7 +432,6 @@ make_return_value(Module& module, uint32_t value_id)
     constexpr uint16_t wc = 2;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpReturnValue);
     inst->words()[2] = value_id;
-    inst->set_type_id(0);
     return inst;
 }
 
