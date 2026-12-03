@@ -717,7 +717,7 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | KHR | 73 | 73 | 100% |
 | AMDX | 17 | 17 | 100% |
 | ARM | 11 | 11 | 100% |
-| NV | 107 | 80 | 74% |
+| NV | 107 | 81 | 75% |
 | INTEL | 275 | 233 | 84% |
 | EXT | 80 | 80 | 100% |
 | **TOTAL** | **975** | **807** | **83%** |
