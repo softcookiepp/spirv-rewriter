@@ -5956,22 +5956,40 @@ make_hitobject_record_hit_with_index_nv(Module& module, uint32_t hitobject_id,
     return inst;
 }
 
+// ── Extension: NV (HitObject shared helpers) ──────────────────────
+
+/**
+ * @brief Create OpHitObjectRecordMissNV / OpHitObjectRecordMissMotionNV.
+ * Layout: [wc, hitobject, operand1, operand2, operand3, operand4, operand5]
+ */
+static std::unique_ptr<Instruction>
+make_hitobject_record_miss(Module& module, spv::Op opcode,
+                           uint32_t hitobject_id,
+                           uint32_t operand1, uint32_t operand2,
+                           uint32_t operand3, uint32_t operand4,
+                           uint32_t operand5)
+{
+    constexpr uint16_t wc = 8;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, opcode);
+    inst->words()[1] = hitobject_id;
+    inst->words()[2] = operand1;
+    inst->words()[3] = operand2;
+    inst->words()[4] = operand3;
+    inst->words()[5] = operand4;
+    inst->words()[6] = operand5;
+    return inst;
+}
+
 std::unique_ptr<Instruction>
 make_hitobject_record_miss_nv(Module& module, uint32_t hitobject_id,
                               uint32_t ray_desc_id, uint32_t miss_id,
                               uint32_t intersection_id,
                               uint32_t callable_id, uint32_t payload_id)
 {
-    constexpr uint16_t wc = 8;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpHitObjectRecordMissNV);
-    inst->words()[1] = hitobject_id;
-    inst->words()[2] = ray_desc_id;
-    inst->words()[3] = miss_id;
-    inst->words()[4] = intersection_id;
-    inst->words()[5] = callable_id;
-    inst->words()[6] = payload_id;
-    return inst;
+    return make_hitobject_record_miss(module, spv::Op::OpHitObjectRecordMissNV,
+                                      hitobject_id, ray_desc_id, miss_id,
+                                      intersection_id, callable_id, payload_id);
 }
 
 std::unique_ptr<Instruction>
@@ -7044,19 +7062,28 @@ make_trace_ray_khr(Module& module, uint32_t accel_id,
 }
 
 /**
- * @brief Create OpExecuteCallableKHR.
+ * @brief Create OpExecuteCallableKHR / OpExecuteCallableNV.
  * Layout: [wc, sbtindex, calldata]
  */
-std::unique_ptr<Instruction>
-make_execute_callable_khr(Module& module, uint32_t sbtindex_id,
-                          uint32_t calldata_id)
+static std::unique_ptr<Instruction>
+make_execute_callable_op(Module& module, spv::Op opcode,
+                         uint32_t sbtindex_id,
+                         uint32_t calldata_id)
 {
     constexpr uint16_t wc = 3;
-    std::unique_ptr<Instruction> inst = make_instruction(
-        module, wc, spv::Op::OpExecuteCallableKHR);
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
     inst->words()[1] = sbtindex_id;
     inst->words()[2] = calldata_id;
     return inst;
+}
+
+std::unique_ptr<Instruction>
+make_execute_callable_khr(Module& module, uint32_t sbtindex_id,
+                           uint32_t calldata_id)
+{
+    return make_execute_callable_op(module, spv::Op::OpExecuteCallableKHR,
+                                    sbtindex_id, calldata_id);
 }
 
 /**
@@ -7548,16 +7575,10 @@ make_hitobject_record_miss_motion_nv(Module& module, uint32_t hitobject_id,
                                      uint32_t tmin_id, uint32_t direction_id,
                                      uint32_t payload_id)
 {
-    constexpr uint16_t wc = 8;
-    std::unique_ptr<Instruction> inst = make_instruction(
-        module, wc, spv::Op::OpHitObjectRecordMissMotionNV);
-    inst->words()[1] = hitobject_id;
-    inst->words()[2] = sbt_index_id;
-    inst->words()[3] = origin_id;
-    inst->words()[4] = tmin_id;
-    inst->words()[5] = direction_id;
-    inst->words()[6] = payload_id;
-    return inst;
+    return make_hitobject_record_miss(module,
+        spv::Op::OpHitObjectRecordMissMotionNV,
+        hitobject_id, sbt_index_id, origin_id, tmin_id, direction_id,
+        payload_id);
 }
 
 /**
@@ -7872,20 +7893,18 @@ make_ray_query_get_intersection_cluster_id_nv(
 
 /**
  * @brief Create OpIgnoreIntersectionNV / OpTerminateRayNV.
- * Layout: [wc]
+ * Layout: [wc] — uses shared KHR void-op helper.
  */
 std::unique_ptr<Instruction>
 make_ignore_intersection_nv(Module& module)
 {
-    constexpr uint16_t wc = 1;
-    return make_instruction(module, wc, spv::Op::OpIgnoreIntersectionNV);
+    return make_ray_query_void_op(module, spv::Op::OpIgnoreIntersectionNV);
 }
 
 std::unique_ptr<Instruction>
 make_terminate_ray_nv(Module& module)
 {
-    constexpr uint16_t wc = 1;
-    return make_instruction(module, wc, spv::Op::OpTerminateRayNV);
+    return make_ray_query_void_op(module, spv::Op::OpTerminateRayNV);
 }
 
 /**
@@ -7952,18 +7971,14 @@ make_trace_ray_motion_nv(Module& module, uint32_t accel_id,
 
 /**
  * @brief Create OpExecuteCallableNV.
- * Layout: [wc, sbtindex, calldata]
+ * Layout: [wc, sbtindex, calldata] — uses shared helper.
  */
 std::unique_ptr<Instruction>
 make_execute_callable_nv(Module& module, uint32_t sbtindex_id,
                          uint32_t calldata_id)
 {
-    constexpr uint16_t wc = 3;
-    std::unique_ptr<Instruction> inst = make_instruction(
-        module, wc, spv::Op::OpExecuteCallableNV);
-    inst->words()[1] = sbtindex_id;
-    inst->words()[2] = calldata_id;
-    return inst;
+    return make_execute_callable_op(module, spv::Op::OpExecuteCallableNV,
+                                    sbtindex_id, calldata_id);
 }
 
 /**
