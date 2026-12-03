@@ -3084,4 +3084,434 @@ make_conversion_bfloat16(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Function terminator ──────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_function_end(Module& module)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpFunctionEnd);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_function_call(Module& module, uint32_t result_type_id,
+                   uint32_t callee_id, std::span<const uint32_t> args)
+{
+    const uint16_t wc = static_cast<uint16_t>(6 + args.size());
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpFunctionCall);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = callee_id;
+    for (size_t i = 0; i < args.size(); ++i) {
+        inst->words()[4 + i] = args[i];
+    }
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Image sample builders ────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_image_sample(Module& module, uint32_t result_type_id,
+                  uint32_t sampled_image_id, uint32_t coords_id,
+                  ImageSampleLodType lod_type, uint32_t lod_id,
+                  uint32_t bias_id, uint32_t dref_id)
+{
+    uint16_t wc = 5;
+    if (lod_type == ImageSampleLodType::Explicit && lod_id != 0) ++wc;
+    if (bias_id != 0) ++wc;
+    if (dref_id != 0) ++wc;
+
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpImageSampleImplicitLod);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = sampled_image_id;
+    inst->words()[4] = coords_id;
+
+    size_t w = 5;
+    if (lod_type == ImageSampleLodType::Explicit && lod_id != 0)
+        inst->words()[w++] = lod_id;
+    if (bias_id != 0)
+        inst->words()[w++] = bias_id;
+    if (dref_id != 0)
+        inst->words()[w++] = dref_id;
+
+    return inst;
+}
+
+// ── Vector/matrix builders ───────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_vector_extract_dynamic(Module& module, uint32_t result_type_id,
+                            uint32_t vector_id, uint32_t index_id)
+{
+    return make_ternary(module, 5, spv::Op::OpVectorExtractDynamic,
+        result_type_id, vector_id, index_id, 0);
+}
+
+std::unique_ptr<Instruction>
+make_vector_insert_dynamic(Module& module, uint32_t result_type_id,
+                           uint32_t vector_id, uint32_t component_id,
+                           uint32_t index_id)
+{
+    return make_ternary(module, 6, spv::Op::OpVectorInsertDynamic,
+        result_type_id, vector_id, component_id, index_id);
+}
+
+std::unique_ptr<Instruction>
+make_vector_shuffle(Module& module, uint32_t result_type_id,
+                    uint32_t vec1_id, uint32_t vec2_id,
+                    std::span<const uint32_t> components)
+{
+    const uint16_t wc = static_cast<uint16_t>(6 + components.size());
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpVectorShuffle);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = vec1_id;
+    inst->words()[4] = vec2_id;
+    for (size_t i = 0; i < components.size(); ++i) {
+        inst->words()[5 + i] = components[i];
+    }
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_matrix_times_scalar(Module& module, uint32_t result_type_id,
+                         uint32_t matrix_id, uint32_t scalar_id)
+{
+    return make_binary(module, 5, spv::Op::OpMatrixTimesScalar,
+        result_type_id, matrix_id, scalar_id);
+}
+
+std::unique_ptr<Instruction>
+make_vector_times_matrix(Module& module, uint32_t result_type_id,
+                         uint32_t vector_id, uint32_t matrix_id)
+{
+    return make_binary(module, 5, spv::Op::OpVectorTimesMatrix,
+        result_type_id, vector_id, matrix_id);
+}
+
+std::unique_ptr<Instruction>
+make_matrix_times_vector(Module& module, uint32_t result_type_id,
+                         uint32_t matrix_id, uint32_t vector_id)
+{
+    return make_binary(module, 5, spv::Op::OpMatrixTimesVector,
+        result_type_id, matrix_id, vector_id);
+}
+
+std::unique_ptr<Instruction>
+make_matrix_times_matrix(Module& module, uint32_t result_type_id,
+                         uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_binary(module, 5, spv::Op::OpMatrixTimesMatrix,
+        result_type_id, lhs_id, rhs_id);
+}
+
+// ── Pipe/Enqueue builders ────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_get_num_pipe_packets(Module& module, uint32_t result_type_id,
+                          uint32_t pipe_id)
+{
+    return make_unary(module, 5, spv::Op::OpGetNumPipePackets,
+        result_type_id, pipe_id);
+}
+
+std::unique_ptr<Instruction>
+make_get_max_pipe_packets(Module& module, uint32_t result_type_id,
+                          uint32_t pipe_id)
+{
+    return make_unary(module, 5, spv::Op::OpGetMaxPipePackets,
+        result_type_id, pipe_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_reserve_pipe_packets(Module& module, uint32_t result_type_id,
+                                uint32_t pipe_id, uint32_t flags_id,
+                                spv::Op opcode)
+{
+    return make_ternary(module, 6, opcode,
+        result_type_id, pipe_id, flags_id, 0);
+}
+
+std::unique_ptr<Instruction>
+make_group_commit_pipe(Module& module, uint32_t result_type_id,
+                       uint32_t pipe_id, uint32_t reserv_id,
+                       spv::Op opcode)
+{
+    return make_ternary(module, 6, opcode,
+        result_type_id, pipe_id, reserv_id, 0);
+}
+
+std::unique_ptr<Instruction>
+make_create_pipe_from_pipe_storage(Module& module, uint32_t result_type_id,
+                                   uint32_t pipe_storage_id,
+                                   uint32_t constant_id)
+{
+    return make_ternary(module, 6, spv::Op::OpCreatePipeFromPipeStorage,
+        result_type_id, pipe_storage_id, constant_id, 0);
+}
+
+std::unique_ptr<Instruction>
+make_get_kernel_local_size_for_subgroup_count(Module& module,
+                                              uint32_t result_type_id,
+                                              uint32_t execution_mode_id,
+                                              uint32_t local_size_id,
+                                              uint32_t subgroup_count_id)
+{
+    return make_ternary(module, 6,
+        spv::Op::OpGetKernelLocalSizeForSubgroupCount,
+        result_type_id, execution_mode_id, local_size_id, subgroup_count_id);
+}
+
+std::unique_ptr<Instruction>
+make_get_kernel_max_num_subgroups(Module& module, uint32_t result_type_id,
+                                  uint32_t execution_mode_id)
+{
+    return make_unary(module, 5, spv::Op::OpGetKernelMaxNumSubgroups,
+        result_type_id, execution_mode_id);
+}
+
+std::unique_ptr<Instruction>
+make_build_n_d_range(Module& module, uint32_t result_type_id,
+                     uint32_t global_size_id, uint32_t local_size_id,
+                     uint32_t global_offset_id)
+{
+    return make_ternary(module, 6, spv::Op::OpBuildNDRange,
+        result_type_id, global_size_id, local_size_id, global_offset_id);
+}
+
+std::unique_ptr<Instruction>
+make_get_default_queue(Module& module, uint32_t result_type_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpGetDefaultQueue);
+    return inst;
+}
+
+// ── Group wait events ────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_group_wait_events(Module& module, uint32_t num_events_id,
+                       std::span<const uint32_t> event_ids)
+{
+    const uint16_t wc = static_cast<uint16_t>(2 + event_ids.size());
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpGroupWaitEvents);
+    size_t offset = 2;
+    for (size_t i = 0; i < event_ids.size(); ++i) {
+        inst->words()[offset++] = event_ids[i];
+    }
+    return inst;
+}
+
+// ── Group async copy ─────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_group_async_copy(Module& module, uint32_t result_type_id,
+                      uint32_t dest_id, uint32_t src_id,
+                      uint32_t num_elements_id, uint32_t stride_id,
+                      uint32_t event_id)
+{
+    constexpr uint16_t wc = 8;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpGroupAsyncCopy);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = dest_id;
+    inst->words()[4] = src_id;
+    inst->words()[5] = num_elements_id;
+    inst->words()[6] = stride_id;
+    inst->words()[7] = event_id;
+    return inst;
+}
+
+// ── Misc core opcodes ────────────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_demote_to_helper_invocation(Module& module)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpDemoteToHelperInvocation);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_copy_logical(Module& module, uint32_t result_type_id,
+                  uint32_t operand_id)
+{
+    return make_unary(module, 5, spv::Op::OpCopyLogical,
+        result_type_id, operand_id);
+}
+
+std::unique_ptr<Instruction>
+make_ptr_equal(Module& module, uint32_t result_type_id,
+               uint32_t ptr1_id, uint32_t ptr2_id)
+{
+    return make_binary(module, 5, spv::Op::OpPtrEqual,
+        result_type_id, ptr1_id, ptr2_id);
+}
+
+std::unique_ptr<Instruction>
+make_ptr_not_equal(Module& module, uint32_t result_type_id,
+                   uint32_t ptr1_id, uint32_t ptr2_id)
+{
+    return make_binary(module, 5, spv::Op::OpPtrNotEqual,
+        result_type_id, ptr1_id, ptr2_id);
+}
+
+std::unique_ptr<Instruction>
+make_ptr_diff(Module& module, uint32_t result_type_id,
+              uint32_t ptr1_id, uint32_t ptr2_id)
+{
+    return make_binary(module, 5, spv::Op::OpPtrDiff,
+        result_type_id, ptr1_id, ptr2_id);
+}
+
+std::unique_ptr<Instruction>
+make_less_or_greater(Module& module, uint32_t result_type_id,
+                     uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_binary(module, 5, spv::Op::OpLessOrGreater,
+        result_type_id, lhs_id, rhs_id);
+}
+
+std::unique_ptr<Instruction>
+make_ordered(Module& module, uint32_t result_type_id,
+             uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_binary(module, 5, spv::Op::OpOrdered,
+        result_type_id, lhs_id, rhs_id);
+}
+
+std::unique_ptr<Instruction>
+make_unordered(Module& module, uint32_t result_type_id,
+               uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_binary(module, 5, spv::Op::OpUnordered,
+        result_type_id, lhs_id, rhs_id);
+}
+
+std::unique_ptr<Instruction>
+make_quantize_to_f16(Module& module, uint32_t result_type_id,
+                     uint32_t operand_id)
+{
+    return make_unary(module, 5, spv::Op::OpQuantizeToF16,
+        result_type_id, operand_id);
+}
+
+std::unique_ptr<Instruction>
+make_sat_convert(Module& module, spv::Op opcode, uint32_t result_type_id,
+                 uint32_t operand_id)
+{
+    return make_unary(module, 5, opcode, result_type_id, operand_id);
+}
+
+std::unique_ptr<Instruction>
+make_modulo(Module& module, spv::Op opcode, uint32_t result_type_id,
+            uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_binary(module, 5, opcode, result_type_id, lhs_id, rhs_id);
+}
+
+std::unique_ptr<Instruction>
+make_generic_ptr_mem_semantics(Module& module, uint32_t result_type_id,
+                               uint32_t ptr_id)
+{
+    return make_unary(module, 5, spv::Op::OpGenericPtrMemSemantics,
+        result_type_id, ptr_id);
+}
+
+std::unique_ptr<Instruction>
+make_in_bounds_ptr_access_chain(Module& module, uint32_t result_type_id,
+                                uint32_t base_id,
+                                std::span<const uint32_t> indices)
+{
+    const uint16_t wc = static_cast<uint16_t>(5 + indices.size());
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpInBoundsPtrAccessChain);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = base_id;
+    for (size_t i = 0; i < indices.size(); ++i) {
+        inst->words()[4 + i] = indices[i];
+    }
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_module_processed(Module& module, uint32_t string_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpModuleProcessed);
+    inst->words()[2] = string_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_decoration_id(Module& module, uint32_t target_id, spv::Decoration decor,
+                   uint32_t id_operand)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpDecorateId);
+    inst->words()[1] = target_id;
+    inst->words()[2] = static_cast<uint32_t>(decor);
+    inst->words()[3] = id_operand;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_constant_pipe_storage(Module& module, uint32_t result_type_id,
+                           uint32_t constants_id, uint32_t flags)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConstantPipeStorage);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = constants_id;
+    inst->words()[4] = flags;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_size_of(Module& module, uint32_t result_type_id, uint32_t pointer_id)
+{
+    return make_unary(module, 5, spv::Op::OpSizeOf,
+        result_type_id, pointer_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_quad_broadcast(Module& module, uint32_t result_type_id,
+                                      uint32_t operand_id, uint32_t id_id)
+{
+    return make_ternary(module, 5, spv::Op::OpGroupNonUniformQuadBroadcast,
+        result_type_id, operand_id, id_id, 0);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_quad_swap(Module& module, uint32_t result_type_id,
+                                 uint32_t operand_id)
+{
+    return make_unary(module, 5, spv::Op::OpGroupNonUniformQuadSwap,
+        result_type_id, operand_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_ballot_count(Module& module, uint32_t result_type_id,
+                                    uint32_t ballot_id, uint32_t bit_id)
+{
+    if (bit_id != 0) {
+        return make_ternary(module, 6, spv::Op::OpGroupNonUniformBallotBitCount,
+            result_type_id, ballot_id, bit_id, 0);
+    }
+    return make_unary(module, 5, spv::Op::OpGroupNonUniformBallotBitCount,
+        result_type_id, ballot_id);
+}
+
 } // namespace spirv_rewriter

@@ -3394,6 +3394,293 @@ std::unique_ptr<Instruction>
 make_conversion_bfloat16(Module& module, uint32_t result_type_id,
                          uint32_t operand_id);
 
+
+// Image sample LOD type enum
+enum class ImageSampleLodType { Implicit, Explicit };
+
+/**
+ * @brief Create an OpFunctionEnd instruction (function terminator).
+ */
+std::unique_ptr<Instruction>
+make_function_end(Module& module);
+
+/**
+ * @brief Create an OpFunctionCall instruction.
+ * @param result_type_id Return type ID.
+ * @param callee_id OpTypeFunction result ID.
+ * @param args Argument IDs matching the callee's parameters.
+ */
+std::unique_ptr<Instruction>
+make_function_call(Module& module, uint32_t result_type_id,
+                   uint32_t callee_id, std::span<const uint32_t> args);
+
+/**
+ * @brief Create an OpImageSample* instruction (all LOD modes).
+ */
+std::unique_ptr<Instruction>
+make_image_sample(Module& module, uint32_t result_type_id,
+                  uint32_t sampled_image_id, uint32_t coords_id,
+                  ImageSampleLodType lod_type, uint32_t lod_id,
+                  uint32_t bias_id, uint32_t dref_id);
+
+/**
+ * @brief Create OpVectorExtractDynamic.
+ */
+std::unique_ptr<Instruction>
+make_vector_extract_dynamic(Module& module, uint32_t result_type_id,
+                            uint32_t vector_id, uint32_t index_id);
+
+/**
+ * @brief Create OpVectorInsertDynamic.
+ */
+std::unique_ptr<Instruction>
+make_vector_insert_dynamic(Module& module, uint32_t result_type_id,
+                           uint32_t vector_id, uint32_t component_id,
+                           uint32_t index_id);
+
+/**
+ * @brief Create OpVectorShuffle.
+ */
+std::unique_ptr<Instruction>
+make_vector_shuffle(Module& module, uint32_t result_type_id,
+                    uint32_t vec1_id, uint32_t vec2_id,
+                    std::span<const uint32_t> components);
+
+/**
+ * @brief Matrix × scalar.
+ */
+std::unique_ptr<Instruction>
+make_matrix_times_scalar(Module& module, uint32_t result_type_id,
+                         uint32_t matrix_id, uint32_t scalar_id);
+
+/**
+ * @brief Vector × matrix.
+ */
+std::unique_ptr<Instruction>
+make_vector_times_matrix(Module& module, uint32_t result_type_id,
+                         uint32_t vector_id, uint32_t matrix_id);
+
+/**
+ * @brief Matrix × vector.
+ */
+std::unique_ptr<Instruction>
+make_matrix_times_vector(Module& module, uint32_t result_type_id,
+                         uint32_t matrix_id, uint32_t vector_id);
+
+/**
+ * @brief Matrix × matrix.
+ */
+std::unique_ptr<Instruction>
+make_matrix_times_matrix(Module& module, uint32_t result_type_id,
+                         uint32_t lhs_id, uint32_t rhs_id);
+
+/**
+ * @brief Pipe query: GetNumPipePackets.
+ */
+std::unique_ptr<Instruction>
+make_get_num_pipe_packets(Module& module, uint32_t result_type_id,
+                          uint32_t pipe_id);
+
+/**
+ * @brief Pipe query: GetMaxPipePackets.
+ */
+std::unique_ptr<Instruction>
+make_get_max_pipe_packets(Module& module, uint32_t result_type_id,
+                          uint32_t pipe_id);
+
+/**
+ * @brief Group pipe reserve: OpGroupReserveReadPipePackets / OpGroupReserveWritePipePackets.
+ */
+std::unique_ptr<Instruction>
+make_group_reserve_pipe_packets(Module& module, uint32_t result_type_id,
+                                uint32_t pipe_id, uint32_t flags_id,
+                                spv::Op opcode);
+
+/**
+ * @brief Group pipe commit: OpGroupCommitReadPipe / OpGroupCommitWritePipe.
+ */
+std::unique_ptr<Instruction>
+make_group_commit_pipe(Module& module, uint32_t result_type_id,
+                       uint32_t pipe_id, uint32_t reserv_id,
+                       spv::Op opcode);
+
+/**
+ * @brief Create OpCreatePipeFromPipeStorage.
+ */
+std::unique_ptr<Instruction>
+make_create_pipe_from_pipe_storage(Module& module, uint32_t result_type_id,
+                                   uint32_t pipe_storage_id,
+                                   uint32_t constant_id);
+
+/**
+ * @brief Create OpGetKernelLocalSizeForSubgroupCount.
+ */
+std::unique_ptr<Instruction>
+make_get_kernel_local_size_for_subgroup_count(Module& module,
+                                              uint32_t result_type_id,
+                                              uint32_t execution_mode_id,
+                                              uint32_t local_size_id,
+                                              uint32_t subgroup_count_id);
+
+/**
+ * @brief Create OpGetKernelMaxNumSubgroups.
+ */
+std::unique_ptr<Instruction>
+make_get_kernel_max_num_subgroups(Module& module, uint32_t result_type_id,
+                                  uint32_t execution_mode_id);
+
+/**
+ * @brief Create OpBuildNDRange.
+ */
+std::unique_ptr<Instruction>
+make_build_n_d_range(Module& module, uint32_t result_type_id,
+                     uint32_t global_size_id, uint32_t local_size_id,
+                     uint32_t global_offset_id);
+
+/**
+ * @brief Create OpGetDefaultQueue.
+ */
+std::unique_ptr<Instruction>
+make_get_default_queue(Module& module, uint32_t result_type_id);
+
+/**
+ * @brief Create OpGroupWaitEvents.
+ */
+std::unique_ptr<Instruction>
+make_group_wait_events(Module& module, uint32_t num_events_id,
+                       std::span<const uint32_t> event_ids);
+
+/**
+ * @brief Create OpGroupAsyncCopy.
+ */
+std::unique_ptr<Instruction>
+make_group_async_copy(Module& module, uint32_t result_type_id,
+                      uint32_t dest_id, uint32_t src_id,
+                      uint32_t num_elements_id, uint32_t stride_id,
+                      uint32_t event_id);
+
+/**
+ * @brief Create OpDemoteToHelperInvocation.
+ */
+std::unique_ptr<Instruction>
+make_demote_to_helper_invocation(Module& module);
+
+/**
+ * @brief Create OpCopyLogical.
+ */
+std::unique_ptr<Instruction>
+make_copy_logical(Module& module, uint32_t result_type_id,
+                  uint32_t operand_id);
+
+/**
+ * @brief Create OpPtrEqual / OpPtrNotEqual / OpPtrDiff.
+ */
+std::unique_ptr<Instruction>
+make_ptr_equal(Module& module, uint32_t result_type_id,
+               uint32_t ptr1_id, uint32_t ptr2_id);
+std::unique_ptr<Instruction>
+make_ptr_not_equal(Module& module, uint32_t result_type_id,
+                   uint32_t ptr1_id, uint32_t ptr2_id);
+std::unique_ptr<Instruction>
+make_ptr_diff(Module& module, uint32_t result_type_id,
+              uint32_t ptr1_id, uint32_t ptr2_id);
+
+/**
+ * @brief Create OpLessOrGreater / OpOrdered / OpUnordered.
+ */
+std::unique_ptr<Instruction>
+make_less_or_greater(Module& module, uint32_t result_type_id,
+                     uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_ordered(Module& module, uint32_t result_type_id,
+             uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_unordered(Module& module, uint32_t result_type_id,
+               uint32_t lhs_id, uint32_t rhs_id);
+
+/**
+ * @brief Create OpQuantizeToF16.
+ */
+std::unique_ptr<Instruction>
+make_quantize_to_f16(Module& module, uint32_t result_type_id,
+                     uint32_t operand_id);
+
+/**
+ * @brief Create OpSatConvertSToU / OpSatConvertUToS.
+ */
+std::unique_ptr<Instruction>
+make_sat_convert(Module& module, spv::Op opcode, uint32_t result_type_id,
+                 uint32_t operand_id);
+
+/**
+ * @brief Create OpSRem / OpSMod / OpFRem / OpFMod.
+ */
+std::unique_ptr<Instruction>
+make_modulo(Module& module, spv::Op opcode, uint32_t result_type_id,
+            uint32_t lhs_id, uint32_t rhs_id);
+
+/**
+ * @brief Create OpGenericPtrMemSemantics.
+ */
+std::unique_ptr<Instruction>
+make_generic_ptr_mem_semantics(Module& module, uint32_t result_type_id,
+                               uint32_t ptr_id);
+
+/**
+ * @brief Create OpInBoundsPtrAccessChain.
+ */
+std::unique_ptr<Instruction>
+make_in_bounds_ptr_access_chain(Module& module, uint32_t result_type_id,
+                                uint32_t base_id,
+                                std::span<const uint32_t> indices);
+
+/**
+ * @brief Create OpModuleProcessed.
+ */
+std::unique_ptr<Instruction>
+make_module_processed(Module& module, uint32_t string_id);
+
+/**
+ * @brief Create OpDecorateId.
+ */
+std::unique_ptr<Instruction>
+make_decoration_id(Module& module, uint32_t target_id, spv::Decoration decor,
+                   uint32_t id_operand);
+
+/**
+ * @brief Create OpConstantPipeStorage.
+ */
+std::unique_ptr<Instruction>
+make_constant_pipe_storage(Module& module, uint32_t result_type_id,
+                           uint32_t constants_id, uint32_t flags);
+
+/**
+ * @brief Create OpSizeOf.
+ */
+std::unique_ptr<Instruction>
+make_size_of(Module& module, uint32_t result_type_id, uint32_t pointer_id);
+
+/**
+ * @brief Create OpGroupNonUniformQuadBroadcast.
+ */
+std::unique_ptr<Instruction>
+make_group_non_uniform_quad_broadcast(Module& module, uint32_t result_type_id,
+                                      uint32_t operand_id, uint32_t id_id);
+
+/**
+ * @brief Create OpGroupNonUniformQuadSwap.
+ */
+std::unique_ptr<Instruction>
+make_group_non_uniform_quad_swap(Module& module, uint32_t result_type_id,
+                                 uint32_t operand_id);
+
+/**
+ * @brief Create OpGroupNonUniformBallotBitCount.
+ */
+std::unique_ptr<Instruction>
+make_group_non_uniform_ballot_count(Module& module, uint32_t result_type_id,
+                                    uint32_t ballot_id, uint32_t bit_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
