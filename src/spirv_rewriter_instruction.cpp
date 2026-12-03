@@ -4490,4 +4490,269 @@ make_source_extension(Module& module, uint32_t string_id)
     return inst;
 }
 
+// ── Sparse image sampling ───────────────────────────────────────────
+
+/**
+ * @brief Create OpImageSparseSampleImplicitLod / OpImageSparseSampleExplicitLod.
+ * Implicit: [wc, result_type, sampled_img, coords, bias?]
+ * Explicit: [wc, result_type, sampled_img, coords, sampler, sample_or_lod, dref?]
+ */
+std::unique_ptr<Instruction>
+make_image_sparse_sample(Module& module, spv::Op opcode,
+                         uint32_t result_type_id,
+                         uint32_t sampled_img_id, uint32_t coords_id,
+                         uint32_t sampler_id,
+                         uint32_t sample_or_lod_id,
+                         uint32_t bias_id, uint32_t dref_id)
+{
+    uint16_t wc = 5;
+    if (opcode == spv::Op::OpImageSparseSampleExplicitLod) {
+        wc = 6;
+        if (dref_id != 0) ++wc;
+    } else if (opcode == spv::Op::OpImageSparseSampleDrefImplicitLod ||
+               opcode == spv::Op::OpImageSparseSampleProjDrefImplicitLod) {
+        wc = 6;
+    } else if (opcode == spv::Op::OpImageSparseSampleDrefExplicitLod ||
+               opcode == spv::Op::OpImageSparseSampleProjDrefExplicitLod) {
+        wc = 7;
+    }
+
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = sampled_img_id;
+    inst->words()[4] = coords_id;
+
+    size_t w = 5;
+    if (opcode == spv::Op::OpImageSparseSampleExplicitLod ||
+        opcode == spv::Op::OpImageSparseSampleProjExplicitLod ||
+        opcode == spv::Op::OpImageSparseSampleDrefExplicitLod ||
+        opcode == spv::Op::OpImageSparseSampleProjDrefExplicitLod) {
+        inst->words()[w++] = sampler_id;
+        inst->words()[w++] = sample_or_lod_id;
+    }
+    if (bias_id != 0) {
+        inst->words()[w++] = bias_id;
+    }
+    if (dref_id != 0 &&
+        (opcode == spv::Op::OpImageSparseSampleExplicitLod ||
+         opcode == spv::Op::OpImageSparseSampleDrefExplicitLod ||
+         opcode == spv::Op::OpImageSparseSampleProjExplicitLod ||
+         opcode == spv::Op::OpImageSparseSampleProjDrefExplicitLod)) {
+        inst->words()[w++] = dref_id;
+    }
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_image_sparse_sample_implicit_lod(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t sampled_img_id,
+                                      uint32_t coords_id)
+{
+    return make_image_sparse_sample(module,
+        spv::Op::OpImageSparseSampleImplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        0, 0, 0, 0);
+}
+
+std::unique_ptr<Instruction>
+make_image_sparse_sample_explicit_lod(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t sampled_img_id,
+                                      uint32_t coords_id,
+                                      uint32_t sampler_id,
+                                      uint32_t sample_or_lod_id)
+{
+    return make_image_sparse_sample(module,
+        spv::Op::OpImageSparseSampleExplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        sampler_id, sample_or_lod_id, 0, 0);
+}
+
+std::unique_ptr<Instruction>
+make_image_sparse_sample_dref_implicit_lod(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t sampled_img_id,
+                                           uint32_t coords_id,
+                                           uint32_t dref_id)
+{
+    return make_image_sparse_sample(module,
+        spv::Op::OpImageSparseSampleDrefImplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        0, 0, 0, dref_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_sparse_sample_dref_explicit_lod(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t sampled_img_id,
+                                           uint32_t coords_id,
+                                           uint32_t sampler_id,
+                                           uint32_t sample_or_lod_id,
+                                           uint32_t dref_id)
+{
+    return make_image_sparse_sample(module,
+        spv::Op::OpImageSparseSampleDrefExplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        sampler_id, sample_or_lod_id, 0, dref_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_sparse_sample_proj_implicit_lod(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t sampled_img_id,
+                                           uint32_t coords_id)
+{
+    return make_image_sparse_sample(module,
+        spv::Op::OpImageSparseSampleProjImplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        0, 0, 0, 0);
+}
+
+std::unique_ptr<Instruction>
+make_image_sparse_sample_proj_explicit_lod(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t sampled_img_id,
+                                           uint32_t coords_id,
+                                           uint32_t sampler_id,
+                                           uint32_t sample_or_lod_id)
+{
+    return make_image_sparse_sample(module,
+        spv::Op::OpImageSparseSampleProjExplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        sampler_id, sample_or_lod_id, 0, 0);
+}
+
+std::unique_ptr<Instruction>
+make_image_sparse_sample_proj_dref_implicit_lod(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t sampled_img_id,
+                                                uint32_t coords_id,
+                                                uint32_t dref_id)
+{
+    return make_image_sparse_sample(module,
+        spv::Op::OpImageSparseSampleProjDrefImplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        0, 0, 0, dref_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_sparse_sample_proj_dref_explicit_lod(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t sampled_img_id,
+                                                uint32_t coords_id,
+                                                uint32_t sampler_id,
+                                                uint32_t sample_or_lod_id,
+                                                uint32_t dref_id)
+{
+    return make_image_sparse_sample(module,
+        spv::Op::OpImageSparseSampleProjDrefExplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        sampler_id, sample_or_lod_id, 0, dref_id);
+}
+
+/**
+ * @brief Create OpImageSparseFetch.
+ * Word layout: [wc+opcode, result_id, result_type, sampled_img_id, coords_id, lod_id]
+ */
+std::unique_ptr<Instruction>
+make_image_sparse_fetch(Module& module, uint32_t result_type_id,
+                        uint32_t sampled_img_id, uint32_t coords_id,
+                        uint32_t lod_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpImageSparseFetch);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = sampled_img_id;
+    inst->words()[4] = coords_id;
+    inst->words()[5] = lod_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpImageSparseGather / OpImageSparseDrefGather.
+ * Word layout: [wc+opcode, result_id, result_type, sampled_img_id, coords_id,
+ *               component/dref_id, offset_id]
+ */
+static std::unique_ptr<Instruction>
+make_image_sparse_gather(Module& module, spv::Op opcode,
+                         uint32_t result_type_id,
+                         uint32_t sampled_img_id, uint32_t coords_id,
+                         uint32_t component_id, uint32_t offset_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = sampled_img_id;
+    inst->words()[4] = coords_id;
+    inst->words()[5] = component_id;
+    inst->words()[6] = offset_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_image_sparse_gather(Module& module, uint32_t result_type_id,
+                         uint32_t sampled_img_id, uint32_t coords_id,
+                         uint32_t component_id, uint32_t offset_id)
+{
+    return make_image_sparse_gather(module,
+        spv::Op::OpImageSparseGather,
+        result_type_id, sampled_img_id, coords_id,
+        component_id, offset_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_sparse_dref_gather(Module& module, uint32_t result_type_id,
+                              uint32_t sampled_img_id, uint32_t coords_id,
+                              uint32_t dref_id, uint32_t offset_id)
+{
+    return make_image_sparse_gather(module,
+        spv::Op::OpImageSparseDrefGather,
+        result_type_id, sampled_img_id, coords_id,
+        dref_id, offset_id);
+}
+
+/**
+ * @brief Create OpImageSparseTexelsResident.
+ * Word layout: [wc+opcode, result_id, result_type, operand]
+ */
+std::unique_ptr<Instruction>
+make_image_sparse_texels_resident(Module& module, uint32_t result_type_id,
+                                  uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpImageSparseTexelsResident);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpImageSparseRead.
+ * Word layout: [wc+opcode, result_id, result_type, image_id, coords_id, sample_or_lod]
+ */
+std::unique_ptr<Instruction>
+make_image_sparse_read(Module& module, uint32_t result_type_id,
+                       uint32_t image_id, uint32_t coords_id,
+                       uint32_t sample_or_lod_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpImageSparseRead);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = image_id;
+    inst->words()[4] = coords_id;
+    inst->words()[5] = sample_or_lod_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 } // namespace spirv_rewriter

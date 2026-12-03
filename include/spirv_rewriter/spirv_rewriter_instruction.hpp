@@ -3967,6 +3967,79 @@ make_source_continued(Module& module,
 std::unique_ptr<Instruction>
 make_source_extension(Module& module, uint32_t string_id);
 
+// ── Sparse image sampling ──────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_image_sparse_sample_implicit_lod(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t sampled_img_id,
+                                      uint32_t coords_id);
+std::unique_ptr<Instruction>
+make_image_sparse_sample_explicit_lod(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t sampled_img_id,
+                                      uint32_t coords_id,
+                                      uint32_t sampler_id,
+                                      uint32_t sample_or_lod_id);
+std::unique_ptr<Instruction>
+make_image_sparse_sample_dref_implicit_lod(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t sampled_img_id,
+                                           uint32_t coords_id,
+                                           uint32_t dref_id);
+std::unique_ptr<Instruction>
+make_image_sparse_sample_dref_explicit_lod(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t sampled_img_id,
+                                           uint32_t coords_id,
+                                           uint32_t sampler_id,
+                                           uint32_t sample_or_lod_id,
+                                           uint32_t dref_id);
+std::unique_ptr<Instruction>
+make_image_sparse_sample_proj_implicit_lod(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t sampled_img_id,
+                                           uint32_t coords_id);
+std::unique_ptr<Instruction>
+make_image_sparse_sample_proj_explicit_lod(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t sampled_img_id,
+                                           uint32_t coords_id,
+                                           uint32_t sampler_id,
+                                           uint32_t sample_or_lod_id);
+std::unique_ptr<Instruction>
+make_image_sparse_sample_proj_dref_implicit_lod(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t sampled_img_id,
+                                                uint32_t coords_id,
+                                                uint32_t dref_id);
+std::unique_ptr<Instruction>
+make_image_sparse_sample_proj_dref_explicit_lod(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t sampled_img_id,
+                                                uint32_t coords_id,
+                                                uint32_t sampler_id,
+                                                uint32_t sample_or_lod_id,
+                                                uint32_t dref_id);
+std::unique_ptr<Instruction>
+make_image_sparse_fetch(Module& module, uint32_t result_type_id,
+                        uint32_t sampled_img_id, uint32_t coords_id,
+                        uint32_t lod_id);
+std::unique_ptr<Instruction>
+make_image_sparse_gather(Module& module, uint32_t result_type_id,
+                         uint32_t sampled_img_id, uint32_t coords_id,
+                         uint32_t component_id, uint32_t offset_id);
+std::unique_ptr<Instruction>
+make_image_sparse_dref_gather(Module& module, uint32_t result_type_id,
+                              uint32_t sampled_img_id, uint32_t coords_id,
+                              uint32_t dref_id, uint32_t offset_id);
+std::unique_ptr<Instruction>
+make_image_sparse_texels_resident(Module& module, uint32_t result_type_id,
+                                  uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_image_sparse_read(Module& module, uint32_t result_type_id,
+                       uint32_t image_id, uint32_t coords_id,
+                       uint32_t sample_or_lod_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
