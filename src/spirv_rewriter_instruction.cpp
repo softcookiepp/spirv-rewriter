@@ -9183,18 +9183,14 @@ make_ext_inst_with_forward_refs_khr(Module& module, uint32_t result_type_id,
                                     uint32_t result_id, uint32_t set_id,
                                     uint32_t instruction_id)
 {
-    constexpr uint16_t wc = 5;
+    constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst = make_instruction(
         module, wc, spv::Op::OpExtInstWithForwardRefsKHR);
     inst->words()[2] = result_type_id;
     inst->words()[3] = result_id;
     inst->words()[4] = set_id;
-    // instruction_id goes after set_id, so we need 6 words
-    // [wc=6, result_type, result, set, instruction, 0]
-    inst->words()[4] = set_id;
     inst->words()[5] = instruction_id;
     inst->set_type_id(result_type_id);
-    inst->words()[0] = 6;
     return inst;
 }
 
@@ -9226,7 +9222,6 @@ make_ext_inst_with_forward_refs_khr(Module& module, uint32_t result_type_id,
 
 // ── Extension: EXT (DemoteToHelperInvocation) ─────────────────────
 
-
 /**
  * @brief Create OpDemoteToHelperInvocation.
  * Layout: [wc]
@@ -9236,31 +9231,6 @@ make_demote_to_helper_invocation_ext(Module& module)
 {
     constexpr uint16_t wc = 1;
     return make_instruction(module, wc, spv::Op::OpDemoteToHelperInvocation);
-}
-// ── Extension: EXT (MeshShading/Rotate) ───────────────────────────
-
-
-/**
- * @brief Create OpGroupNonUniformRotateKHR (EXT-capable variant).
- * Layout: [wc, result_type, result, scope, value, group_size, cluster_size]
- * Same as KHR but uses SplitBarrierEXT capability.
- */
-std::unique_ptr<Instruction>
-make_group_non_uniform_rotate_ext(Module& module, uint32_t result_type_id,
-                                  uint32_t scope_id, uint32_t value_id,
-                                  uint32_t group_size_id,
-                                  uint32_t cluster_size_id)
-{
-    constexpr uint16_t wc = 7;
-    std::unique_ptr<Instruction> inst = make_instruction(
-        module, wc, spv::Op::OpGroupNonUniformRotateKHR);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = scope_id;
-    inst->words()[4] = value_id;
-    inst->words()[5] = group_size_id;
-    inst->words()[6] = cluster_size_id;
-    inst->set_type_id(result_type_id);
-    return inst;
 }
 
 } // namespace spirv_rewriter

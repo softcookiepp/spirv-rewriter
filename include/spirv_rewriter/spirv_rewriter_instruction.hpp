@@ -5317,17 +5317,6 @@ make_ext_inst_with_forward_refs_khr(Module& module, uint32_t result_type_id,
 std::unique_ptr<Instruction>
 make_demote_to_helper_invocation_ext(Module& module);
 
-// ── Extension: EXT (MeshShading/Rotate aliases) ───────────────────
-std::unique_ptr<Instruction>
-make_emit_mesh_tasks_ext(Module& module, uint32_t group_size_x_id,
-                         uint32_t group_size_y_id, uint32_t group_size_z_id,
-                         uint32_t payload_id);
-std::unique_ptr<Instruction>
-make_group_non_uniform_rotate_ext(Module& module, uint32_t result_type_id,
-                                  uint32_t scope_id, uint32_t value_id,
-                                  uint32_t group_size_id,
-                                  uint32_t cluster_size_id);
-
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
