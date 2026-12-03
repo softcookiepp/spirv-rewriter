@@ -5591,6 +5591,287 @@ make_subgroup_matrix_multiply_accumulate_inTEL(Module& module,
                                                uint32_t matrix_b_id,
                                                uint32_t matrix_c_id);
 
+// ── Extension: INTEL (SubgroupAvcMotionEstimation) ──────────────
+std::unique_ptr<Instruction>
+make_avc_mce_convert_to_ime_payload_inTEL(Module& module,
+                                          uint32_t result_type_id,
+                                          uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_convert_to_ime_result_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_convert_to_ref_payload_inTEL(Module& module,
+                                          uint32_t result_type_id,
+                                          uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_convert_to_ref_result_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_convert_to_sic_payload_inTEL(Module& module,
+                                          uint32_t result_type_id,
+                                          uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_convert_to_sic_result_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_motion_vectors_inTEL(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_inter_distortions_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_best_inter_distortions_inTEL(Module& module,
+                                              uint32_t result_type_id,
+                                              uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_inter_major_shape_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_inter_minor_shape_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_inter_directions_inTEL(Module& module,
+                                        uint32_t result_type_id,
+                                        uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_inter_motion_vector_count_inTEL(Module& module,
+                                                 uint32_t result_type_id,
+                                                 uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_inter_reference_ids_inTEL(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_convert_to_mce_payload_inTEL(Module& module,
+                                          uint32_t result_type_id,
+                                          uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_convert_to_mce_result_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_convert_to_mce_payload_inTEL(Module& module,
+                                          uint32_t result_type_id,
+                                          uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_convert_to_mce_result_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_get_single_reference_streamin_inTEL(Module& module,
+                                                 uint32_t result_type_id,
+                                                 uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_get_dual_reference_streamin_inTEL(Module& module,
+                                               uint32_t result_type_id,
+                                               uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_strip_single_reference_streamout_inTEL(Module& module,
+                                                    uint32_t result_type_id,
+                                                    uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_strip_dual_reference_streamout_inTEL(Module& module,
+                                                  uint32_t result_type_id,
+                                                  uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_get_truncated_search_indication_inTEL(Module& module,
+                                                   uint32_t result_type_id,
+                                                   uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_get_unidirectional_early_search_termination_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_get_weighting_pattern_minimum_motion_vector_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_get_weighting_pattern_minimum_distortion_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ref_convert_to_mce_payload_inTEL(Module& module,
+                                          uint32_t result_type_id,
+                                          uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ref_convert_to_mce_result_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_initialize_inTEL(Module& module, uint32_t result_type_id,
+                              uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_set_bilinear_filter_enable_inTEL(Module& module,
+                                              uint32_t result_type_id,
+                                              uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_get_ipe_luma_shape_inTEL(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_get_best_ipe_luma_distortion_inTEL(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_get_best_ipe_chroma_distortion_inTEL(Module& module,
+                                                  uint32_t result_type_id,
+                                                  uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_get_packed_ipe_luma_modes_inTEL(Module& module,
+                                             uint32_t result_type_id,
+                                             uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_get_ipe_chroma_mode_inTEL(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_get_packed_skc_luma_count_threshold_inTEL(Module& module,
+                                                       uint32_t result_type_id,
+                                                       uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_get_packed_skc_luma_sum_threshold_inTEL(Module& module,
+                                                     uint32_t result_type_id,
+                                                     uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_get_inter_raw_sads_inTEL(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_inter_base_multi_reference_penalty_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param1_id,
+    uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_avc_mce_set_inter_base_multi_reference_penalty_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param1_id,
+    uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_inter_shape_penalty_inTEL(Module& module,
+                                                   uint32_t result_type_id,
+                                                   uint32_t param1_id,
+                                                   uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_avc_mce_set_inter_shape_penalty_inTEL(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t param1_id,
+                                           uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_inter_direction_penalty_inTEL(Module& module,
+                                                       uint32_t result_type_id,
+                                                       uint32_t param1_id,
+                                                       uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_avc_mce_set_inter_direction_penalty_inTEL(Module& module,
+                                               uint32_t result_type_id,
+                                               uint32_t param1_id,
+                                               uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_intra_luma_shape_penalty_inTEL(Module& module,
+                                                        uint32_t result_type_id,
+                                                        uint32_t param1_id,
+                                                        uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_inter_motion_vector_cost_table_inTEL(Module& module,
+                                                              uint32_t result_type_id,
+                                                              uint32_t param1_id,
+                                                              uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_intra_luma_mode_penalty_inTEL(Module& module,
+                                                       uint32_t result_type_id,
+                                                       uint32_t param1_id,
+                                                       uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_avc_mce_set_source_interlaced_field_polarity_inTEL(Module& module,
+                                                        uint32_t result_type_id,
+                                                        uint32_t param1_id,
+                                                        uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_avc_mce_set_single_reference_interlaced_field_polarity_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param1_id,
+    uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_ime_ref_window_size_inTEL(Module& module, uint32_t result_type_id,
+                               uint32_t param1_id, uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_ime_set_max_motion_vector_count_inTEL(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t param1_id,
+                                           uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_ime_set_early_search_termination_threshold_inTEL(Module& module,
+                                                      uint32_t result_type_id,
+                                                      uint32_t param1_id,
+                                                      uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_ime_set_weighted_sad_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t param1_id, uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_ime_get_streamout_single_reference_major_shape_motion_vectors_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param1_id,
+    uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_ime_get_streamout_single_reference_major_shape_distortions_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param1_id,
+    uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_ime_get_streamout_single_reference_major_shape_reference_ids_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param1_id,
+    uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_ime_get_border_reached_inTEL(Module& module, uint32_t result_type_id,
+                                  uint32_t param1_id, uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_sic_get_motion_vector_mask_inTEL(Module& module, uint32_t result_type_id,
+                                      uint32_t param1_id, uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_sic_set_intra_luma_shape_penalty_inTEL(Module& module,
+                                            uint32_t result_type_id,
+                                            uint32_t param1_id,
+                                            uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_sic_set_intra_chroma_mode_cost_function_inTEL(Module& module,
+                                                   uint32_t result_type_id,
+                                                   uint32_t param1_id,
+                                                   uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_sic_set_skc_forward_transform_enable_inTEL(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t param1_id,
+                                                uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_sic_set_block_based_raw_skip_sad_inTEL(Module& module,
+                                            uint32_t result_type_id,
+                                            uint32_t param1_id,
+                                            uint32_t param2_id);
+std::unique_ptr<Instruction>
+make_sic_evaluate_ipe_inTEL(Module& module, uint32_t result_type_id,
+                            uint32_t param1_id, uint32_t param2_id);
+
+// ── Extension: INTEL (ConditionalSpecConstants) ──────────────────
+std::unique_ptr<Instruction>
+make_conditional_extension_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t extension_id);
+std::unique_ptr<Instruction>
+make_conditional_entry_point_inTEL(Module& module, uint32_t result_type_id,
+                                   uint32_t entry_point_id,
+                                   uint32_t name_id);
+std::unique_ptr<Instruction>
+make_conditional_capability_inTEL(Module& module, uint32_t result_type_id,
+                                  uint32_t capability_id);
+std::unique_ptr<Instruction>
+make_conditional_copy_object_inTEL(Module& module, uint32_t result_type_id,
+                                   uint32_t condition_id,
+                                   uint32_t true_value_id,
+                                   uint32_t false_value_id);
+
+// ── Extension: INTEL (VMEImage) ──────────────────────────────────
+std::unique_ptr<Instruction>
+make_vme_image_inTEL(Module& module, uint32_t result_type_id,
+                     uint32_t image_type_id, uint32_t sampler_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP

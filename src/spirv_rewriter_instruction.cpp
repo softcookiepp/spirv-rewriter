@@ -10095,4 +10095,283 @@ make_subgroup_matrix_multiply_accumulate_inTEL(Module& module,
     return inst;
 }
 
+// ── Extension: INTEL (SubgroupAvcMotionEstimation) ─────────────────
+// Most AVC ops share layout: [wc, result_type, result, payload] or
+// [wc, result_type, result, param1, param2]
+
+/**
+ * @brief Helper for 3-operand AVC motion estimation ops.
+ * Layout: [wc, result_type, result, payload_id]
+ */
+static std::unique_ptr<Instruction>
+make_intel_avc_mce_3operand(Module& module, spv::Op opcode,
+                            uint32_t result_type_id, uint32_t payload_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = payload_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Helper for 4-operand AVC motion estimation ops.
+ * Layout: [wc, result_type, result, param1_id, param2_id]
+ */
+static std::unique_ptr<Instruction>
+make_intel_avc_mce_4operand(Module& module, spv::Op opcode,
+                            uint32_t result_type_id,
+                            uint32_t param1_id, uint32_t param2_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = param1_id;
+    inst->words()[4] = param2_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+#define INTEL_AVC_MCE_3(name, opcode) \
+std::unique_ptr<Instruction> \
+make_##name(Module& module, uint32_t result_type_id, \
+            uint32_t payload_id) \
+{ \
+    return make_intel_avc_mce_3operand(module, spv::Op::Op##opcode, \
+        result_type_id, payload_id); \
+}
+
+#define INTEL_AVC_MCE_4(name, opcode) \
+std::unique_ptr<Instruction> \
+make_##name(Module& module, uint32_t result_type_id, \
+            uint32_t param1_id, uint32_t param2_id) \
+{ \
+    return make_intel_avc_mce_4operand(module, spv::Op::Op##opcode, \
+        result_type_id, param1_id, param2_id); \
+}
+
+// MCE payload/result conversion
+INTEL_AVC_MCE_3(avc_mce_convert_to_ime_payload_inTEL,
+                SubgroupAvcMceConvertToImePayloadINTEL)
+INTEL_AVC_MCE_3(avc_mce_convert_to_ime_result_inTEL,
+                SubgroupAvcMceConvertToImeResultINTEL)
+INTEL_AVC_MCE_3(avc_mce_convert_to_ref_payload_inTEL,
+                SubgroupAvcMceConvertToRefPayloadINTEL)
+INTEL_AVC_MCE_3(avc_mce_convert_to_ref_result_inTEL,
+                SubgroupAvcMceConvertToRefResultINTEL)
+INTEL_AVC_MCE_3(avc_mce_convert_to_sic_payload_inTEL,
+                SubgroupAvcMceConvertToSicPayloadINTEL)
+INTEL_AVC_MCE_3(avc_mce_convert_to_sic_result_inTEL,
+                SubgroupAvcMceConvertToSicResultINTEL)
+INTEL_AVC_MCE_3(avc_mce_get_motion_vectors_inTEL,
+                SubgroupAvcMceGetMotionVectorsINTEL)
+INTEL_AVC_MCE_3(avc_mce_get_inter_distortions_inTEL,
+                SubgroupAvcMceGetInterDistortionsINTEL)
+INTEL_AVC_MCE_3(avc_mce_get_best_inter_distortions_inTEL,
+                SubgroupAvcMceGetBestInterDistortionsINTEL)
+INTEL_AVC_MCE_3(avc_mce_get_inter_major_shape_inTEL,
+                SubgroupAvcMceGetInterMajorShapeINTEL)
+INTEL_AVC_MCE_3(avc_mce_get_inter_minor_shape_inTEL,
+                SubgroupAvcMceGetInterMinorShapeINTEL)
+INTEL_AVC_MCE_3(avc_mce_get_inter_directions_inTEL,
+                SubgroupAvcMceGetInterDirectionsINTEL)
+INTEL_AVC_MCE_3(avc_mce_get_inter_motion_vector_count_inTEL,
+                SubgroupAvcMceGetInterMotionVectorCountINTEL)
+INTEL_AVC_MCE_3(avc_mce_get_inter_reference_ids_inTEL,
+                SubgroupAvcMceGetInterReferenceIdsINTEL)
+
+// IMCE payload/result conversion
+INTEL_AVC_MCE_3(avc_ime_convert_to_mce_payload_inTEL,
+                SubgroupAvcImeConvertToMcePayloadINTEL)
+INTEL_AVC_MCE_3(avc_ime_convert_to_mce_result_inTEL,
+                SubgroupAvcImeConvertToMceResultINTEL)
+
+// IME payload/result conversion
+INTEL_AVC_MCE_3(avc_sic_convert_to_mce_payload_inTEL,
+                SubgroupAvcSicConvertToMcePayloadINTEL)
+INTEL_AVC_MCE_3(avc_sic_convert_to_mce_result_inTEL,
+                SubgroupAvcSicConvertToMceResultINTEL)
+
+// IME stream operations
+INTEL_AVC_MCE_3(avc_ime_get_single_reference_streamin_inTEL,
+                SubgroupAvcImeGetSingleReferenceStreaminINTEL)
+INTEL_AVC_MCE_3(avc_ime_get_dual_reference_streamin_inTEL,
+                SubgroupAvcImeGetDualReferenceStreaminINTEL)
+INTEL_AVC_MCE_3(avc_ime_strip_single_reference_streamout_inTEL,
+                SubgroupAvcImeStripSingleReferenceStreamoutINTEL)
+INTEL_AVC_MCE_3(avc_ime_strip_dual_reference_streamout_inTEL,
+                SubgroupAvcImeStripDualReferenceStreamoutINTEL)
+INTEL_AVC_MCE_3(avc_ime_get_truncated_search_indication_inTEL,
+                SubgroupAvcImeGetTruncatedSearchIndicationINTEL)
+INTEL_AVC_MCE_3(avc_ime_get_unidirectional_early_search_termination_inTEL,
+                SubgroupAvcImeGetUnidirectionalEarlySearchTerminationINTEL)
+INTEL_AVC_MCE_3(avc_ime_get_weighting_pattern_minimum_motion_vector_inTEL,
+                SubgroupAvcImeGetWeightingPatternMinimumMotionVectorINTEL)
+INTEL_AVC_MCE_3(avc_ime_get_weighting_pattern_minimum_distortion_inTEL,
+                SubgroupAvcImeGetWeightingPatternMinimumDistortionINTEL)
+
+// REF conversion
+INTEL_AVC_MCE_3(avc_ref_convert_to_mce_payload_inTEL,
+                SubgroupAvcRefConvertToMcePayloadINTEL)
+INTEL_AVC_MCE_3(avc_ref_convert_to_mce_result_inTEL,
+                SubgroupAvcRefConvertToMceResultINTEL)
+
+// SIC operations
+INTEL_AVC_MCE_3(avc_sic_initialize_inTEL, SubgroupAvcSicInitializeINTEL)
+INTEL_AVC_MCE_3(avc_sic_set_bilinear_filter_enable_inTEL,
+                SubgroupAvcSicSetBilinearFilterEnableINTEL)
+INTEL_AVC_MCE_3(avc_sic_get_ipe_luma_shape_inTEL,
+                SubgroupAvcSicGetIpeLumaShapeINTEL)
+INTEL_AVC_MCE_3(avc_sic_get_best_ipe_luma_distortion_inTEL,
+                SubgroupAvcSicGetBestIpeLumaDistortionINTEL)
+INTEL_AVC_MCE_3(avc_sic_get_best_ipe_chroma_distortion_inTEL,
+                SubgroupAvcSicGetBestIpeChromaDistortionINTEL)
+INTEL_AVC_MCE_3(avc_sic_get_packed_ipe_luma_modes_inTEL,
+                SubgroupAvcSicGetPackedIpeLumaModesINTEL)
+INTEL_AVC_MCE_3(avc_sic_get_ipe_chroma_mode_inTEL,
+                SubgroupAvcSicGetIpeChromaModeINTEL)
+INTEL_AVC_MCE_3(avc_sic_get_packed_skc_luma_count_threshold_inTEL,
+                SubgroupAvcSicGetPackedSkcLumaCountThresholdINTEL)
+INTEL_AVC_MCE_3(avc_sic_get_packed_skc_luma_sum_threshold_inTEL,
+                SubgroupAvcSicGetPackedSkcLumaSumThresholdINTEL)
+INTEL_AVC_MCE_3(avc_sic_get_inter_raw_sads_inTEL,
+                SubgroupAvcSicGetInterRawSadsINTEL)
+
+// MCE penalty ops (4 operands)
+INTEL_AVC_MCE_4(avc_mce_get_default_inter_base_multi_reference_penalty_inTEL,
+                SubgroupAvcMceGetDefaultInterBaseMultiReferencePenaltyINTEL)
+INTEL_AVC_MCE_4(avc_mce_set_inter_base_multi_reference_penalty_inTEL,
+                SubgroupAvcMceSetInterBaseMultiReferencePenaltyINTEL)
+INTEL_AVC_MCE_4(avc_mce_get_default_inter_shape_penalty_inTEL,
+                SubgroupAvcMceGetDefaultInterShapePenaltyINTEL)
+INTEL_AVC_MCE_4(avc_mce_set_inter_shape_penalty_inTEL,
+                SubgroupAvcMceSetInterShapePenaltyINTEL)
+INTEL_AVC_MCE_4(avc_mce_get_default_inter_direction_penalty_inTEL,
+                SubgroupAvcMceGetDefaultInterDirectionPenaltyINTEL)
+INTEL_AVC_MCE_4(avc_mce_set_inter_direction_penalty_inTEL,
+                SubgroupAvcMceSetInterDirectionPenaltyINTEL)
+INTEL_AVC_MCE_4(avc_mce_get_default_intra_luma_shape_penalty_inTEL,
+                SubgroupAvcMceGetDefaultIntraLumaShapePenaltyINTEL)
+INTEL_AVC_MCE_4(avc_mce_get_default_inter_motion_vector_cost_table_inTEL,
+                SubgroupAvcMceGetDefaultInterMotionVectorCostTableINTEL)
+INTEL_AVC_MCE_4(avc_mce_get_default_intra_luma_mode_penalty_inTEL,
+                SubgroupAvcMceGetDefaultIntraLumaModePenaltyINTEL)
+INTEL_AVC_MCE_4(avc_mce_set_source_interlaced_field_polarity_inTEL,
+                SubgroupAvcMceSetSourceInterlacedFieldPolarityINTEL)
+INTEL_AVC_MCE_4(avc_mce_set_single_reference_interlaced_field_polarity_inTEL,
+                SubgroupAvcMceSetSingleReferenceInterlacedFieldPolarityINTEL)
+
+// IME ops (4 operands)
+INTEL_AVC_MCE_4(ime_ref_window_size_inTEL,
+                SubgroupAvcImeRefWindowSizeINTEL)
+INTEL_AVC_MCE_4(ime_set_max_motion_vector_count_inTEL,
+                SubgroupAvcImeSetMaxMotionVectorCountINTEL)
+INTEL_AVC_MCE_4(ime_set_early_search_termination_threshold_inTEL,
+                SubgroupAvcImeSetEarlySearchTerminationThresholdINTEL)
+INTEL_AVC_MCE_4(ime_set_weighted_sad_inTEL,
+                SubgroupAvcImeSetWeightedSadINTEL)
+INTEL_AVC_MCE_4(ime_get_streamout_single_reference_major_shape_motion_vectors_inTEL,
+                SubgroupAvcImeGetStreamoutSingleReferenceMajorShapeMotionVectorsINTEL)
+INTEL_AVC_MCE_4(ime_get_streamout_single_reference_major_shape_distortions_inTEL,
+                SubgroupAvcImeGetStreamoutSingleReferenceMajorShapeDistortionsINTEL)
+INTEL_AVC_MCE_4(ime_get_streamout_single_reference_major_shape_reference_ids_inTEL,
+                SubgroupAvcImeGetStreamoutSingleReferenceMajorShapeReferenceIdsINTEL)
+INTEL_AVC_MCE_4(ime_get_border_reached_inTEL,
+                SubgroupAvcImeGetBorderReachedINTEL)
+
+// SIC ops (4 operands)
+INTEL_AVC_MCE_4(sic_get_motion_vector_mask_inTEL,
+                SubgroupAvcSicGetMotionVectorMaskINTEL)
+INTEL_AVC_MCE_4(sic_set_intra_luma_shape_penalty_inTEL,
+                SubgroupAvcSicSetIntraLumaShapePenaltyINTEL)
+INTEL_AVC_MCE_4(sic_set_intra_chroma_mode_cost_function_inTEL,
+                SubgroupAvcSicSetIntraChromaModeCostFunctionINTEL)
+INTEL_AVC_MCE_4(sic_set_skc_forward_transform_enable_inTEL,
+                SubgroupAvcSicSetSkcForwardTransformEnableINTEL)
+INTEL_AVC_MCE_4(sic_set_block_based_raw_skip_sad_inTEL,
+                SubgroupAvcSicSetBlockBasedRawSkipSadINTEL)
+INTEL_AVC_MCE_4(sic_evaluate_ipe_inTEL,
+                SubgroupAvcSicEvaluateIpeINTEL)
+
+#undef INTEL_AVC_MCE_3
+#undef INTEL_AVC_MCE_4
+
+// ── Extension: INTEL (ConditionalSpecConstants) ─────────────────────
+
+std::unique_ptr<Instruction>
+make_conditional_extension_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t extension_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConditionalExtensionINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = extension_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_conditional_entry_point_inTEL(Module& module, uint32_t result_type_id,
+                                   uint32_t entry_point_id,
+                                   uint32_t name_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConditionalEntryPointINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = entry_point_id;
+    inst->words()[4] = name_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_conditional_capability_inTEL(Module& module, uint32_t result_type_id,
+                                  uint32_t capability_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConditionalCapabilityINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = capability_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_conditional_copy_object_inTEL(Module& module, uint32_t result_type_id,
+                                   uint32_t condition_id,
+                                   uint32_t true_value_id,
+                                   uint32_t false_value_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConditionalCopyObjectINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = condition_id;
+    inst->words()[4] = true_value_id;
+    inst->words()[5] = false_value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: INTEL (VME Image) ───────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_vme_image_inTEL(Module& module, uint32_t result_type_id,
+                     uint32_t image_type_id, uint32_t sampler_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpVmeImageINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = image_type_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 } // namespace spirv_rewriter

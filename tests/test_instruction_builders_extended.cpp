@@ -2991,3 +2991,109 @@ TEST(BuilderExt, MakeSubgroup2DBlockStoreINTEL)
     EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroup2DBlockStoreINTEL);
     mod->insert(mod->end(), std::move(inst));
 }
+
+// ── Extension: INTEL (AvcMotionEstimation) ──────────────────────────
+
+TEST(BuilderExt, MakeAvcMceConvertToImePayloadINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto payload = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_avc_mce_convert_to_ime_payload_inTEL(
+        *mod, int_type->result_id(), payload->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupAvcMceConvertToImePayloadINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeAvcMceGetMotionVectorsINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto payload = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_avc_mce_get_motion_vectors_inTEL(
+        *mod, int_type->result_id(), payload->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupAvcMceGetMotionVectorsINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeAvcMceSetInterBaseMultiReferencePenaltyINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto p1 = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto p2 = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_avc_mce_set_inter_base_multi_reference_penalty_inTEL(
+        *mod, int_type->result_id(), p1->result_id(), p2->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(),
+        spv::Op::OpSubgroupAvcMceSetInterBaseMultiReferencePenaltyINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeAvcSicInitializeINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto payload = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_avc_sic_initialize_inTEL(
+        *mod, int_type->result_id(), payload->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupAvcSicInitializeINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeConditionalExtensionINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto ext = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_conditional_extension_inTEL(
+        *mod, int_type->result_id(), ext->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpConditionalExtensionINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeConditionalCopyObjectINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto cond = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto tv = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto fv = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto inst = spirv_rewriter::make_conditional_copy_object_inTEL(
+        *mod, int_type->result_id(), cond->result_id(),
+        tv->result_id(), fv->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpConditionalCopyObjectINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeVmeImageINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto vme_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto img_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto sampler = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_vme_image_inTEL(
+        *mod, vme_type->result_id(), img_type->result_id(), sampler->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpVmeImageINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
