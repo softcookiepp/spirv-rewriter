@@ -541,7 +541,7 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | OpCompositeExtractCoopMatQCOM (4541) | ❌ |
 | OpImageGatherQCOM (4545) | ❌ |
 
-### KHR (8 of 94)
+### KHR (47 of 94)
 
 | Opcode | Builder |
 |---|---|
@@ -671,13 +671,13 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | VALVE | 3 | 3 | 100% |
 | GOOGLE | 2 | 2 | 100% |
 | QCOM | 17 | 16 | 94% |
-| KHR | 94 | 8 | 9% |
+| KHR | 94 | 47 | 50% |
 | AMDX | 17 | 17 | 100% |
 | ARM | 11 | 11 | 100% |
 | NV | 107 | 25 | 23% |
 | INTEL | 275 | 1 | 0.4% |
 | EXT | 74 | 0 | 0% |
-| **TOTAL** | **975** | **516** | **53%** |
+| **TOTAL** | **975** | **555** | **57%** |
 
 ## How to find builder names
 
