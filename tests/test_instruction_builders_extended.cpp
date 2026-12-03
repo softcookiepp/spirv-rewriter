@@ -3317,3 +3317,72 @@ TEST(BuilderExt, MakeArbitraryFloatAtan2INTEL)
     EXPECT_EQ(inst->opcode(), spv::Op::OpArbitraryFloatATan2INTEL);
     mod->insert(mod->end(), std::move(inst));
 }
+
+// ── Extension: QCOM (ImageGather + SampleWeighted) ─────────────────
+
+TEST(BuilderExt, MakeImageGatherQCOM)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto vec4_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto sampled_img = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto coords = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto comp = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto mode = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_image_gather_qcom(
+        *mod, vec4_type->result_id(), sampled_img->result_id(),
+        coords->result_id(), comp->result_id(), mode->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpImageGatherQCOM);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeImageSampleWeightedQCOM)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto float_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto texture = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto coords = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto weights = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto inst = spirv_rewriter::make_image_sample_weighted_qcom(
+        *mod, float_type->result_id(), texture->result_id(),
+        coords->result_id(), weights->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpImageSampleWeightedQCOM);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+// ── Extension: NV (TensorAddressing continued) ─────────────────────
+
+TEST(BuilderExt, MakeTensorViewSetDimensionNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto view = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto dim = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_tensor_view_set_dimension_nv(
+        *mod, int_type->result_id(), 100u, view->result_id(), dim->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpTensorViewSetDimensionNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeTensorLayoutSetClampValueNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto layout = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto value = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_tensor_layout_set_clamp_value_nv(
+        *mod, int_type->result_id(), 100u, layout->result_id(), value->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpTensorLayoutSetClampValueNV);
+    mod->insert(mod->end(), std::move(inst));
+}

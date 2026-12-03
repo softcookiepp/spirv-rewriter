@@ -6300,6 +6300,43 @@ make_sic_configure_ipe_luma_chroma_inTEL(Module& module,
                                          uint32_t ur_corner_id,
                                          uint32_t payload_id);
 
+// ── Extension: QCOM (ImageGather + SampleWeighted) ───────────────
+std::unique_ptr<Instruction>
+make_image_gather_qcom(Module& module, uint32_t result_type_id,
+                       uint32_t sampled_img_id, uint32_t coords_id,
+                       uint32_t component_id, uint32_t mode_id);
+std::unique_ptr<Instruction>
+make_image_sample_weighted_qcom(Module& module, uint32_t result_type_id,
+                                uint32_t texture_id, uint32_t coords_id,
+                                uint32_t weights_id);
+
+// ── Extension: NV (TensorAddressing continued) ───────────────────
+std::unique_ptr<Instruction>
+make_tensor_layout_set_clamp_value_nv(Module& module, uint32_t result_type_id,
+                                      uint32_t result_id,
+                                      uint32_t tensor_layout_id,
+                                      uint32_t value_id);
+std::unique_ptr<Instruction>
+make_tensor_layout_set_block_size_nv(Module& module, uint32_t result_type_id,
+                                     uint32_t result_id,
+                                     uint32_t tensor_layout_id,
+                                     uint32_t block_size_id);
+std::unique_ptr<Instruction>
+make_tensor_view_set_dimension_nv(Module& module, uint32_t result_type_id,
+                                  uint32_t result_id,
+                                  uint32_t tensor_view_id,
+                                  uint32_t dim_id);
+std::unique_ptr<Instruction>
+make_tensor_view_set_stride_nv(Module& module, uint32_t result_type_id,
+                               uint32_t result_id,
+                               uint32_t tensor_view_id,
+                               uint32_t stride_id);
+std::unique_ptr<Instruction>
+make_tensor_layout_slice_nv(Module& module, uint32_t result_type_id,
+                            uint32_t result_id,
+                            uint32_t tensor_layout_id,
+                            uint32_t operands_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP

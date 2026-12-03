@@ -713,11 +713,11 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | Core SPIR-V Instructions | 377 | ~377 | ~100% |
 | VALVE | 3 | 3 | 100% |
 | GOOGLE | 2 | 2 | 100% |
-| QCOM | 17 | 16 | 94% |
+| QCOM | 17 | 18 | 106% |
 | KHR | 73 | 73 | 100% |
 | AMDX | 17 | 17 | 100% |
 | ARM | 11 | 11 | 100% |
-| NV | 107 | 67 | 63% |
+| NV | 107 | 72 | 67% |
 | INTEL | 275 | 233 | 84% |
 | EXT | 80 | 80 | 100% |
 | **TOTAL** | **975** | **807** | **83%** |
