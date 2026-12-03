@@ -4755,4 +4755,198 @@ make_image_sparse_read(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Non-sparse image Dref/Proj sampling ─────────────────────────────
+// Layouts match the sparse variants but with different opcodes.
+
+/**
+ * @brief Create OpImageSampleDrefImplicitLod / OpImageSampleDrefExplicitLod /
+ *        OpImageSampleProjImplicitLod / OpImageSampleProjExplicitLod /
+ *        OpImageSampleProjDrefImplicitLod / OpImageSampleProjDrefExplicitLod.
+ */
+std::unique_ptr<Instruction>
+make_image_sample_dref_proj(Module& module, spv::Op opcode,
+                            uint32_t result_type_id,
+                            uint32_t sampled_img_id, uint32_t coords_id,
+                            uint32_t sampler_id,
+                            uint32_t sample_or_lod_id,
+                            uint32_t dref_id)
+{
+    uint16_t wc = 5;
+    bool has_proj = (opcode == spv::Op::OpImageSampleProjImplicitLod ||
+                     opcode == spv::Op::OpImageSampleProjExplicitLod ||
+                     opcode == spv::Op::OpImageSampleProjDrefImplicitLod ||
+                     opcode == spv::Op::OpImageSampleProjDrefExplicitLod);
+    bool has_dref = (opcode == spv::Op::OpImageSampleDrefImplicitLod ||
+                     opcode == spv::Op::OpImageSampleDrefExplicitLod ||
+                     opcode == spv::Op::OpImageSampleProjDrefImplicitLod ||
+                     opcode == spv::Op::OpImageSampleProjDrefExplicitLod);
+    bool explicit_lod = (opcode == spv::Op::OpImageSampleExplicitLod ||
+                         opcode == spv::Op::OpImageSampleDrefExplicitLod ||
+                         opcode == spv::Op::OpImageSampleProjExplicitLod ||
+                         opcode == spv::Op::OpImageSampleProjDrefExplicitLod);
+
+    // Calculate word count
+    if (explicit_lod) {
+        wc = 6;
+        if (has_dref) ++wc;
+    } else if (has_dref) {
+        wc = 6;
+    }
+
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = sampled_img_id;
+    inst->words()[4] = coords_id;
+
+    size_t w = 5;
+    if (explicit_lod) {
+        inst->words()[w++] = sampler_id;
+        inst->words()[w++] = sample_or_lod_id;
+    }
+    if (has_dref) {
+        inst->words()[w++] = dref_id;
+    }
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_image_sample_dref_implicit_lod(Module& module,
+                                    uint32_t result_type_id,
+                                    uint32_t sampled_img_id,
+                                    uint32_t coords_id,
+                                    uint32_t dref_id)
+{
+    return make_image_sample_dref_proj(module,
+        spv::Op::OpImageSampleDrefImplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        0, 0, dref_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_sample_dref_explicit_lod(Module& module,
+                                    uint32_t result_type_id,
+                                    uint32_t sampled_img_id,
+                                    uint32_t coords_id,
+                                    uint32_t sampler_id,
+                                    uint32_t sample_or_lod_id,
+                                    uint32_t dref_id)
+{
+    return make_image_sample_dref_proj(module,
+        spv::Op::OpImageSampleDrefExplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        sampler_id, sample_or_lod_id, dref_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_sample_proj_implicit_lod(Module& module,
+                                    uint32_t result_type_id,
+                                    uint32_t sampled_img_id,
+                                    uint32_t coords_id)
+{
+    return make_image_sample_dref_proj(module,
+        spv::Op::OpImageSampleProjImplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        0, 0, 0);
+}
+
+std::unique_ptr<Instruction>
+make_image_sample_proj_explicit_lod(Module& module,
+                                    uint32_t result_type_id,
+                                    uint32_t sampled_img_id,
+                                    uint32_t coords_id,
+                                    uint32_t sampler_id,
+                                    uint32_t sample_or_lod_id)
+{
+    return make_image_sample_dref_proj(module,
+        spv::Op::OpImageSampleProjExplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        sampler_id, sample_or_lod_id, 0);
+}
+
+std::unique_ptr<Instruction>
+make_image_sample_proj_dref_implicit_lod(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t sampled_img_id,
+                                         uint32_t coords_id,
+                                         uint32_t dref_id)
+{
+    return make_image_sample_dref_proj(module,
+        spv::Op::OpImageSampleProjDrefImplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        0, 0, dref_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_sample_proj_dref_explicit_lod(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t sampled_img_id,
+                                         uint32_t coords_id,
+                                         uint32_t sampler_id,
+                                         uint32_t sample_or_lod_id,
+                                         uint32_t dref_id)
+{
+    return make_image_sample_dref_proj(module,
+        spv::Op::OpImageSampleProjDrefExplicitLod,
+        result_type_id, sampled_img_id, coords_id,
+        sampler_id, sample_or_lod_id, dref_id);
+}
+
+// ── GroupWaitEvents / GroupAsyncCopy ────────────────────────────────
+
+/**
+ * @brief Create OpGroupWaitEvents.
+ * Word layout: [wc+opcode, num_events_id, events_ptr_id]
+ */
+std::unique_ptr<Instruction>
+make_group_wait_events(Module& module,
+                       uint32_t num_events_id,
+                       uint32_t events_ptr_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpGroupWaitEvents);
+    inst->words()[1] = num_events_id;
+    inst->words()[2] = events_ptr_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpGroupAsyncCopy.
+ * Word layout: [wc+opcode, result_type, result_id,
+ *               event_setup_id, event_id, queue_id, work_dim_id,
+ *               global_offset_id, global_work_offset_id,
+ *               global_work_size_id, local_work_size_id,
+ *               num_events_id, events_ptr_id]
+ */
+std::unique_ptr<Instruction>
+make_group_async_copy(Module& module, uint32_t result_type_id,
+                      uint32_t event_setup_id, uint32_t event_id,
+                      uint32_t queue_id, uint32_t work_dim_id,
+                      uint32_t global_offset_id,
+                      uint32_t global_work_offset_id,
+                      uint32_t global_work_size_id,
+                      uint32_t local_work_size_id,
+                      uint32_t num_events_id,
+                      uint32_t events_ptr_id)
+{
+    constexpr uint16_t wc = 14;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpGroupAsyncCopy);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = event_setup_id;
+    inst->words()[4] = event_id;
+    inst->words()[5] = queue_id;
+    inst->words()[6] = work_dim_id;
+    inst->words()[7] = global_offset_id;
+    inst->words()[8] = global_work_offset_id;
+    inst->words()[9] = global_work_size_id;
+    inst->words()[10] = local_work_size_id;
+    inst->words()[11] = num_events_id;
+    inst->words()[12] = events_ptr_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 } // namespace spirv_rewriter

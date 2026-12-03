@@ -4040,6 +4040,64 @@ make_image_sparse_read(Module& module, uint32_t result_type_id,
                        uint32_t image_id, uint32_t coords_id,
                        uint32_t sample_or_lod_id);
 
+// ── Non-sparse image Dref/Proj sampling ────────────────────────────
+std::unique_ptr<Instruction>
+make_image_sample_dref_implicit_lod(Module& module,
+                                    uint32_t result_type_id,
+                                    uint32_t sampled_img_id,
+                                    uint32_t coords_id,
+                                    uint32_t dref_id);
+std::unique_ptr<Instruction>
+make_image_sample_dref_explicit_lod(Module& module,
+                                    uint32_t result_type_id,
+                                    uint32_t sampled_img_id,
+                                    uint32_t coords_id,
+                                    uint32_t sampler_id,
+                                    uint32_t sample_or_lod_id,
+                                    uint32_t dref_id);
+std::unique_ptr<Instruction>
+make_image_sample_proj_implicit_lod(Module& module,
+                                    uint32_t result_type_id,
+                                    uint32_t sampled_img_id,
+                                    uint32_t coords_id);
+std::unique_ptr<Instruction>
+make_image_sample_proj_explicit_lod(Module& module,
+                                    uint32_t result_type_id,
+                                    uint32_t sampled_img_id,
+                                    uint32_t coords_id,
+                                    uint32_t sampler_id,
+                                    uint32_t sample_or_lod_id);
+std::unique_ptr<Instruction>
+make_image_sample_proj_dref_implicit_lod(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t sampled_img_id,
+                                         uint32_t coords_id,
+                                         uint32_t dref_id);
+std::unique_ptr<Instruction>
+make_image_sample_proj_dref_explicit_lod(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t sampled_img_id,
+                                         uint32_t coords_id,
+                                         uint32_t sampler_id,
+                                         uint32_t sample_or_lod_id,
+                                         uint32_t dref_id);
+
+// ── GroupWaitEvents / GroupAsyncCopy ───────────────────────────────
+std::unique_ptr<Instruction>
+make_group_wait_events(Module& module,
+                       uint32_t num_events_id,
+                       uint32_t events_ptr_id);
+std::unique_ptr<Instruction>
+make_group_async_copy(Module& module, uint32_t result_type_id,
+                      uint32_t event_setup_id, uint32_t event_id,
+                      uint32_t queue_id, uint32_t work_dim_id,
+                      uint32_t global_offset_id,
+                      uint32_t global_work_offset_id,
+                      uint32_t global_work_size_id,
+                      uint32_t local_work_size_id,
+                      uint32_t num_events_id,
+                      uint32_t events_ptr_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
