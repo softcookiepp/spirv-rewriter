@@ -3504,3 +3504,40 @@ TEST(BuilderExt, MakeCooperativeMatrixStoreTensorNV)
     EXPECT_EQ(inst->opcode(), spv::Op::OpCooperativeMatrixStoreTensorNV);
     mod->insert(mod->end(), std::move(inst));
 }
+
+TEST(BuilderExt, MakeCooperativeVectorLoadNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto memory = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto tensor = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto mem_acc = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_cooperative_vector_load_nv(
+        *mod, int_type->result_id(), 100u, memory->result_id(),
+        tensor->result_id(), mem_acc->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpCooperativeVectorLoadNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeTensorViewSetClipNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto tv = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto dim = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto cv = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto ce = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto ma = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_tensor_view_set_clip_nv(
+        *mod, int_type->result_id(), 200u, tv->result_id(),
+        dim->result_id(), cv->result_id(), ce->result_id(),
+        ma->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 9u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpTensorViewSetClipNV);
+    mod->insert(mod->end(), std::move(inst));
+}

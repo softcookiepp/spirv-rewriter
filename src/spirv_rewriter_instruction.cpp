@@ -11336,6 +11336,33 @@ make_tensor_view_set_stride_nv(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Extension: NV (TensorView clip) ──────────────────────────────
+// OpTensorViewSetClipNV: [wc, result_type, result, tensor_view,
+//   dimension, clamp_value, clamp_enabled, memory_access] — 7 operands
+// Note: dimension is LiteralInteger embedded in the instruction word
+
+std::unique_ptr<Instruction>
+make_tensor_view_set_clip_nv(Module& module, uint32_t result_type_id,
+                             uint32_t result_id,
+                             uint32_t tensor_view_id,
+                             uint32_t dimension_id,
+                             uint32_t clamp_value_id,
+                             uint32_t clamp_enabled_id,
+                             uint32_t memory_access_id)
+{
+    constexpr uint16_t wc = 9;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTensorViewSetClipNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = tensor_view_id;
+    inst->words()[5] = dimension_id;
+    inst->words()[6] = clamp_value_id;
+    inst->words()[7] = clamp_enabled_id;
+    inst->words()[8] = memory_access_id;
+    return inst;
+}
+
 std::unique_ptr<Instruction>
 make_tensor_layout_slice_nv(Module& module, uint32_t result_type_id,
                             uint32_t result_id,
@@ -11419,6 +11446,30 @@ make_cooperative_vector_store_nv(Module& module, uint32_t result_type_id,
     inst->words()[5] = object_id;
     inst->words()[6] = stride_id;
     inst->words()[7] = col_major_id;
+    return inst;
+}
+
+// ── Extension: NV (CooperativeVector load) ────────────────────────
+// OpCooperativeVectorLoadNV: [wc, result_type, result, memory, tensor,
+//   memory_access] — 5 operands, wc=6
+
+std::unique_ptr<Instruction>
+make_cooperative_vector_load_nv(Module& module, uint32_t result_type_id,
+                                uint32_t result_id,
+                                uint32_t memory_id,
+                                uint32_t tensor_id,
+                                uint32_t memory_access_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpCooperativeVectorLoadNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = memory_id;
+    inst->words()[5] = tensor_id;
+    inst->words()[6] = memory_access_id;
+    inst->set_type_id(result_type_id);
     return inst;
 }
 

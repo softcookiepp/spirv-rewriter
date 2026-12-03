@@ -6332,6 +6332,14 @@ make_tensor_view_set_stride_nv(Module& module, uint32_t result_type_id,
                                uint32_t tensor_view_id,
                                uint32_t stride_id);
 std::unique_ptr<Instruction>
+make_tensor_view_set_clip_nv(Module& module, uint32_t result_type_id,
+                             uint32_t result_id,
+                             uint32_t tensor_view_id,
+                             uint32_t dimension_id,
+                             uint32_t clamp_value_id,
+                             uint32_t clamp_enabled_id,
+                             uint32_t memory_access_id);
+std::unique_ptr<Instruction>
 make_tensor_layout_slice_nv(Module& module, uint32_t result_type_id,
                             uint32_t result_id,
                             uint32_t tensor_layout_id,
@@ -6358,6 +6366,10 @@ make_cooperative_vector_store_nv(Module& module, uint32_t result_type_id,
                                  uint32_t result_id, uint32_t pointer_id,
                                  uint32_t object_id, uint32_t stride_id,
                                  uint32_t col_major_id);
+std::unique_ptr<Instruction>
+make_cooperative_vector_load_nv(Module& module, uint32_t result_type_id,
+                                uint32_t result_id, uint32_t memory_id,
+                                uint32_t tensor_id, uint32_t memory_access_id);
 
 // ── Extension: NV (BindlessTexture) ──────────────────────────────
 std::unique_ptr<Instruction>
