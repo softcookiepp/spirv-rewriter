@@ -6337,6 +6337,49 @@ make_tensor_layout_slice_nv(Module& module, uint32_t result_type_id,
                             uint32_t tensor_layout_id,
                             uint32_t operands_id);
 
+// ── Extension: NV (SamplerImageAddressingMode) ───────────────────
+std::unique_ptr<Instruction>
+make_sampler_image_addressing_mode_nv(Module& module, uint32_t bit_width_id);
+
+// ── Extension: NV (CooperativeVector) ────────────────────────────
+std::unique_ptr<Instruction>
+make_cooperative_vector_reduce_sum_accumulate_nv(Module& module,
+                                                 uint32_t result_type_id,
+                                                 uint32_t pointer_id,
+                                                 uint32_t offset_id,
+                                                 uint32_t v_id);
+std::unique_ptr<Instruction>
+make_cooperative_vector_matrix_mul_add_nv(Module& module,
+                                          uint32_t result_type_id,
+                                          uint32_t result_id,
+                                          uint32_t a_id, uint32_t b_id);
+std::unique_ptr<Instruction>
+make_cooperative_vector_store_nv(Module& module, uint32_t result_type_id,
+                                 uint32_t result_id, uint32_t pointer_id,
+                                 uint32_t object_id, uint32_t stride_id,
+                                 uint32_t col_major_id);
+
+// ── Extension: NV (BindlessTexture) ──────────────────────────────
+std::unique_ptr<Instruction>
+make_convert_u_to_image_nv(Module& module, uint32_t result_type_id,
+                           uint32_t result_id, uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_convert_u_to_sampler_nv(Module& module, uint32_t result_type_id,
+                             uint32_t result_id, uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_convert_u_to_sampled_image_nv(Module& module, uint32_t result_type_id,
+                                   uint32_t result_id, uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_convert_image_to_u_nv(Module& module, uint32_t result_type_id,
+                           uint32_t result_id, uint32_t image_id);
+std::unique_ptr<Instruction>
+make_convert_sampler_to_u_nv(Module& module, uint32_t result_type_id,
+                             uint32_t result_id, uint32_t sampler_id);
+std::unique_ptr<Instruction>
+make_convert_sampled_image_to_u_nv(Module& module, uint32_t result_type_id,
+                                   uint32_t result_id,
+                                   uint32_t sampled_image_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP

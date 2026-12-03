@@ -3386,3 +3386,64 @@ TEST(BuilderExt, MakeTensorLayoutSetClampValueNV)
     EXPECT_EQ(inst->opcode(), spv::Op::OpTensorLayoutSetClampValueNV);
     mod->insert(mod->end(), std::move(inst));
 }
+
+// ── Extension: NV (CooperativeVector + BindlessTexture) ────────────
+
+TEST(BuilderExt, MakeCooperativeVectorMatrixMulAddNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto a = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto b = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_cooperative_vector_matrix_mul_add_nv(
+        *mod, int_type->result_id(), 100u, a->result_id(), b->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpCooperativeVectorMatrixMulAddNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeSamplerImageAddressingModeNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto bit_width = spirv_rewriter::make_constant_int(*mod, 32u, 32u);
+    auto inst = spirv_rewriter::make_sampler_image_addressing_mode_nv(
+        *mod, bit_width->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 2u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSamplerImageAddressingModeNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeConvertUToImageNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto float_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto img_type = spirv_rewriter::make_type_image(*mod, float_type->result_id(),
+        spv::Dim::Dim2D, false, false, false);
+    auto operand = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_convert_u_to_image_nv(
+        *mod, img_type->result_id(), 100u, operand->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpConvertUToImageNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeConvertImageToUNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto img = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_convert_image_to_u_nv(
+        *mod, int_type->result_id(), 100u, img->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpConvertImageToUNV);
+    mod->insert(mod->end(), std::move(inst));
+}

@@ -11351,4 +11351,163 @@ make_tensor_layout_slice_nv(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Extension: NV (SamplerImageAddressingMode) ───────────────────
+
+std::unique_ptr<Instruction>
+make_sampler_image_addressing_mode_nv(Module& module, uint32_t bit_width_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+                         spv::Op::OpSamplerImageAddressingModeNV);
+    inst->words()[1] = bit_width_id;
+    return inst;
+}
+
+// ── Extension: NV (CooperativeVector) ────────────────────────────
+// Layout: [wc, result_type, result, param1, param2, ...]
+
+std::unique_ptr<Instruction>
+make_cooperative_vector_reduce_sum_accumulate_nv(Module& module,
+                                                 uint32_t result_type_id,
+                                                 uint32_t pointer_id,
+                                                 uint32_t offset_id,
+                                                 uint32_t v_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpCooperativeVectorReduceSumAccumulateNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = pointer_id;
+    inst->words()[4] = offset_id;
+    inst->words()[5] = v_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_cooperative_vector_matrix_mul_add_nv(Module& module,
+                                          uint32_t result_type_id,
+                                          uint32_t result_id,
+                                          uint32_t a_id, uint32_t b_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+                         spv::Op::OpCooperativeVectorMatrixMulAddNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = a_id;
+    inst->words()[5] = b_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_cooperative_vector_store_nv(Module& module, uint32_t result_type_id,
+                                 uint32_t result_id,
+                                 uint32_t pointer_id,
+                                 uint32_t object_id,
+                                 uint32_t stride_id,
+                                 uint32_t col_major_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpCooperativeVectorStoreNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = pointer_id;
+    inst->words()[5] = object_id;
+    inst->words()[6] = stride_id;
+    inst->words()[7] = col_major_id;
+    return inst;
+}
+
+// ── Extension: NV (BindlessTexture) ──────────────────────────────
+// All ConvertUTo/SampleToU ops share layout: [wc, result_type, result, operand]
+
+std::unique_ptr<Instruction>
+make_convert_u_to_image_nv(Module& module, uint32_t result_type_id,
+                           uint32_t result_id, uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertUToImageNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_convert_u_to_sampler_nv(Module& module, uint32_t result_type_id,
+                             uint32_t result_id, uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertUToSamplerNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_convert_u_to_sampled_image_nv(Module& module, uint32_t result_type_id,
+                                   uint32_t result_id, uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertUToSampledImageNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_convert_image_to_u_nv(Module& module, uint32_t result_type_id,
+                           uint32_t result_id, uint32_t image_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertImageToUNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = image_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_convert_sampler_to_u_nv(Module& module, uint32_t result_type_id,
+                             uint32_t result_id, uint32_t sampler_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertSamplerToUNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = sampler_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_convert_sampled_image_to_u_nv(Module& module, uint32_t result_type_id,
+                                   uint32_t result_id,
+                                   uint32_t sampled_image_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertSampledImageToUNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = sampled_image_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 } // namespace spirv_rewriter
