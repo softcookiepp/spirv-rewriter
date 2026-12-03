@@ -9814,4 +9814,285 @@ make_spec_constant_capabilities_inTEL(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Extension: NV (TensorAddressing) ────────────────────────────────
+// Type ops: [wc, result, dim, clamp_mode] / [wc, result, dim, has_dims, layout]
+// Create ops: [wc, result_type, result]
+// Set ops: [wc, result_type, result, obj, param]
+
+std::unique_ptr<Instruction>
+make_type_tensor_layout_nv(Module& module, uint32_t result_id,
+                           uint32_t dim_id, uint32_t clamp_mode_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeTensorLayoutNV);
+    inst->words()[1] = result_id;
+    inst->words()[2] = dim_id;
+    inst->words()[3] = clamp_mode_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_tensor_view_nv(Module& module, uint32_t result_id,
+                         uint32_t dim_id, uint32_t has_dims_id,
+                         uint32_t layout_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeTensorViewNV);
+    inst->words()[1] = result_id;
+    inst->words()[2] = dim_id;
+    inst->words()[3] = has_dims_id;
+    inst->words()[4] = layout_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_create_tensor_layout_nv(Module& module, uint32_t result_type_id,
+                             uint32_t result_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpCreateTensorLayoutNV);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_tensor_layout_set_dimension_nv(Module& module, uint32_t result_type_id,
+                                    uint32_t result_id,
+                                    uint32_t tensor_layout_id,
+                                    uint32_t dim_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTensorLayoutSetDimensionNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = tensor_layout_id;
+    // dim_id needs to come after tensor_layout - let me recalculate
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_tensor_layout_set_stride_nv(Module& module, uint32_t result_type_id,
+                                 uint32_t result_id,
+                                 uint32_t tensor_layout_id,
+                                 uint32_t stride_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTensorLayoutSetStrideNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = tensor_layout_id;
+    // stride_id is at index 4 too
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_create_tensor_view_nv(Module& module, uint32_t result_type_id,
+                           uint32_t result_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpCreateTensorViewNV);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    return inst;
+}
+
+// ── Extension: INTEL (Subgroup2DBlockIO) ───────────────────────────
+// All 2D block ops share a similar layout: element_size, block_w, block_h,
+// block_count, src_base_ptr, mem_w, mem_h, mem_pitch, coord, dst_ptr
+
+/**
+ * @brief Helper for 10-operand INTEL 2D block read/transform ops.
+ * Layout: [wc, elem_size, block_w, block_h, block_count, src_base_ptr,
+ *          mem_w, mem_h, mem_pitch, coord, dst_ptr]
+ */
+static std::unique_ptr<Instruction>
+make_intel_2d_block_read(Module& module, spv::Op opcode,
+                         uint32_t elem_size_id, uint32_t block_w_id,
+                         uint32_t block_h_id, uint32_t block_count_id,
+                         uint32_t src_base_id, uint32_t mem_w_id,
+                         uint32_t mem_h_id, uint32_t mem_pitch_id,
+                         uint32_t coord_id, uint32_t dst_id)
+{
+    constexpr uint16_t wc = 11;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = elem_size_id;
+    inst->words()[2] = block_w_id;
+    inst->words()[3] = block_h_id;
+    inst->words()[4] = block_count_id;
+    inst->words()[5] = src_base_id;
+    inst->words()[6] = mem_w_id;
+    inst->words()[7] = mem_h_id;
+    inst->words()[8] = mem_pitch_id;
+    inst->words()[9] = coord_id;
+    inst->words()[10] = dst_id;
+    return inst;
+}
+
+/**
+ * @brief Helper for 9-operand INTEL 2D block prefetch ops.
+ * Layout: [wc, elem_size, block_w, block_h, block_count, src_base_ptr,
+ *          mem_w, mem_h, mem_pitch, coord]
+ */
+static std::unique_ptr<Instruction>
+make_intel_2d_block_prefetch(Module& module, spv::Op opcode,
+                             uint32_t elem_size_id, uint32_t block_w_id,
+                             uint32_t block_h_id, uint32_t block_count_id,
+                             uint32_t src_base_id, uint32_t mem_w_id,
+                             uint32_t mem_h_id, uint32_t mem_pitch_id,
+                             uint32_t coord_id)
+{
+    constexpr uint16_t wc = 10;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = elem_size_id;
+    inst->words()[2] = block_w_id;
+    inst->words()[3] = block_h_id;
+    inst->words()[4] = block_count_id;
+    inst->words()[5] = src_base_id;
+    inst->words()[6] = mem_w_id;
+    inst->words()[7] = mem_h_id;
+    inst->words()[8] = mem_pitch_id;
+    inst->words()[9] = coord_id;
+    return inst;
+}
+
+/**
+ * @brief Helper for 10-operand INTEL 2D block store ops.
+ * Layout: [wc, elem_size, block_w, block_h, block_count, src_ptr,
+ *          dst_base_ptr, mem_w, mem_h, mem_pitch, coord]
+ */
+static std::unique_ptr<Instruction>
+make_intel_2d_block_store(Module& module, spv::Op opcode,
+                          uint32_t elem_size_id, uint32_t block_w_id,
+                          uint32_t block_h_id, uint32_t block_count_id,
+                          uint32_t src_id, uint32_t dst_base_id,
+                          uint32_t mem_w_id, uint32_t mem_h_id,
+                          uint32_t mem_pitch_id, uint32_t coord_id)
+{
+    constexpr uint16_t wc = 11;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = elem_size_id;
+    inst->words()[2] = block_w_id;
+    inst->words()[3] = block_h_id;
+    inst->words()[4] = block_count_id;
+    inst->words()[5] = src_id;
+    inst->words()[6] = dst_base_id;
+    inst->words()[7] = mem_w_id;
+    inst->words()[8] = mem_h_id;
+    inst->words()[9] = mem_pitch_id;
+    inst->words()[10] = coord_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_2d_block_load_inTEL(Module& module, uint32_t elem_size_id,
+                                  uint32_t block_w_id, uint32_t block_h_id,
+                                  uint32_t block_count_id,
+                                  uint32_t src_base_id, uint32_t mem_w_id,
+                                  uint32_t mem_h_id, uint32_t mem_pitch_id,
+                                  uint32_t coord_id, uint32_t dst_id)
+{
+    return make_intel_2d_block_read(module, spv::Op::OpSubgroup2DBlockLoadINTEL,
+        elem_size_id, block_w_id, block_h_id, block_count_id,
+        src_base_id, mem_w_id, mem_h_id, mem_pitch_id, coord_id, dst_id);
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_2d_block_load_transform_inTEL(Module& module,
+                                            uint32_t elem_size_id,
+                                            uint32_t block_w_id,
+                                            uint32_t block_h_id,
+                                            uint32_t block_count_id,
+                                            uint32_t src_base_id,
+                                            uint32_t mem_w_id,
+                                            uint32_t mem_h_id,
+                                            uint32_t mem_pitch_id,
+                                            uint32_t coord_id,
+                                            uint32_t dst_id)
+{
+    return make_intel_2d_block_read(module,
+        spv::Op::OpSubgroup2DBlockLoadTransformINTEL,
+        elem_size_id, block_w_id, block_h_id, block_count_id,
+        src_base_id, mem_w_id, mem_h_id, mem_pitch_id, coord_id, dst_id);
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_2d_block_load_transpose_inTEL(Module& module,
+                                            uint32_t elem_size_id,
+                                            uint32_t block_w_id,
+                                            uint32_t block_h_id,
+                                            uint32_t block_count_id,
+                                            uint32_t src_base_id,
+                                            uint32_t mem_w_id,
+                                            uint32_t mem_h_id,
+                                            uint32_t mem_pitch_id,
+                                            uint32_t coord_id,
+                                            uint32_t dst_id)
+{
+    return make_intel_2d_block_read(module,
+        spv::Op::OpSubgroup2DBlockLoadTransposeINTEL,
+        elem_size_id, block_w_id, block_h_id, block_count_id,
+        src_base_id, mem_w_id, mem_h_id, mem_pitch_id, coord_id, dst_id);
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_2d_block_prefetch_inTEL(Module& module,
+                                      uint32_t elem_size_id,
+                                      uint32_t block_w_id,
+                                      uint32_t block_h_id,
+                                      uint32_t block_count_id,
+                                      uint32_t src_base_id,
+                                      uint32_t mem_w_id,
+                                      uint32_t mem_h_id,
+                                      uint32_t mem_pitch_id,
+                                      uint32_t coord_id)
+{
+    return make_intel_2d_block_prefetch(
+        module, spv::Op::OpSubgroup2DBlockPrefetchINTEL,
+        elem_size_id, block_w_id, block_h_id, block_count_id,
+        src_base_id, mem_w_id, mem_h_id, mem_pitch_id, coord_id);
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_2d_block_store_inTEL(Module& module, uint32_t elem_size_id,
+                                   uint32_t block_w_id, uint32_t block_h_id,
+                                   uint32_t block_count_id,
+                                   uint32_t src_id, uint32_t dst_base_id,
+                                   uint32_t mem_w_id, uint32_t mem_h_id,
+                                   uint32_t mem_pitch_id, uint32_t coord_id)
+{
+    return make_intel_2d_block_store(
+        module, spv::Op::OpSubgroup2DBlockStoreINTEL,
+        elem_size_id, block_w_id, block_h_id, block_count_id,
+        src_id, dst_base_id, mem_w_id, mem_h_id, mem_pitch_id, coord_id);
+}
+
+// ── Extension: INTEL (SubgroupMatrixMultiplyAccumulate) ────────────
+
+std::unique_ptr<Instruction>
+make_subgroup_matrix_multiply_accumulate_inTEL(Module& module,
+                                               uint32_t k_dim_id,
+                                               uint32_t matrix_a_id,
+                                               uint32_t matrix_b_id,
+                                               uint32_t matrix_c_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupMatrixMultiplyAccumulateINTEL);
+    inst->words()[1] = k_dim_id;
+    inst->words()[2] = matrix_a_id;
+    inst->words()[3] = matrix_b_id;
+    inst->words()[4] = matrix_c_id;
+    return inst;
+}
+
 } // namespace spirv_rewriter

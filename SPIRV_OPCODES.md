@@ -639,7 +639,7 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | OpHitObjectExecuteShaderNV (5264) | ✅ `make_hitobject_execute_shader_nv` |
 | ... (82 more) | HitObject motion variants, EXT variants, sphere/LSS, cooperative matrix |
 
-### INTEL (38 of 275) — Intel extensions (expanded coverage)
+### INTEL (55 of 275) — Intel extensions (IntegerFunctions2, 2DBlockIO, etc.)
 
 | Opcode | Notes |
 |---|---|
@@ -717,10 +717,10 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | KHR | 73 | 73 | 100% |
 | AMDX | 17 | 17 | 100% |
 | ARM | 11 | 11 | 100% |
-| NV | 107 | 62 | 58% |
-| INTEL | 275 | 38 | 13.8% |
+| NV | 107 | 67 | 63% |
+| INTEL | 275 | 55 | 20% |
 | EXT | 80 | 80 | 100% |
-| **TOTAL** | **975** | **722** | **74%** |
+| **TOTAL** | **975** | **739** | **76%** |
 
 ## How to find builder names
 

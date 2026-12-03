@@ -5507,6 +5507,90 @@ std::unique_ptr<Instruction>
 make_spec_constant_capabilities_inTEL(Module& module, uint32_t result_type_id,
                                       uint32_t capabilities_id);
 
+// ── Extension: NV (TensorAddressing) ──────────────────────────────
+std::unique_ptr<Instruction>
+make_type_tensor_layout_nv(Module& module, uint32_t result_id,
+                           uint32_t dim_id, uint32_t clamp_mode_id);
+std::unique_ptr<Instruction>
+make_type_tensor_view_nv(Module& module, uint32_t result_id,
+                         uint32_t dim_id, uint32_t has_dims_id,
+                         uint32_t layout_id);
+std::unique_ptr<Instruction>
+make_create_tensor_layout_nv(Module& module, uint32_t result_type_id,
+                             uint32_t result_id);
+std::unique_ptr<Instruction>
+make_tensor_layout_set_dimension_nv(Module& module, uint32_t result_type_id,
+                                    uint32_t result_id,
+                                    uint32_t tensor_layout_id,
+                                    uint32_t dim_id);
+std::unique_ptr<Instruction>
+make_tensor_layout_set_stride_nv(Module& module, uint32_t result_type_id,
+                                 uint32_t result_id,
+                                 uint32_t tensor_layout_id,
+                                 uint32_t stride_id);
+std::unique_ptr<Instruction>
+make_create_tensor_view_nv(Module& module, uint32_t result_type_id,
+                           uint32_t result_id);
+
+// ── Extension: INTEL (Subgroup2DBlockIO) ──────────────────────────
+std::unique_ptr<Instruction>
+make_subgroup_2d_block_load_inTEL(Module& module, uint32_t elem_size_id,
+                                  uint32_t block_w_id, uint32_t block_h_id,
+                                  uint32_t block_count_id,
+                                  uint32_t src_base_id, uint32_t mem_w_id,
+                                  uint32_t mem_h_id, uint32_t mem_pitch_id,
+                                  uint32_t coord_id, uint32_t dst_id);
+std::unique_ptr<Instruction>
+make_subgroup_2d_block_load_transform_inTEL(Module& module,
+                                            uint32_t elem_size_id,
+                                            uint32_t block_w_id,
+                                            uint32_t block_h_id,
+                                            uint32_t block_count_id,
+                                            uint32_t src_base_id,
+                                            uint32_t mem_w_id,
+                                            uint32_t mem_h_id,
+                                            uint32_t mem_pitch_id,
+                                            uint32_t coord_id,
+                                            uint32_t dst_id);
+std::unique_ptr<Instruction>
+make_subgroup_2d_block_load_transpose_inTEL(Module& module,
+                                            uint32_t elem_size_id,
+                                            uint32_t block_w_id,
+                                            uint32_t block_h_id,
+                                            uint32_t block_count_id,
+                                            uint32_t src_base_id,
+                                            uint32_t mem_w_id,
+                                            uint32_t mem_h_id,
+                                            uint32_t mem_pitch_id,
+                                            uint32_t coord_id,
+                                            uint32_t dst_id);
+std::unique_ptr<Instruction>
+make_subgroup_2d_block_prefetch_inTEL(Module& module,
+                                      uint32_t elem_size_id,
+                                      uint32_t block_w_id,
+                                      uint32_t block_h_id,
+                                      uint32_t block_count_id,
+                                      uint32_t src_base_id,
+                                      uint32_t mem_w_id,
+                                      uint32_t mem_h_id,
+                                      uint32_t mem_pitch_id,
+                                      uint32_t coord_id);
+std::unique_ptr<Instruction>
+make_subgroup_2d_block_store_inTEL(Module& module, uint32_t elem_size_id,
+                                   uint32_t block_w_id, uint32_t block_h_id,
+                                   uint32_t block_count_id,
+                                   uint32_t src_id, uint32_t dst_base_id,
+                                   uint32_t mem_w_id, uint32_t mem_h_id,
+                                   uint32_t mem_pitch_id, uint32_t coord_id);
+
+// ── Extension: INTEL (SubgroupMatrixMultiplyAccumulate) ───────────
+std::unique_ptr<Instruction>
+make_subgroup_matrix_multiply_accumulate_inTEL(Module& module,
+                                               uint32_t k_dim_id,
+                                               uint32_t matrix_a_id,
+                                               uint32_t matrix_b_id,
+                                               uint32_t matrix_c_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP

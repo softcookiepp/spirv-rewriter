@@ -2875,3 +2875,119 @@ TEST(BuilderExt, MakeStochasticRoundFToF)
     EXPECT_EQ(inst->opcode(), spv::Op::OpStochasticRoundFToFINTEL);
     mod->insert(mod->end(), std::move(inst));
 }
+
+// ── Extension: INTEL (2DBlockIO) ────────────────────────────────────
+
+TEST(BuilderExt, MakeSubgroup2DBlockLoadINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto elem_sz = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto bw = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto bh = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto bc = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto src = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto mw = spirv_rewriter::make_constant_int(*mod, 32u, 64u);
+    auto mh = spirv_rewriter::make_constant_int(*mod, 32u, 64u);
+    auto mp = spirv_rewriter::make_constant_int(*mod, 32u, 256u);
+    auto coord = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto dst = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_subgroup_2d_block_load_inTEL(
+        *mod, elem_sz->result_id(), bw->result_id(), bh->result_id(),
+        bc->result_id(), src->result_id(), mw->result_id(),
+        mh->result_id(), mp->result_id(), coord->result_id(), dst->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 11u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroup2DBlockLoadINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeSubgroup2DBlockPrefetchINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto elem_sz = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto bw = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto bh = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto bc = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto src = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto mw = spirv_rewriter::make_constant_int(*mod, 32u, 64u);
+    auto mh = spirv_rewriter::make_constant_int(*mod, 32u, 64u);
+    auto mp = spirv_rewriter::make_constant_int(*mod, 32u, 256u);
+    auto coord = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_subgroup_2d_block_prefetch_inTEL(
+        *mod, elem_sz->result_id(), bw->result_id(), bh->result_id(),
+        bc->result_id(), src->result_id(), mw->result_id(),
+        mh->result_id(), mp->result_id(), coord->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 10u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroup2DBlockPrefetchINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeSubgroupMatrixMultiplyAccumulateINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto k = spirv_rewriter::make_constant_int(*mod, 32u, 16u);
+    auto a = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto b = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto c = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto inst = spirv_rewriter::make_subgroup_matrix_multiply_accumulate_inTEL(
+        *mod, k->result_id(), a->result_id(), b->result_id(), c->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupMatrixMultiplyAccumulateINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeTypeTensorLayoutNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto dim = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto clamp = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_type_tensor_layout_nv(
+        *mod, 100u, dim->result_id(), clamp->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpTypeTensorLayoutNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeCreateTensorLayoutNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto layout_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto inst = spirv_rewriter::make_create_tensor_layout_nv(
+        *mod, layout_type->result_id(), 100u);
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 3u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpCreateTensorLayoutNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeSubgroup2DBlockStoreINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto elem_sz = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto bw = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto bh = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto bc = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto src = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto dst = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto mw = spirv_rewriter::make_constant_int(*mod, 32u, 64u);
+    auto mh = spirv_rewriter::make_constant_int(*mod, 32u, 64u);
+    auto mp = spirv_rewriter::make_constant_int(*mod, 32u, 256u);
+    auto coord = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_subgroup_2d_block_store_inTEL(
+        *mod, elem_sz->result_id(), bw->result_id(), bh->result_id(),
+        bc->result_id(), src->result_id(), dst->result_id(),
+        mw->result_id(), mh->result_id(), mp->result_id(), coord->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 11u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroup2DBlockStoreINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
