@@ -5202,4 +5202,604 @@ make_group_non_uniform_ballot_find_msb(Module& module,
         result_type_id, ballot_id, bit_id);
 }
 
+// ── Extension: NonUniformAMD (8) ─────────────────────────────────────
+// Simple group arithmetic ops that share the same layout as Group ops
+
+/**
+ * @brief Create OpGroupIAddNonUniformAMD / OpGroupFAddNonUniformAMD.
+ * Word layout: [wc+opcode, result_type, result, operand, group, scope]
+ */
+static std::unique_ptr<Instruction>
+make_gnu_amd_arithmetic(Module& module, spv::Op opcode,
+                        uint32_t result_type_id, uint32_t operand_id,
+                        uint32_t group_id, uint32_t scope_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->words()[4] = group_id;
+    inst->words()[5] = scope_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_i_add(Module& module, uint32_t result_type_id,
+                                 uint32_t operand_id, uint32_t group_id,
+                                 uint32_t scope_id)
+{
+    return make_gnu_amd_arithmetic(module, spv::Op::OpGroupIAddNonUniformAMD,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_f_add(Module& module, uint32_t result_type_id,
+                                 uint32_t operand_id, uint32_t group_id,
+                                 uint32_t scope_id)
+{
+    return make_gnu_amd_arithmetic(module, spv::Op::OpGroupFAddNonUniformAMD,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+/**
+ * @brief Create OpGroupFMinNonUniformAMD / OpGroupUMinNonUniformAMD /
+ *        OpGroupSMinNonUniformAMD / OpGroupFMaxNonUniformAMD /
+ *        OpGroupUMaxNonUniformAMD / OpGroupSMaxNonUniformAMD.
+ */
+static std::unique_ptr<Instruction>
+make_gnu_amd_minmax(Module& module, spv::Op opcode,
+                    uint32_t result_type_id, uint32_t operand_id,
+                    uint32_t group_id, uint32_t scope_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->words()[4] = group_id;
+    inst->words()[5] = scope_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_fmin(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id)
+{
+    return make_gnu_amd_minmax(module, spv::Op::OpGroupFMinNonUniformAMD,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_umin(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id)
+{
+    return make_gnu_amd_minmax(module, spv::Op::OpGroupUMinNonUniformAMD,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_smin(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id)
+{
+    return make_gnu_amd_minmax(module, spv::Op::OpGroupSMinNonUniformAMD,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_fmax(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id)
+{
+    return make_gnu_amd_minmax(module, spv::Op::OpGroupFMaxNonUniformAMD,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_umax(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id)
+{
+    return make_gnu_amd_minmax(module, spv::Op::OpGroupUMaxNonUniformAMD,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_smax(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id)
+{
+    return make_gnu_amd_minmax(module, spv::Op::OpGroupSMaxNonUniformAMD,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+// ── Extension: VALVE (3) ─────────────────────────────────────────────
+// FDot2MixAcc and FDot4MixAcc — fused dot product with accumulation
+
+/**
+ * @brief Create OpFDot2MixAcc32VALVE / OpFDot2MixAcc16VALVE /
+ *        OpFDot4MixAcc32VALVE.
+ * Word layout: [wc+opcode, result_type, result, a, b, c]
+ */
+static std::unique_ptr<Instruction>
+make_valve_fdot_mix(Module& module, spv::Op opcode,
+                    uint32_t result_type_id, uint32_t a_id,
+                    uint32_t b_id, uint32_t c_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = a_id;
+    inst->words()[4] = b_id;
+    inst->words()[5] = c_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_f_dot2_mix_acc32_valve(Module& module, uint32_t result_type_id,
+                            uint32_t a_id, uint32_t b_id,
+                            uint32_t c_id)
+{
+    return make_valve_fdot_mix(module, spv::Op::OpFDot2MixAcc32VALVE,
+        result_type_id, a_id, b_id, c_id);
+}
+
+std::unique_ptr<Instruction>
+make_f_dot2_mix_acc16_valve(Module& module, uint32_t result_type_id,
+                            uint32_t a_id, uint32_t b_id,
+                            uint32_t c_id)
+{
+    return make_valve_fdot_mix(module, spv::Op::OpFDot2MixAcc16VALVE,
+        result_type_id, a_id, b_id, c_id);
+}
+
+std::unique_ptr<Instruction>
+make_f_dot4_mix_acc32_valve(Module& module, uint32_t result_type_id,
+                            uint32_t a_id, uint32_t b_id,
+                            uint32_t c_id)
+{
+    return make_valve_fdot_mix(module, spv::Op::OpFDot4MixAcc32VALVE,
+        result_type_id, a_id, b_id, c_id);
+}
+
+// ── Extension: GOOGLE (2) ────────────────────────────────────────────
+// DecorateString / MemberDecorateString — decoration with string operand
+
+/**
+ * @brief Create OpDecorateStringGOOGLE / OpMemberDecorateStringGOOGLE.
+ * These use the same layouts as OpDecorate / OpMemberDecorate but with
+ * a string ID operand instead of an integer decoration/operand.
+ */
+std::unique_ptr<Instruction>
+make_decoration_string_google(Module& module, uint32_t target_id,
+                              uint32_t decoration, uint32_t string_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpDecorateStringGOOGLE);
+    inst->words()[1] = target_id;
+    inst->words()[2] = decoration;
+    inst->words()[3] = string_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_member_decoration_string_google(Module& module, uint32_t struct_id,
+                                     uint32_t member_id, uint32_t decoration,
+                                     uint32_t string_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpMemberDecorateStringGOOGLE);
+    inst->words()[1] = struct_id;
+    inst->words()[2] = member_id;
+    inst->words()[3] = decoration;
+    inst->words()[4] = string_id;
+    return inst;
+}
+
+// ── Extension: QCOM (image block matching) ───────────────────────────
+// These follow similar layouts to image operations
+
+/**
+ * @brief Create OpImageBoxFilterQCOM.
+ * Word layout: [wc+opcode, result_type, result, sampled_img, coords,
+ *               component, size]
+ */
+std::unique_ptr<Instruction>
+make_image_box_filter_qcom(Module& module, uint32_t result_type_id,
+                           uint32_t sampled_img_id, uint32_t coords_id,
+                           uint32_t component_id, uint32_t size_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpImageBoxFilterQCOM);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = sampled_img_id;
+    inst->words()[4] = coords_id;
+    inst->words()[5] = component_id;
+    inst->words()[6] = size_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpImageBlockMatchSSDQCOM / OpImageBlockMatchSADQCOM /
+ *        OpImageBlockMatchWindowSSDQCOM / OpImageBlockMatchWindowSADQCOM /
+ *        OpImageBlockMatchGatherSSDQCOM / OpImageBlockMatchGatherSADQCOM.
+ * Layout: [wc, result_type, result, img, coords, component, window_size,
+ *          block_size, offset_id]
+ */
+std::unique_ptr<Instruction>
+make_image_block_match(Module& module, spv::Op opcode,
+                       uint32_t result_type_id, uint32_t sampled_img_id,
+                       uint32_t coords_id, uint32_t component_id,
+                       uint32_t window_size_id, uint32_t block_size_id,
+                       uint32_t offset_id)
+{
+    constexpr uint16_t wc = 9;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = sampled_img_id;
+    inst->words()[4] = coords_id;
+    inst->words()[5] = component_id;
+    inst->words()[6] = window_size_id;
+    inst->words()[7] = block_size_id;
+    inst->words()[8] = offset_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_image_block_match_ssd_qcom(Module& module, uint32_t result_type_id,
+                                uint32_t sampled_img_id, uint32_t coords_id,
+                                uint32_t component_id,
+                                uint32_t window_size_id,
+                                uint32_t block_size_id, uint32_t offset_id)
+{
+    return make_image_block_match(module, spv::Op::OpImageBlockMatchSSDQCOM,
+        result_type_id, sampled_img_id, coords_id, component_id,
+        window_size_id, block_size_id, offset_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_block_match_sad_qcom(Module& module, uint32_t result_type_id,
+                                uint32_t sampled_img_id, uint32_t coords_id,
+                                uint32_t component_id,
+                                uint32_t window_size_id,
+                                uint32_t block_size_id, uint32_t offset_id)
+{
+    return make_image_block_match(module, spv::Op::OpImageBlockMatchSADQCOM,
+        result_type_id, sampled_img_id, coords_id, component_id,
+        window_size_id, block_size_id, offset_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_block_match_window_ssd_qcom(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t sampled_img_id,
+                                       uint32_t coords_id,
+                                       uint32_t component_id,
+                                       uint32_t window_size_id,
+                                       uint32_t block_size_id,
+                                       uint32_t offset_id)
+{
+    return make_image_block_match(
+        module, spv::Op::OpImageBlockMatchWindowSSDQCOM,
+        result_type_id, sampled_img_id, coords_id, component_id,
+        window_size_id, block_size_id, offset_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_block_match_window_sad_qcom(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t sampled_img_id,
+                                       uint32_t coords_id,
+                                       uint32_t component_id,
+                                       uint32_t window_size_id,
+                                       uint32_t block_size_id,
+                                       uint32_t offset_id)
+{
+    return make_image_block_match(
+        module, spv::Op::OpImageBlockMatchWindowSADQCOM,
+        result_type_id, sampled_img_id, coords_id, component_id,
+        window_size_id, block_size_id, offset_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_block_match_gather_ssd_qcom(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t sampled_img_id,
+                                       uint32_t coords_id,
+                                       uint32_t component_id,
+                                       uint32_t window_size_id,
+                                       uint32_t block_size_id,
+                                       uint32_t offset_id)
+{
+    return make_image_block_match(
+        module, spv::Op::OpImageBlockMatchGatherSSDQCOM,
+        result_type_id, sampled_img_id, coords_id, component_id,
+        window_size_id, block_size_id, offset_id);
+}
+
+std::unique_ptr<Instruction>
+make_image_block_match_gather_sad_qcom(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t sampled_img_id,
+                                       uint32_t coords_id,
+                                       uint32_t component_id,
+                                       uint32_t window_size_id,
+                                       uint32_t block_size_id,
+                                       uint32_t offset_id)
+{
+    return make_image_block_match(
+        module, spv::Op::OpImageBlockMatchGatherSADQCOM,
+        result_type_id, sampled_img_id, coords_id, component_id,
+        window_size_id, block_size_id, offset_id);
+}
+
+/**
+ * @brief Create OpBFloat16MulAddQCOM.
+ * Word layout: [wc+opcode, result_type, result, a, b, c]
+ */
+std::unique_ptr<Instruction>
+make_bfloat16_mul_add_qcom(Module& module, uint32_t result_type_id,
+                           uint32_t a_id, uint32_t b_id,
+                           uint32_t c_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpBFloat16MulAddQCOM);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = a_id;
+    inst->words()[4] = b_id;
+    inst->words()[5] = c_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpImageVectorReadQCOM / OpImageVectorWriteQCOM.
+ * Layout: [wc, result_type, result, img, coords, component]
+ */
+std::unique_ptr<Instruction>
+make_image_vector_read_qcom(Module& module, uint32_t result_type_id,
+                            uint32_t sampled_img_id, uint32_t coords_id,
+                            uint32_t component_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpImageVectorReadQCOM);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = sampled_img_id;
+    inst->words()[4] = coords_id;
+    inst->words()[5] = component_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpImageVectorWriteQCOM.
+ * Layout: [wc, img, coords, component, value]
+ */
+std::unique_ptr<Instruction>
+make_image_vector_write_qcom(Module& module, uint32_t sampled_img_id,
+                             uint32_t coords_id, uint32_t component_id,
+                             uint32_t value_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpImageVectorWriteQCOM);
+    inst->words()[1] = sampled_img_id;
+    inst->words()[2] = coords_id;
+    inst->words()[3] = component_id;
+    inst->words()[4] = value_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpBitCastArrayQCOM.
+ * Layout: [wc, result_type, result, source]
+ */
+std::unique_ptr<Instruction>
+make_bit_cast_array_qcom(Module& module, uint32_t result_type_id,
+                         uint32_t source_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpBitCastArrayQCOM);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = source_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpExtractSubArrayQCOM.
+ * Layout: [wc, result_type, result, src, lsb]
+ */
+std::unique_ptr<Instruction>
+make_extract_sub_array_qcom(Module& module, uint32_t result_type_id,
+                            uint32_t src_id, uint32_t lsb_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpExtractSubArrayQCOM);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = src_id;
+    inst->words()[4] = lsb_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: KHR (subgroup ops) ────────────────────────────────────
+
+/**
+ * @brief Create OpSubgroupBallotKHR / OpSubgroupFirstInvocationKHR.
+ * SubgroupBallot: [wc, result_type, result, predicate]
+ * FirstInvocation: [wc, result_type, result, value]
+ */
+std::unique_ptr<Instruction>
+make_subgroup_ballot_khr(Module& module, uint32_t result_type_id,
+                         uint32_t predicate_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupBallotKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = predicate_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_first_invocation_khr(Module& module, uint32_t result_type_id,
+                                   uint32_t value_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupFirstInvocationKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: KHR (untyped pointers) ────────────────────────────────
+
+/**
+ * @brief Create OpTypeUntypedPointerKHR.
+ * Layout: [wc, result_type, storage_class, access]
+ */
+std::unique_ptr<Instruction>
+make_type_untyped_pointer_khr(Module& module, uint32_t result_type_id,
+                              spv::StorageClass storage_class,
+                              uint32_t access_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeUntypedPointerKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = static_cast<uint32_t>(storage_class);
+    inst->words()[4] = access_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpUntypedVariableKHR.
+ * Layout: [wc, result_type, result, storage_class, init? (id)]
+ */
+std::unique_ptr<Instruction>
+make_untyped_variable_khr(Module& module, uint32_t result_type_id,
+                          spv::StorageClass storage_class,
+                          uint32_t initializer_id)
+{
+    const uint16_t wc = initializer_id != 0 ? 5 : 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpUntypedVariableKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = static_cast<uint32_t>(storage_class);
+    if (initializer_id != 0) {
+        inst->words()[4] = initializer_id;
+    }
+    return inst;
+}
+
+/**
+ * @brief Create OpUntypedAccessChainKHR / OpUntypedInBoundsAccessChainKHR.
+ * Layout: [wc, result_type, result, base, ...indices]
+ */
+std::unique_ptr<Instruction>
+make_untyped_access_chain_khr(Module& module, spv::Op opcode,
+                              uint32_t result_type_id, uint32_t base_id,
+                              std::span<const uint32_t> indices)
+{
+    const uint16_t wc = static_cast<uint16_t>(4 + indices.size());
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = base_id;
+    for (size_t i = 0; i < indices.size(); ++i) {
+        inst->words()[4 + i] = indices[i];
+    }
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_untyped_access_chain_khr(Module& module, uint32_t result_type_id,
+                              uint32_t base_id,
+                              std::span<const uint32_t> indices)
+{
+    return make_untyped_access_chain_khr(
+        module, spv::Op::OpUntypedAccessChainKHR,
+        result_type_id, base_id, indices);
+}
+
+std::unique_ptr<Instruction>
+make_untyped_in_bounds_access_chain_khr(Module& module,
+                                        uint32_t result_type_id,
+                                        uint32_t base_id,
+                                        std::span<const uint32_t> indices)
+{
+    return make_untyped_access_chain_khr(
+        module, spv::Op::OpUntypedInBoundsAccessChainKHR,
+        result_type_id, base_id, indices);
+}
+
+/**
+ * @brief Create OpUntypedPtrAccessChainKHR / OpUntypedInBoundsPtrAccessChainKHR.
+ * Layout: [wc, result_type, result, base, component_type, ...indices]
+ */
+std::unique_ptr<Instruction>
+make_untyped_ptr_access_chain_khr(Module& module, spv::Op opcode,
+                                  uint32_t result_type_id,
+                                  uint32_t base_id,
+                                  uint32_t component_type_id,
+                                  std::span<const uint32_t> indices)
+{
+    const uint16_t wc = static_cast<uint16_t>(5 + indices.size());
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = base_id;
+    inst->words()[4] = component_type_id;
+    for (size_t i = 0; i < indices.size(); ++i) {
+        inst->words()[5 + i] = indices[i];
+    }
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_untyped_ptr_access_chain_khr(Module& module, uint32_t result_type_id,
+                                  uint32_t base_id,
+                                  uint32_t component_type_id,
+                                  std::span<const uint32_t> indices)
+{
+    return make_untyped_ptr_access_chain_khr(
+        module, spv::Op::OpUntypedPtrAccessChainKHR,
+        result_type_id, base_id, component_type_id, indices);
+}
+
+std::unique_ptr<Instruction>
+make_untyped_in_bounds_ptr_access_chain_khr(Module& module,
+                                            uint32_t result_type_id,
+                                            uint32_t base_id,
+                                            uint32_t component_type_id,
+                                            std::span<const uint32_t> indices)
+{
+    return make_untyped_ptr_access_chain_khr(
+        module, spv::Op::OpUntypedInBoundsPtrAccessChainKHR,
+        result_type_id, base_id, component_type_id, indices);
+}
+
 } // namespace spirv_rewriter

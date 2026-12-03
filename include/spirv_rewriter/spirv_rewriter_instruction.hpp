@@ -4210,6 +4210,165 @@ make_group_non_uniform_ballot_find_msb(Module& module,
                                        uint32_t ballot_id,
                                        uint32_t bit_id);
 
+// ── Extension: NonUniformAMD (8) ───────────────────────────────────
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_i_add(Module& module, uint32_t result_type_id,
+                                 uint32_t operand_id, uint32_t group_id,
+                                 uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_f_add(Module& module, uint32_t result_type_id,
+                                 uint32_t operand_id, uint32_t group_id,
+                                 uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_fmin(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_umin(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_smin(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_fmax(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_umax(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_non_uniform_amd_smax(Module& module, uint32_t result_type_id,
+                                uint32_t operand_id, uint32_t group_id,
+                                uint32_t scope_id);
+
+// ── Extension: VALVE (3) ─────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_f_dot2_mix_acc32_valve(Module& module, uint32_t result_type_id,
+                            uint32_t a_id, uint32_t b_id, uint32_t c_id);
+std::unique_ptr<Instruction>
+make_f_dot2_mix_acc16_valve(Module& module, uint32_t result_type_id,
+                            uint32_t a_id, uint32_t b_id, uint32_t c_id);
+std::unique_ptr<Instruction>
+make_f_dot4_mix_acc32_valve(Module& module, uint32_t result_type_id,
+                            uint32_t a_id, uint32_t b_id, uint32_t c_id);
+
+// ── Extension: GOOGLE (2) ────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_decoration_string_google(Module& module, uint32_t target_id,
+                              uint32_t decoration, uint32_t string_id);
+std::unique_ptr<Instruction>
+make_member_decoration_string_google(Module& module, uint32_t struct_id,
+                                     uint32_t member_id, uint32_t decoration,
+                                     uint32_t string_id);
+
+// ── Extension: QCOM ──────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_image_box_filter_qcom(Module& module, uint32_t result_type_id,
+                           uint32_t sampled_img_id, uint32_t coords_id,
+                           uint32_t component_id, uint32_t size_id);
+std::unique_ptr<Instruction>
+make_image_block_match_ssd_qcom(Module& module, uint32_t result_type_id,
+                                uint32_t sampled_img_id, uint32_t coords_id,
+                                uint32_t component_id,
+                                uint32_t window_size_id,
+                                uint32_t block_size_id, uint32_t offset_id);
+std::unique_ptr<Instruction>
+make_image_block_match_sad_qcom(Module& module, uint32_t result_type_id,
+                                uint32_t sampled_img_id, uint32_t coords_id,
+                                uint32_t component_id,
+                                uint32_t window_size_id,
+                                uint32_t block_size_id, uint32_t offset_id);
+std::unique_ptr<Instruction>
+make_image_block_match_window_ssd_qcom(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t sampled_img_id, uint32_t coords_id,
+                                       uint32_t component_id,
+                                       uint32_t window_size_id,
+                                       uint32_t block_size_id,
+                                       uint32_t offset_id);
+std::unique_ptr<Instruction>
+make_image_block_match_window_sad_qcom(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t sampled_img_id, uint32_t coords_id,
+                                       uint32_t component_id,
+                                       uint32_t window_size_id,
+                                       uint32_t block_size_id,
+                                       uint32_t offset_id);
+std::unique_ptr<Instruction>
+make_image_block_match_gather_ssd_qcom(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t sampled_img_id, uint32_t coords_id,
+                                       uint32_t component_id,
+                                       uint32_t window_size_id,
+                                       uint32_t block_size_id,
+                                       uint32_t offset_id);
+std::unique_ptr<Instruction>
+make_image_block_match_gather_sad_qcom(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t sampled_img_id, uint32_t coords_id,
+                                       uint32_t component_id,
+                                       uint32_t window_size_id,
+                                       uint32_t block_size_id,
+                                       uint32_t offset_id);
+std::unique_ptr<Instruction>
+make_bfloat16_mul_add_qcom(Module& module, uint32_t result_type_id,
+                           uint32_t a_id, uint32_t b_id, uint32_t c_id);
+std::unique_ptr<Instruction>
+make_image_vector_read_qcom(Module& module, uint32_t result_type_id,
+                            uint32_t sampled_img_id, uint32_t coords_id,
+                            uint32_t component_id);
+std::unique_ptr<Instruction>
+make_image_vector_write_qcom(Module& module, uint32_t sampled_img_id,
+                             uint32_t coords_id, uint32_t component_id,
+                             uint32_t value_id);
+std::unique_ptr<Instruction>
+make_bit_cast_array_qcom(Module& module, uint32_t result_type_id,
+                         uint32_t source_id);
+std::unique_ptr<Instruction>
+make_extract_sub_array_qcom(Module& module, uint32_t result_type_id,
+                            uint32_t src_id, uint32_t lsb_id);
+
+// ── Extension: KHR (subgroup) ────────────────────────────────────
+std::unique_ptr<Instruction>
+make_subgroup_ballot_khr(Module& module, uint32_t result_type_id,
+                         uint32_t predicate_id);
+std::unique_ptr<Instruction>
+make_subgroup_first_invocation_khr(Module& module, uint32_t result_type_id,
+                                   uint32_t value_id);
+
+// ── Extension: KHR (untyped pointers) ────────────────────────────
+std::unique_ptr<Instruction>
+make_type_untyped_pointer_khr(Module& module, uint32_t result_type_id,
+                              spv::StorageClass storage_class,
+                              uint32_t access_id);
+std::unique_ptr<Instruction>
+make_untyped_variable_khr(Module& module, uint32_t result_type_id,
+                          spv::StorageClass storage_class,
+                          uint32_t initializer_id);
+std::unique_ptr<Instruction>
+make_untyped_access_chain_khr(Module& module, uint32_t result_type_id,
+                              uint32_t base_id,
+                              std::span<const uint32_t> indices);
+std::unique_ptr<Instruction>
+make_untyped_in_bounds_access_chain_khr(Module& module,
+                                        uint32_t result_type_id,
+                                        uint32_t base_id,
+                                        std::span<const uint32_t> indices);
+std::unique_ptr<Instruction>
+make_untyped_ptr_access_chain_khr(Module& module, uint32_t result_type_id,
+                                  uint32_t base_id,
+                                  uint32_t component_type_id,
+                                  std::span<const uint32_t> indices);
+std::unique_ptr<Instruction>
+make_untyped_in_bounds_ptr_access_chain_khr(Module& module,
+                                            uint32_t result_type_id,
+                                            uint32_t base_id,
+                                            uint32_t component_type_id,
+                                            std::span<const uint32_t> indices);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
