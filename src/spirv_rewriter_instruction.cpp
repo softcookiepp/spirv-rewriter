@@ -11535,4 +11535,125 @@ make_cooperative_vector_outer_product_accumulate_nv(Module& module,
     return inst;
 }
 
+// ── Extension: NV (CooperativeMatrix TensorAddressing) ─────────
+
+std::unique_ptr<Instruction>
+make_cooperative_matrix_load_tensor_nv(Module& module, uint32_t result_type_id,
+                                       uint32_t result_id,
+                                       uint32_t memory_id,
+                                       uint32_t tensor_id,
+                                       uint32_t offset_id,
+                                       uint32_t memory_access_id,
+                                       uint32_t tensor_addressing_id)
+{
+    constexpr uint16_t wc = 8;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpCooperativeMatrixLoadTensorNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = memory_id;
+    inst->words()[5] = tensor_id;
+    inst->words()[6] = offset_id;
+    inst->words()[7] = memory_access_id;
+    inst->words()[8] = tensor_addressing_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_cooperative_matrix_store_tensor_nv(Module& module, uint32_t result_type_id,
+                                        uint32_t result_id,
+                                        uint32_t memory_id,
+                                        uint32_t tensor_id,
+                                        uint32_t memory_access_id,
+                                        uint32_t tensor_addressing_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpCooperativeMatrixStoreTensorNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = memory_id;
+    inst->words()[5] = tensor_id;
+    inst->words()[6] = memory_access_id;
+    inst->words()[7] = tensor_addressing_id;
+    return inst;
+}
+
+// ── Extension: NV (CooperativeVector matrix mul/mul-add) ────────
+// OpCooperativeVectorMatrixMulNV: [wc, result_type, result, lhs, rhs,
+//   layout0, layout1, subnormal0, rounding0, accuracy0,
+//   layout2, layout3, subnormal1, rounding1, accuracy1, operands]
+// 13 operands = 14 words (wc=14)
+
+std::unique_ptr<Instruction>
+make_cooperative_vector_matrix_mul_nv(Module& module, uint32_t result_type_id,
+                                      uint32_t result_id,
+                                      uint32_t lhs_id, uint32_t rhs_id,
+                                      uint32_t layout0_id, uint32_t layout1_id,
+                                      uint32_t subnormal0_id, uint32_t rounding0_id,
+                                      uint32_t accuracy0_id,
+                                      uint32_t layout2_id, uint32_t layout3_id,
+                                      uint32_t subnormal1_id,
+                                      uint32_t rounding1_id,
+                                      uint32_t accuracy1_id)
+{
+    constexpr uint16_t wc = 16;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+                         spv::Op::OpCooperativeVectorMatrixMulNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = lhs_id;
+    inst->words()[5] = rhs_id;
+    inst->words()[6] = layout0_id;
+    inst->words()[7] = layout1_id;
+    inst->words()[8] = subnormal0_id;
+    inst->words()[9] = rounding0_id;
+    inst->words()[10] = accuracy0_id;
+    inst->words()[11] = layout2_id;
+    inst->words()[12] = layout3_id;
+    inst->words()[13] = subnormal1_id;
+    inst->words()[14] = rounding1_id;
+    return inst;
+}
+
+// OpCooperativeVectorMatrixMulAddNV: [wc, result_type, result, lhs, rhs,
+//   layout0, layout1, subnormal0, rounding0, accuracy0,
+//   layout2, layout3, subnormal1, rounding1, accuracy1, operands]
+// 16 operands = 17 words (wc=17)
+
+std::unique_ptr<Instruction>
+make_cooperative_vector_matrix_mul_add_nv(Module& module, uint32_t result_type_id,
+                                          uint32_t result_id,
+                                          uint32_t lhs_id, uint32_t rhs_id,
+                                          uint32_t layout0_id, uint32_t layout1_id,
+                                          uint32_t subnormal0_id, uint32_t rounding0_id,
+                                          uint32_t accuracy0_id,
+                                          uint32_t layout2_id, uint32_t layout3_id,
+                                          uint32_t subnormal1_id,
+                                          uint32_t rounding1_id,
+                                          uint32_t accuracy1_id)
+{
+    constexpr uint16_t wc = 17;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+                         spv::Op::OpCooperativeVectorMatrixMulAddNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = lhs_id;
+    inst->words()[5] = rhs_id;
+    inst->words()[6] = layout0_id;
+    inst->words()[7] = layout1_id;
+    inst->words()[8] = subnormal0_id;
+    inst->words()[9] = rounding0_id;
+    inst->words()[10] = accuracy0_id;
+    inst->words()[11] = layout2_id;
+    inst->words()[12] = layout3_id;
+    inst->words()[13] = subnormal1_id;
+    inst->words()[14] = rounding1_id;
+    inst->words()[15] = accuracy1_id;
+    return inst;
+}
+
 } // namespace spirv_rewriter

@@ -6391,6 +6391,46 @@ make_cooperative_vector_outer_product_accumulate_nv(Module& module,
                                                     uint32_t accum_id,
                                                     uint32_t subnormal_id);
 
+// ── Extension: NV (CooperativeMatrix TensorAddressing) ─────────
+std::unique_ptr<Instruction>
+make_cooperative_matrix_load_tensor_nv(Module& module, uint32_t result_type_id,
+                                       uint32_t result_id, uint32_t memory_id,
+                                       uint32_t tensor_id, uint32_t offset_id,
+                                       uint32_t memory_access_id,
+                                       uint32_t tensor_addressing_id);
+std::unique_ptr<Instruction>
+make_cooperative_matrix_store_tensor_nv(Module& module, uint32_t result_type_id,
+                                        uint32_t result_id, uint32_t memory_id,
+                                        uint32_t tensor_id,
+                                        uint32_t memory_access_id,
+                                        uint32_t tensor_addressing_id);
+
+// ── Extension: NV (CooperativeVector matrix mul/mul-add) ───────
+std::unique_ptr<Instruction>
+make_cooperative_vector_matrix_mul_nv(Module& module, uint32_t result_type_id,
+                                      uint32_t result_id, uint32_t lhs_id,
+                                      uint32_t rhs_id, uint32_t layout0_id,
+                                      uint32_t layout1_id,
+                                      uint32_t subnormal0_id,
+                                      uint32_t rounding0_id,
+                                      uint32_t accuracy0_id,
+                                      uint32_t layout2_id, uint32_t layout3_id,
+                                      uint32_t subnormal1_id,
+                                      uint32_t rounding1_id,
+                                      uint32_t accuracy1_id);
+std::unique_ptr<Instruction>
+make_cooperative_vector_matrix_mul_add_nv(Module& module, uint32_t result_type_id,
+                                          uint32_t result_id, uint32_t lhs_id,
+                                          uint32_t rhs_id, uint32_t layout0_id,
+                                          uint32_t layout1_id,
+                                          uint32_t subnormal0_id,
+                                          uint32_t rounding0_id,
+                                          uint32_t accuracy0_id,
+                                          uint32_t layout2_id, uint32_t layout3_id,
+                                          uint32_t subnormal1_id,
+                                          uint32_t rounding1_id,
+                                          uint32_t accuracy1_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP

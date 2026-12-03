@@ -3466,3 +3466,41 @@ TEST(BuilderExt, MakeCooperativeVectorOuterProductAccumulateNV)
     EXPECT_EQ(inst->opcode(), spv::Op::OpCooperativeVectorOuterProductAccumulateNV);
     mod->insert(mod->end(), std::move(inst));
 }
+
+TEST(BuilderExt, MakeCooperativeMatrixLoadTensorNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto memory = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto tensor = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto offset = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto mem_acc = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto tensor_acc = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_cooperative_matrix_load_tensor_nv(
+        *mod, int_type->result_id(), 100u, memory->result_id(),
+        tensor->result_id(), offset->result_id(),
+        mem_acc->result_id(), tensor_acc->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 8u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpCooperativeMatrixLoadTensorNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeCooperativeMatrixStoreTensorNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto memory = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto tensor = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto mem_acc = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto tensor_acc = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_cooperative_matrix_store_tensor_nv(
+        *mod, int_type->result_id(), 100u, memory->result_id(),
+        tensor->result_id(), mem_acc->result_id(), tensor_acc->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpCooperativeMatrixStoreTensorNV);
+    mod->insert(mod->end(), std::move(inst));
+}
