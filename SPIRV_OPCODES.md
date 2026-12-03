@@ -687,13 +687,13 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | VALVE | 3 | 3 | 100% |
 | GOOGLE | 2 | 2 | 100% |
 | QCOM | 17 | 16 | 94% |
-| KHR | 94 | 80 | 85% |
+| KHR | 73 | 73 | 100% |
 | AMDX | 17 | 17 | 100% |
 | ARM | 11 | 11 | 100% |
 | NV | 107 | 62 | 58% |
 | INTEL | 275 | 1 | 0.4% |
-| EXT | 65 | 50 | 77% |
-| **TOTAL** | **975** | **680** | **70%** |
+| EXT | 80 | 80 | 100% |
+| **TOTAL** | **975** | **685** | **70%** |
 
 ## How to find builder names
 
