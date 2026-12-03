@@ -4949,4 +4949,149 @@ make_group_async_copy(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Event ops ────────────────────────────────────────────────────────
+
+/**
+ * @brief Create OpRetainEvent / OpReleaseEvent.
+ * Word layout: [wc+opcode, result_id, result_type, event_id]
+ */
+static std::unique_ptr<Instruction>
+make_event_retain_release(Module& module, spv::Op opcode,
+                          uint32_t result_type_id,
+                          uint32_t event_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = event_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_retain_event(Module& module, uint32_t result_type_id,
+                  uint32_t event_id)
+{
+    return make_event_retain_release(module, spv::Op::OpRetainEvent,
+        result_type_id, event_id);
+}
+
+std::unique_ptr<Instruction>
+make_release_event(Module& module, uint32_t result_type_id,
+                   uint32_t event_id)
+{
+    return make_event_retain_release(module, spv::Op::OpReleaseEvent,
+        result_type_id, event_id);
+}
+
+/**
+ * @brief Create OpCreateUserEvent.
+ * Word layout: [wc+opcode, result_id, result_type]
+ */
+std::unique_ptr<Instruction>
+make_create_user_event(Module& module, uint32_t result_type_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpCreateUserEvent);
+    inst->words()[2] = result_type_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpIsValidEvent.
+ * Word layout: [wc+opcode, result_id, result_type, event_id]
+ */
+std::unique_ptr<Instruction>
+make_is_valid_event(Module& module, uint32_t result_type_id,
+                    uint32_t event_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpIsValidEvent);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = event_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpSetUserEventStatus.
+ * Word layout: [wc+opcode, event_id, exec_scope, status]
+ */
+std::unique_ptr<Instruction>
+make_set_user_event_status(Module& module, uint32_t event_id,
+                           uint32_t exec_scope_id, uint32_t status_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSetUserEventStatus);
+    inst->words()[1] = event_id;
+    inst->words()[2] = exec_scope_id;
+    inst->words()[3] = status_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpCaptureEventProfilingInfo.
+ * Word layout: [wc+opcode, event_id, event_profiling_info_id]
+ */
+std::unique_ptr<Instruction>
+make_capture_event_profiling_info(Module& module, uint32_t event_id,
+                                  uint32_t profiling_info_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpCaptureEventProfilingInfo);
+    inst->words()[1] = event_id;
+    inst->words()[2] = profiling_info_id;
+    return inst;
+}
+
+// ── Group/NonUniform BallotFindLSB/MSB ───────────────────────────────
+
+/**
+ * @brief Create OpGroupNonUniformBallotFindLSB / OpGroupNonUniformBallotFindMSB.
+ * Word layout: [wc+opcode, result_id, result_type, ballot_id, bit_id]
+ * Note: bit_id is optional (0 means all bits)
+ */
+static std::unique_ptr<Instruction>
+make_ballot_find(Module& module, spv::Op opcode,
+                 uint32_t result_type_id,
+                 uint32_t ballot_id, uint32_t bit_id)
+{
+    uint16_t wc = bit_id != 0 ? 6 : 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = ballot_id;
+    if (bit_id != 0) {
+        inst->words()[4] = bit_id;
+    }
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_ballot_find_lsb(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t ballot_id,
+                                       uint32_t bit_id)
+{
+    return make_ballot_find(module, spv::Op::OpGroupNonUniformBallotFindLSB,
+        result_type_id, ballot_id, bit_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_ballot_find_msb(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t ballot_id,
+                                       uint32_t bit_id)
+{
+    return make_ballot_find(module, spv::Op::OpGroupNonUniformBallotFindMSB,
+        result_type_id, ballot_id, bit_id);
+}
+
 } // namespace spirv_rewriter

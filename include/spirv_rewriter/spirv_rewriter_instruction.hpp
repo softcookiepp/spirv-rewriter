@@ -4098,6 +4098,37 @@ make_group_async_copy(Module& module, uint32_t result_type_id,
                       uint32_t num_events_id,
                       uint32_t events_ptr_id);
 
+// ── Event ops ──────────────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_retain_event(Module& module, uint32_t result_type_id,
+                  uint32_t event_id);
+std::unique_ptr<Instruction>
+make_release_event(Module& module, uint32_t result_type_id,
+                   uint32_t event_id);
+std::unique_ptr<Instruction>
+make_create_user_event(Module& module, uint32_t result_type_id);
+std::unique_ptr<Instruction>
+make_is_valid_event(Module& module, uint32_t result_type_id,
+                    uint32_t event_id);
+std::unique_ptr<Instruction>
+make_set_user_event_status(Module& module, uint32_t event_id,
+                           uint32_t exec_scope_id, uint32_t status_id);
+std::unique_ptr<Instruction>
+make_capture_event_profiling_info(Module& module, uint32_t event_id,
+                                  uint32_t profiling_info_id);
+
+// ── Group/NonUniform BallotFindLSB/MSB ─────────────────────────────
+std::unique_ptr<Instruction>
+make_group_non_uniform_ballot_find_lsb(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t ballot_id,
+                                       uint32_t bit_id);
+std::unique_ptr<Instruction>
+make_group_non_uniform_ballot_find_msb(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t ballot_id,
+                                       uint32_t bit_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
