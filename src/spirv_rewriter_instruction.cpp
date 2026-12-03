@@ -1559,37 +1559,48 @@ make_bit_count(Module& module, uint32_t result_type_id, uint32_t operand_id)
 }
 
 // ── Integer comparison ─────────────────────────────────────────────
+// Consolidated helper for UGreaterThan, UGreaterThanEqual, ULessThan,
+// ULessThanEqual — all share identical layout:
+// [wc+opcode, result_id, result_type_id, left_id, right_id]
+
+static std::unique_ptr<Instruction>
+make_uint_compare(Module& module, spv::Op opcode,
+                  uint32_t result_type_id, uint32_t left_id,
+                  uint32_t right_id)
+{
+    return make_binary(module, 5, opcode, result_type_id, left_id, right_id);
+}
 
 std::unique_ptr<Instruction>
 make_u_greater_than(Module& module, uint32_t result_type_id,
                     uint32_t left_id, uint32_t right_id)
 {
-    return make_binary(module, 5, spv::Op::OpUGreaterThan, result_type_id,
-                       left_id, right_id);
+    return make_uint_compare(module, spv::Op::OpUGreaterThan,
+        result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_u_greater_than_equal(Module& module, uint32_t result_type_id,
                           uint32_t left_id, uint32_t right_id)
 {
-    return make_binary(module, 5, spv::Op::OpUGreaterThanEqual, result_type_id,
-                       left_id, right_id);
+    return make_uint_compare(module, spv::Op::OpUGreaterThanEqual,
+        result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_u_less_than(Module& module, uint32_t result_type_id,
                  uint32_t left_id, uint32_t right_id)
 {
-    return make_binary(module, 5, spv::Op::OpULessThan, result_type_id,
-                       left_id, right_id);
+    return make_uint_compare(module, spv::Op::OpULessThan,
+        result_type_id, left_id, right_id);
 }
 
 std::unique_ptr<Instruction>
 make_u_less_than_equal(Module& module, uint32_t result_type_id,
                        uint32_t left_id, uint32_t right_id)
 {
-    return make_binary(module, 5, spv::Op::OpULessThanEqual, result_type_id,
-                       left_id, right_id);
+    return make_uint_compare(module, spv::Op::OpULessThanEqual,
+        result_type_id, left_id, right_id);
 }
 
 // ── Logical operators ──────────────────────────────────────────────
@@ -1611,105 +1622,121 @@ make_logical_not_equal(Module& module, uint32_t result_type_id,
 }
 
 // ── FP special inspection ──────────────────────────────────────────
+// Consolidated helper for IsNan, IsInf, IsFinite, IsNormal, SignBitSet —
+// all share identical layout: [wc+opcode, result_id, result_type_id, operand_id]
+
+static std::unique_ptr<Instruction>
+make_fp_special_inspection(Module& module, spv::Op opcode,
+                           uint32_t result_type_id, uint32_t operand_id)
+{
+    return make_unary(module, 4, opcode, result_type_id, operand_id);
+}
 
 std::unique_ptr<Instruction>
 make_is_nan(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpIsNan, result_type_id, operand_id);
+    return make_fp_special_inspection(module, spv::Op::OpIsNan,
+        result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_is_inf(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpIsInf, result_type_id, operand_id);
+    return make_fp_special_inspection(module, spv::Op::OpIsInf,
+        result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_is_finite(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpIsFinite, result_type_id,
-                      operand_id);
+    return make_fp_special_inspection(module, spv::Op::OpIsFinite,
+        result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_is_normal(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpIsNormal, result_type_id,
-                      operand_id);
+    return make_fp_special_inspection(module, spv::Op::OpIsNormal,
+        result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_sign_bit_set(Module& module, uint32_t result_type_id,
                   uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpSignBitSet, result_type_id,
-                      operand_id);
+    return make_fp_special_inspection(module, spv::Op::OpSignBitSet,
+        result_type_id, operand_id);
 }
 
 // ── Derivatives ────────────────────────────────────────────────────
+// Consolidated helper for DPdx, DPdy, Fwidth (+Fine, +Coarse) —
+// all share identical layout: [wc+opcode, result_id, result_type_id, operand_id]
+
+static std::unique_ptr<Instruction>
+make_derivative(Module& module, spv::Op opcode,
+                uint32_t result_type_id, uint32_t operand_id)
+{
+    return make_unary(module, 4, opcode, result_type_id, operand_id);
+}
 
 std::unique_ptr<Instruction>
 make_dPdx(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpDPdx, result_type_id, operand_id);
+    return make_derivative(module, spv::Op::OpDPdx, result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_dPdy(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpDPdy, result_type_id, operand_id);
+    return make_derivative(module, spv::Op::OpDPdy, result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_fwidth(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpFwidth, result_type_id,
-                      operand_id);
+    return make_derivative(module, spv::Op::OpFwidth, result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_dPdx_fine(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpDPdxFine, result_type_id,
-                      operand_id);
+    return make_derivative(module, spv::Op::OpDPdxFine, result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_dPdy_fine(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpDPdyFine, result_type_id,
-                      operand_id);
+    return make_derivative(module, spv::Op::OpDPdyFine, result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_fwidth_fine(Module& module, uint32_t result_type_id, uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpFwidthFine, result_type_id,
-                      operand_id);
+    return make_derivative(module, spv::Op::OpFwidthFine, result_type_id, operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_dPdx_coarse(Module& module, uint32_t result_type_id,
                  uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpDPdxCoarse, result_type_id,
-                      operand_id);
+    return make_derivative(module, spv::Op::OpDPdxCoarse, result_type_id,
+        operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_dPdy_coarse(Module& module, uint32_t result_type_id,
                  uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpDPdyCoarse, result_type_id,
-                      operand_id);
+    return make_derivative(module, spv::Op::OpDPdyCoarse, result_type_id,
+        operand_id);
 }
 
 std::unique_ptr<Instruction>
 make_fwidth_coarse(Module& module, uint32_t result_type_id,
                    uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpFwidthCoarse, result_type_id,
-                      operand_id);
+    return make_derivative(module, spv::Op::OpFwidthCoarse, result_type_id,
+        operand_id);
 }
 
 // ── Control flow builders ──────────────────────────────────────────
