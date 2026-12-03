@@ -9171,4 +9171,96 @@ make_arithmetic_fence_ext(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Extension: KHR (ExtInstWithForwardRefs) ────────────────────────
+
+/**
+ * @brief Create OpExtInstWithForwardRefsKHR.
+ * Layout: [wc, result_type, result, set, instruction]
+ * For ops with additional operands, use the overload with std::vector.
+ */
+std::unique_ptr<Instruction>
+make_ext_inst_with_forward_refs_khr(Module& module, uint32_t result_type_id,
+                                    uint32_t result_id, uint32_t set_id,
+                                    uint32_t instruction_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpExtInstWithForwardRefsKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = set_id;
+    // instruction_id goes after set_id, so we need 6 words
+    // [wc=6, result_type, result, set, instruction, 0]
+    inst->words()[4] = set_id;
+    inst->words()[5] = instruction_id;
+    inst->set_type_id(result_type_id);
+    inst->words()[0] = 6;
+    return inst;
+}
+
+/**
+ * @brief Create OpExtInstWithForwardRefsKHR with explicit operand count.
+ * Layout: [wc, result_type, result, set, instruction, op1, op2, ...]
+ */
+std::unique_ptr<Instruction>
+make_ext_inst_with_forward_refs_khr(Module& module, uint32_t result_type_id,
+                                    uint32_t result_id, uint32_t set_id,
+                                    uint32_t instruction_id,
+                                    std::vector<uint32_t> operands)
+{
+    const uint16_t wc = static_cast<uint16_t>(5 + operands.size());
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpExtInstWithForwardRefsKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = set_id;
+    inst->words()[5] = instruction_id;
+    for (uint32_t i = 0; i < operands.size(); ++i) {
+        inst->words()[6 + i] = operands[i];
+    }
+    inst->set_type_id(result_type_id);
+    // Fix wc
+    inst->words()[0] = static_cast<uint32_t>(5 + operands.size());
+    return inst;
+}
+
+// ── Extension: EXT (DemoteToHelperInvocation) ─────────────────────
+
+
+/**
+ * @brief Create OpDemoteToHelperInvocation.
+ * Layout: [wc]
+ */
+std::unique_ptr<Instruction>
+make_demote_to_helper_invocation_ext(Module& module)
+{
+    constexpr uint16_t wc = 1;
+    return make_instruction(module, wc, spv::Op::OpDemoteToHelperInvocation);
+}
+// ── Extension: EXT (MeshShading/Rotate) ───────────────────────────
+
+
+/**
+ * @brief Create OpGroupNonUniformRotateKHR (EXT-capable variant).
+ * Layout: [wc, result_type, result, scope, value, group_size, cluster_size]
+ * Same as KHR but uses SplitBarrierEXT capability.
+ */
+std::unique_ptr<Instruction>
+make_group_non_uniform_rotate_ext(Module& module, uint32_t result_type_id,
+                                  uint32_t scope_id, uint32_t value_id,
+                                  uint32_t group_size_id,
+                                  uint32_t cluster_size_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpGroupNonUniformRotateKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = scope_id;
+    inst->words()[4] = value_id;
+    inst->words()[5] = group_size_id;
+    inst->words()[6] = cluster_size_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 } // namespace spirv_rewriter
