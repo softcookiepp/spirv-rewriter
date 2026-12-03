@@ -720,7 +720,7 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | NV | 107 | 81 | 75% |
 | INTEL | 275 | 233 | 84% |
 | EXT | 80 | 80 | 100% |
-| **TOTAL** | **975** | **807** | **83%** |
+| **TOTAL** | **975** | **808** | **83%** |
 
 ## How to find builder names
 
