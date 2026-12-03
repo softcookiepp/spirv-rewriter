@@ -554,43 +554,43 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | OpUntypedPtrAccessChainKHR (4423) | ✅ `make_untyped_ptr_access_chain_khr` |
 | OpUntypedInBoundsPtrAccessChainKHR (4424) | ✅ `make_untyped_in_bounds_ptr_access_chain_khr` |
 
-### AMDX (0 of 17) — all missing
+### AMDX (17 of 17) — all implemented
 
-| Opcode | Notes |
+| Opcode | Builder |
 |---|---|
-| OpAllocateNodePayloadsAMDX (5074) | |
-| OpEnqueueNodePayloadsAMDX (5075) | |
-| OpTypeNodePayloadArrayAMDX (5076) | |
-| OpFinishWritingNodePayloadAMDX (5078) | |
-| OpNodePayloadArrayLengthAMDX (5090) | |
-| OpIsNodePayloadValidAMDX (5101) | |
-| OpConstantStringAMDX (5103) | |
-| OpSpecConstantStringAMDX (5104) | |
-| OpGetInstanceCustomIndexAtLevelAMDX (5193) | |
-| OpGetInstanceIdAtLevelAMDX (5194) | |
-| OpGetObjectToWorldAtLevelAMDX (5195) | |
-| OpGetWorldToObjectAtLevelAMDX (5196) | |
-| OpRayQueryGetIntersectionInstanceLevelAMDX (5197) | |
-| OpRayQueryGetIntersectionInstanceCustomIndexAtLevelAMDX (5198) | |
-| OpRayQueryGetIntersectionInstanceIdAtLevelAMDX (5199) | |
-| OpRayQueryGetIntersectionObjectToWorldAtLevelAMDX (5200) | |
-| OpRayQueryGetIntersectionWorldToObjectAtLevelAMDX (5201) | |
+| OpAllocateNodePayloadsAMDX (5074) | ✅ `make_allocate_node_payloads_amdx` |
+| OpEnqueueNodePayloadsAMDX (5075) | ✅ `make_enqueue_node_payloads_amdx` |
+| OpTypeNodePayloadArrayAMDX (5076) | ✅ `make_type_node_payload_array_amdx` |
+| OpFinishWritingNodePayloadAMDX (5078) | ✅ `make_finish_writing_node_payload_amdx` |
+| OpNodePayloadArrayLengthAMDX (5090) | ✅ `make_node_payload_array_length_amdx` |
+| OpIsNodePayloadValidAMDX (5101) | ✅ `make_is_node_payload_valid_amdx` |
+| OpConstantStringAMDX (5103) | ✅ `make_constant_string_amdx` |
+| OpSpecConstantStringAMDX (5104) | ✅ `make_spec_constant_string_amdx` |
+| OpGetInstanceCustomIndexAtLevelAMDX (5193) | ✅ `make_get_instance_custom_index_at_level_amdx` |
+| OpGetInstanceIdAtLevelAMDX (5194) | ✅ `make_get_instance_id_at_level_amdx` |
+| OpGetObjectToWorldAtLevelAMDX (5195) | ✅ `make_get_object_to_world_at_level_amdx` |
+| OpGetWorldToObjectAtLevelAMDX (5196) | ✅ `make_get_world_to_object_at_level_amdx` |
+| OpRayQueryGetIntersectionInstanceLevelAMDX (5197) | ✅ `make_ray_query_get_intersection_instance_level_amdx` |
+| OpRayQueryGetIntersectionInstanceCustomIndexAtLevelAMDX (5198) | ✅ `make_ray_query_get_intersection_instance_custom_index_at_level_amdx` |
+| OpRayQueryGetIntersectionInstanceIdAtLevelAMDX (5199) | ✅ `make_ray_query_get_intersection_instance_id_at_level_amdx` |
+| OpRayQueryGetIntersectionObjectToWorldAtLevelAMDX (5200) | ✅ `make_ray_query_get_intersection_object_to_world_at_level_amdx` |
+| OpRayQueryGetIntersectionWorldToObjectAtLevelAMDX (5201) | ✅ `make_ray_query_get_intersection_world_to_object_at_level_amdx` |
 
-### ARM (0 of 15) — all missing
+### ARM (11 of 11) — all implemented
 
-| Opcode | Notes |
+| Opcode | Builder |
 |---|---|
-| OpTypeTensorARM (4163) | |
-| OpTensorReadARM (4164) | |
-| OpTensorWriteARM (4165) | |
-| OpTensorQuerySizeARM (4166) | |
-| OpGraphConstantARM (4181) | |
-| OpGraphEntryPointARM (4182) | |
-| OpGraphARM (4183) | |
-| OpGraphInputARM (4184) | |
-| OpGraphSetOutputARM (4185) | |
-| OpGraphEndARM (4186) | |
-| OpTypeGraphARM (4190) | |
+| OpTypeTensorARM (4163) | ✅ `make_type_tensor_arm` |
+| OpTensorReadARM (4164) | ✅ `make_tensor_read_arm` |
+| OpTensorWriteARM (4165) | ✅ `make_tensor_write_arm` |
+| OpTensorQuerySizeARM (4166) | ✅ `make_tensor_query_size_arm` |
+| OpGraphConstantARM (4181) | ✅ `make_graph_constant_arm` |
+| OpGraphEntryPointARM (4182) | ✅ `make_graph_entry_point_arm` |
+| OpGraphARM (4183) | ✅ `make_graph_arm` |
+| OpGraphInputARM (4184) | ✅ `make_graph_input_arm` |
+| OpGraphSetOutputARM (4185) | ✅ `make_graph_set_output_arm` |
+| OpGraphEndARM (4186) | ✅ `make_graph_end_arm` |
+| OpTypeGraphARM (4190) | ✅ `make_type_graph_arm` |
 
 ### NV (25 of 107) — HitObject ray tracing
 
@@ -670,14 +670,14 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | Core SPIR-V Instructions | 377 | ~377 | ~100% |
 | VALVE | 3 | 3 | 100% |
 | GOOGLE | 2 | 2 | 100% |
-| QCOM | 17 | 13 | 76% |
+| QCOM | 17 | 16 | 94% |
 | KHR | 94 | 8 | 9% |
-| AMDX | 17 | 0 | 0% |
-| ARM | 15 | 0 | 0% |
+| AMDX | 17 | 17 | 100% |
+| ARM | 11 | 11 | 100% |
 | NV | 107 | 25 | 23% |
 | INTEL | 275 | 1 | 0.4% |
 | EXT | 74 | 0 | 0% |
-| **TOTAL** | **976** | **485** | **50%** |
+| **TOTAL** | **975** | **516** | **53%** |
 
 ## How to find builder names
 
