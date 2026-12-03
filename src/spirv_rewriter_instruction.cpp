@@ -5206,13 +5206,13 @@ make_group_non_uniform_ballot_find_msb(Module& module,
 // Simple group arithmetic ops that share the same layout as Group ops
 
 /**
- * @brief Create OpGroupIAddNonUniformAMD / OpGroupFAddNonUniformAMD.
+ * @brief Create any OpGroup*NonUniformAMD instruction.
  * Word layout: [wc+opcode, result_type, result, operand, group, scope]
  */
 static std::unique_ptr<Instruction>
-make_gnu_amd_arithmetic(Module& module, spv::Op opcode,
-                        uint32_t result_type_id, uint32_t operand_id,
-                        uint32_t group_id, uint32_t scope_id)
+make_group_non_uniform_amd(Module& module, spv::Op opcode,
+                           uint32_t result_type_id, uint32_t operand_id,
+                           uint32_t group_id, uint32_t scope_id)
 {
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst =
@@ -5230,7 +5230,7 @@ make_group_non_uniform_amd_i_add(Module& module, uint32_t result_type_id,
                                  uint32_t operand_id, uint32_t group_id,
                                  uint32_t scope_id)
 {
-    return make_gnu_amd_arithmetic(module, spv::Op::OpGroupIAddNonUniformAMD,
+    return make_group_non_uniform_amd(module, spv::Op::OpGroupIAddNonUniformAMD,
         result_type_id, operand_id, group_id, scope_id);
 }
 
@@ -5239,29 +5239,8 @@ make_group_non_uniform_amd_f_add(Module& module, uint32_t result_type_id,
                                  uint32_t operand_id, uint32_t group_id,
                                  uint32_t scope_id)
 {
-    return make_gnu_amd_arithmetic(module, spv::Op::OpGroupFAddNonUniformAMD,
+    return make_group_non_uniform_amd(module, spv::Op::OpGroupFAddNonUniformAMD,
         result_type_id, operand_id, group_id, scope_id);
-}
-
-/**
- * @brief Create OpGroupFMinNonUniformAMD / OpGroupUMinNonUniformAMD /
- *        OpGroupSMinNonUniformAMD / OpGroupFMaxNonUniformAMD /
- *        OpGroupUMaxNonUniformAMD / OpGroupSMaxNonUniformAMD.
- */
-static std::unique_ptr<Instruction>
-make_gnu_amd_minmax(Module& module, spv::Op opcode,
-                    uint32_t result_type_id, uint32_t operand_id,
-                    uint32_t group_id, uint32_t scope_id)
-{
-    constexpr uint16_t wc = 6;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, opcode);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = operand_id;
-    inst->words()[4] = group_id;
-    inst->words()[5] = scope_id;
-    inst->set_type_id(result_type_id);
-    return inst;
 }
 
 std::unique_ptr<Instruction>
@@ -5269,7 +5248,7 @@ make_group_non_uniform_amd_fmin(Module& module, uint32_t result_type_id,
                                 uint32_t operand_id, uint32_t group_id,
                                 uint32_t scope_id)
 {
-    return make_gnu_amd_minmax(module, spv::Op::OpGroupFMinNonUniformAMD,
+    return make_group_non_uniform_amd(module, spv::Op::OpGroupFMinNonUniformAMD,
         result_type_id, operand_id, group_id, scope_id);
 }
 
@@ -5278,7 +5257,7 @@ make_group_non_uniform_amd_umin(Module& module, uint32_t result_type_id,
                                 uint32_t operand_id, uint32_t group_id,
                                 uint32_t scope_id)
 {
-    return make_gnu_amd_minmax(module, spv::Op::OpGroupUMinNonUniformAMD,
+    return make_group_non_uniform_amd(module, spv::Op::OpGroupUMinNonUniformAMD,
         result_type_id, operand_id, group_id, scope_id);
 }
 
@@ -5287,7 +5266,7 @@ make_group_non_uniform_amd_smin(Module& module, uint32_t result_type_id,
                                 uint32_t operand_id, uint32_t group_id,
                                 uint32_t scope_id)
 {
-    return make_gnu_amd_minmax(module, spv::Op::OpGroupSMinNonUniformAMD,
+    return make_group_non_uniform_amd(module, spv::Op::OpGroupSMinNonUniformAMD,
         result_type_id, operand_id, group_id, scope_id);
 }
 
@@ -5296,7 +5275,7 @@ make_group_non_uniform_amd_fmax(Module& module, uint32_t result_type_id,
                                 uint32_t operand_id, uint32_t group_id,
                                 uint32_t scope_id)
 {
-    return make_gnu_amd_minmax(module, spv::Op::OpGroupFMaxNonUniformAMD,
+    return make_group_non_uniform_amd(module, spv::Op::OpGroupFMaxNonUniformAMD,
         result_type_id, operand_id, group_id, scope_id);
 }
 
@@ -5305,7 +5284,7 @@ make_group_non_uniform_amd_umax(Module& module, uint32_t result_type_id,
                                 uint32_t operand_id, uint32_t group_id,
                                 uint32_t scope_id)
 {
-    return make_gnu_amd_minmax(module, spv::Op::OpGroupUMaxNonUniformAMD,
+    return make_group_non_uniform_amd(module, spv::Op::OpGroupUMaxNonUniformAMD,
         result_type_id, operand_id, group_id, scope_id);
 }
 
@@ -5314,7 +5293,7 @@ make_group_non_uniform_amd_smax(Module& module, uint32_t result_type_id,
                                 uint32_t operand_id, uint32_t group_id,
                                 uint32_t scope_id)
 {
-    return make_gnu_amd_minmax(module, spv::Op::OpGroupSMaxNonUniformAMD,
+    return make_group_non_uniform_amd(module, spv::Op::OpGroupSMaxNonUniformAMD,
         result_type_id, operand_id, group_id, scope_id);
 }
 
@@ -5437,12 +5416,12 @@ make_image_box_filter_qcom(Module& module, uint32_t result_type_id,
  * Layout: [wc, result_type, result, img, coords, component, window_size,
  *          block_size, offset_id]
  */
-std::unique_ptr<Instruction>
-make_image_block_match(Module& module, spv::Op opcode,
-                       uint32_t result_type_id, uint32_t sampled_img_id,
-                       uint32_t coords_id, uint32_t component_id,
-                       uint32_t window_size_id, uint32_t block_size_id,
-                       uint32_t offset_id)
+static std::unique_ptr<Instruction>
+make_image_block_match_qcom(Module& module, spv::Op opcode,
+                            uint32_t result_type_id, uint32_t sampled_img_id,
+                            uint32_t coords_id, uint32_t component_id,
+                            uint32_t window_size_id,
+                            uint32_t block_size_id, uint32_t offset_id)
 {
     constexpr uint16_t wc = 9;
     std::unique_ptr<Instruction> inst =
@@ -5465,7 +5444,8 @@ make_image_block_match_ssd_qcom(Module& module, uint32_t result_type_id,
                                 uint32_t window_size_id,
                                 uint32_t block_size_id, uint32_t offset_id)
 {
-    return make_image_block_match(module, spv::Op::OpImageBlockMatchSSDQCOM,
+    return make_image_block_match_qcom(
+        module, spv::Op::OpImageBlockMatchSSDQCOM,
         result_type_id, sampled_img_id, coords_id, component_id,
         window_size_id, block_size_id, offset_id);
 }
@@ -5477,7 +5457,8 @@ make_image_block_match_sad_qcom(Module& module, uint32_t result_type_id,
                                 uint32_t window_size_id,
                                 uint32_t block_size_id, uint32_t offset_id)
 {
-    return make_image_block_match(module, spv::Op::OpImageBlockMatchSADQCOM,
+    return make_image_block_match_qcom(
+        module, spv::Op::OpImageBlockMatchSADQCOM,
         result_type_id, sampled_img_id, coords_id, component_id,
         window_size_id, block_size_id, offset_id);
 }
@@ -5492,7 +5473,7 @@ make_image_block_match_window_ssd_qcom(Module& module,
                                        uint32_t block_size_id,
                                        uint32_t offset_id)
 {
-    return make_image_block_match(
+    return make_image_block_match_qcom(
         module, spv::Op::OpImageBlockMatchWindowSSDQCOM,
         result_type_id, sampled_img_id, coords_id, component_id,
         window_size_id, block_size_id, offset_id);
@@ -5508,7 +5489,7 @@ make_image_block_match_window_sad_qcom(Module& module,
                                        uint32_t block_size_id,
                                        uint32_t offset_id)
 {
-    return make_image_block_match(
+    return make_image_block_match_qcom(
         module, spv::Op::OpImageBlockMatchWindowSADQCOM,
         result_type_id, sampled_img_id, coords_id, component_id,
         window_size_id, block_size_id, offset_id);
@@ -5524,7 +5505,7 @@ make_image_block_match_gather_ssd_qcom(Module& module,
                                        uint32_t block_size_id,
                                        uint32_t offset_id)
 {
-    return make_image_block_match(
+    return make_image_block_match_qcom(
         module, spv::Op::OpImageBlockMatchGatherSSDQCOM,
         result_type_id, sampled_img_id, coords_id, component_id,
         window_size_id, block_size_id, offset_id);
@@ -5540,7 +5521,7 @@ make_image_block_match_gather_sad_qcom(Module& module,
                                        uint32_t block_size_id,
                                        uint32_t offset_id)
 {
-    return make_image_block_match(
+    return make_image_block_match_qcom(
         module, spv::Op::OpImageBlockMatchGatherSADQCOM,
         result_type_id, sampled_img_id, coords_id, component_id,
         window_size_id, block_size_id, offset_id);
@@ -5804,18 +5785,10 @@ make_untyped_in_bounds_ptr_access_chain_khr(Module& module,
 
 // ── Extension: NV HitObject (ray tracing) ───────────────────────────
 // Simple getter ops: [wc, result_type, result, hitobject_id]
+// All 19 getters share this layout — use the macro below to reduce boilerplate
 
 /**
- * @brief Create OpHitObjectGetWorldToObjectNV / OpHitObjectGetObjectToWorldNV /
- *        OpHitObjectGetObjectRayDirectionNV / OpHitObjectGetObjectRayOriginNV /
- *        OpHitObjectGetWorldRayDirectionNV / OpHitObjectGetWorldRayOriginNV /
- *        OpHitObjectGetRayTMaxNV / OpHitObjectGetRayTMinNV /
- *        OpHitObjectGetHitKindNV / OpHitObjectGetPrimitiveIndexNV /
- *        OpHitObjectGetGeometryIndexNV / OpHitObjectGetInstanceIdNV /
- *        OpHitObjectGetInstanceCustomIndexNV / OpHitObjectIsEmptyNV /
- *        OpHitObjectIsHitNV / OpHitObjectIsMissNV /
- *        OpHitObjectGetCurrentTimeNV / OpHitObjectGetShaderBindingTableRecordIndexNV /
- *        OpHitObjectGetShaderRecordBufferHandleNV.
+ * @brief Create any OpHitObject getter instruction.
  * Word layout: [wc+opcode, result_type_id, result_id, hitobject_id]
  */
 static std::unique_ptr<Instruction>
@@ -5831,166 +5804,37 @@ make_hitobject_getter(Module& module, spv::Op opcode,
     return inst;
 }
 
-std::unique_ptr<Instruction>
-make_hitobject_get_world_to_object_nv(Module& module, uint32_t result_type_id,
-                                      uint32_t hitobject_id)
-{
-    return make_hitobject_getter(module, spv::Op::OpHitObjectGetWorldToObjectNV,
-        result_type_id, hitobject_id);
+// Helper to generate a HitObject getter wrapper
+#define HITOBJECT_GETTER(name, opcode) \
+std::unique_ptr<Instruction> \
+make_hitobject_ ## name(Module& module, uint32_t result_type_id, \
+                        uint32_t hitobject_id) \
+{ \
+    return make_hitobject_getter(module, spv::Op::Op ## opcode, \
+        result_type_id, hitobject_id); \
 }
 
-std::unique_ptr<Instruction>
-make_hitobject_get_object_to_world_nv(Module& module, uint32_t result_type_id,
-                                      uint32_t hitobject_id)
-{
-    return make_hitobject_getter(module, spv::Op::OpHitObjectGetObjectToWorldNV,
-        result_type_id, hitobject_id);
-}
+HITOBJECT_GETTER(get_world_to_object_nv, HitObjectGetWorldToObjectNV)
+HITOBJECT_GETTER(get_object_to_world_nv, HitObjectGetObjectToWorldNV)
+HITOBJECT_GETTER(get_object_ray_direction_nv, HitObjectGetObjectRayDirectionNV)
+HITOBJECT_GETTER(get_object_ray_origin_nv, HitObjectGetObjectRayOriginNV)
+HITOBJECT_GETTER(get_world_ray_direction_nv, HitObjectGetWorldRayDirectionNV)
+HITOBJECT_GETTER(get_world_ray_origin_nv, HitObjectGetWorldRayOriginNV)
+HITOBJECT_GETTER(get_ray_t_max_nv, HitObjectGetRayTMaxNV)
+HITOBJECT_GETTER(get_ray_t_min_nv, HitObjectGetRayTMinNV)
+HITOBJECT_GETTER(get_hit_kind_nv, HitObjectGetHitKindNV)
+HITOBJECT_GETTER(get_primitive_index_nv, HitObjectGetPrimitiveIndexNV)
+HITOBJECT_GETTER(get_geometry_index_nv, HitObjectGetGeometryIndexNV)
+HITOBJECT_GETTER(get_instance_id_nv, HitObjectGetInstanceIdNV)
+HITOBJECT_GETTER(get_instance_custom_index_nv, HitObjectGetInstanceCustomIndexNV)
+HITOBJECT_GETTER(is_empty_nv, HitObjectIsEmptyNV)
+HITOBJECT_GETTER(is_hit_nv, HitObjectIsHitNV)
+HITOBJECT_GETTER(is_miss_nv, HitObjectIsMissNV)
+HITOBJECT_GETTER(get_current_time_nv, HitObjectGetCurrentTimeNV)
+HITOBJECT_GETTER(get_shader_binding_table_record_index_nv, HitObjectGetShaderBindingTableRecordIndexNV)
+HITOBJECT_GETTER(get_shader_record_buffer_handle_nv, HitObjectGetShaderRecordBufferHandleNV)
 
-std::unique_ptr<Instruction>
-make_hitobject_get_object_ray_direction_nv(Module& module, uint32_t result_type_id,
-                                           uint32_t hitobject_id)
-{
-    return make_hitobject_getter(
-        module, spv::Op::OpHitObjectGetObjectRayDirectionNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_object_ray_origin_nv(Module& module, uint32_t result_type_id,
-                                        uint32_t hitobject_id)
-{
-    return make_hitobject_getter(
-        module, spv::Op::OpHitObjectGetObjectRayOriginNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_world_ray_direction_nv(Module& module, uint32_t result_type_id,
-                                          uint32_t hitobject_id)
-{
-    return make_hitobject_getter(
-        module, spv::Op::OpHitObjectGetWorldRayDirectionNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_world_ray_origin_nv(Module& module, uint32_t result_type_id,
-                                       uint32_t hitobject_id)
-{
-    return make_hitobject_getter(
-        module, spv::Op::OpHitObjectGetWorldRayOriginNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_ray_t_max_nv(Module& module, uint32_t result_type_id,
-                                uint32_t hitobject_id)
-{
-    return make_hitobject_getter(module, spv::Op::OpHitObjectGetRayTMaxNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_ray_t_min_nv(Module& module, uint32_t result_type_id,
-                                uint32_t hitobject_id)
-{
-    return make_hitobject_getter(module, spv::Op::OpHitObjectGetRayTMinNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_hit_kind_nv(Module& module, uint32_t result_type_id,
-                               uint32_t hitobject_id)
-{
-    return make_hitobject_getter(module, spv::Op::OpHitObjectGetHitKindNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_primitive_index_nv(Module& module, uint32_t result_type_id,
-                                      uint32_t hitobject_id)
-{
-    return make_hitobject_getter(
-        module, spv::Op::OpHitObjectGetPrimitiveIndexNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_geometry_index_nv(Module& module, uint32_t result_type_id,
-                                     uint32_t hitobject_id)
-{
-    return make_hitobject_getter(
-        module, spv::Op::OpHitObjectGetGeometryIndexNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_instance_id_nv(Module& module, uint32_t result_type_id,
-                                  uint32_t hitobject_id)
-{
-    return make_hitobject_getter(module, spv::Op::OpHitObjectGetInstanceIdNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_instance_custom_index_nv(Module& module, uint32_t result_type_id,
-                                            uint32_t hitobject_id)
-{
-    return make_hitobject_getter(
-        module, spv::Op::OpHitObjectGetInstanceCustomIndexNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_is_empty_nv(Module& module, uint32_t result_type_id,
-                           uint32_t hitobject_id)
-{
-    return make_hitobject_getter(module, spv::Op::OpHitObjectIsEmptyNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_is_hit_nv(Module& module, uint32_t result_type_id,
-                         uint32_t hitobject_id)
-{
-    return make_hitobject_getter(module, spv::Op::OpHitObjectIsHitNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_is_miss_nv(Module& module, uint32_t result_type_id,
-                          uint32_t hitobject_id)
-{
-    return make_hitobject_getter(module, spv::Op::OpHitObjectIsMissNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_current_time_nv(Module& module, uint32_t result_type_id,
-                                   uint32_t hitobject_id)
-{
-    return make_hitobject_getter(module, spv::Op::OpHitObjectGetCurrentTimeNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_shader_binding_table_record_index_nv(
-    Module& module, uint32_t result_type_id, uint32_t hitobject_id)
-{
-    return make_hitobject_getter(
-        module, spv::Op::OpHitObjectGetShaderBindingTableRecordIndexNV,
-        result_type_id, hitobject_id);
-}
-
-std::unique_ptr<Instruction>
-make_hitobject_get_shader_record_buffer_handle_nv(
-    Module& module, uint32_t result_type_id, uint32_t hitobject_id)
-{
-    return make_hitobject_getter(
-        module, spv::Op::OpHitObjectGetShaderRecordBufferHandleNV,
-        result_type_id, hitobject_id);
-}
+#undef HITOBJECT_GETTER
 
 /**
  * @brief Create OpHitObjectRecordEmptyNV / OpHitObjectTraceRayNV /
