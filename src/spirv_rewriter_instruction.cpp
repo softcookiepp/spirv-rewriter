@@ -1895,6 +1895,57 @@ make_terminate_invocation(Module& module)
     return make_instruction(module, wc, spv::Op::OpTerminateInvocation);
 }
 
+// ── Geometry shader emission ─────────────────────────────────────
+
+/**
+ * @brief Create OpEmitVertex / OpEndPrimitive / OpEmitStreamVertex /
+ *        OpEndStreamPrimitive.
+ */
+static std::unique_ptr<Instruction>
+make_emit_primitive(Module& module, spv::Op opcode)
+{
+    constexpr uint16_t wc = 2;
+    return make_instruction(module, wc, opcode);
+}
+
+/**
+ * @brief Create OpEmitStreamVertex / OpEndStreamPrimitive (with stream).
+ * Word layout: [wc+opcode, stream_id]
+ */
+static std::unique_ptr<Instruction>
+make_emit_stream(Module& module, spv::Op opcode, uint32_t stream_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = stream_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_emit_vertex(Module& module)
+{
+    return make_emit_primitive(module, spv::Op::OpEmitVertex);
+}
+
+std::unique_ptr<Instruction>
+make_end_primitive(Module& module)
+{
+    return make_emit_primitive(module, spv::Op::OpEndPrimitive);
+}
+
+std::unique_ptr<Instruction>
+make_emit_stream_vertex(Module& module, uint32_t stream_id)
+{
+    return make_emit_stream(module, spv::Op::OpEmitStreamVertex, stream_id);
+}
+
+std::unique_ptr<Instruction>
+make_end_stream_primitive(Module& module, uint32_t stream_id)
+{
+    return make_emit_stream(module, spv::Op::OpEndStreamPrimitive, stream_id);
+}
+
 // ── Lifetime markers ───────────────────────────────────────────────
 
 std::unique_ptr<Instruction>

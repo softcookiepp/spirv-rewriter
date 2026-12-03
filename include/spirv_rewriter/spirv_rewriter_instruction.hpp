@@ -2142,6 +2142,40 @@ make_kill(Module& module);
 std::unique_ptr<Instruction>
 make_terminate_invocation(Module& module);
 
+// ── Geometry shader emission ─────────────────────────────────────
+
+/**
+ * @brief Create an OpEmitVertex instruction.
+ */
+std::unique_ptr<Instruction>
+make_emit_vertex(Module& module);
+
+/**
+ * @brief Create an OpEndPrimitive instruction.
+ */
+std::unique_ptr<Instruction>
+make_end_primitive(Module& module);
+
+/**
+ * @brief Create an OpEmitStreamVertex instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param stream_id ID of the stream.
+ * @return New OpEmitStreamVertex instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_emit_stream_vertex(Module& module, uint32_t stream_id);
+
+/**
+ * @brief Create an OpEndStreamPrimitive instruction.
+ *
+ * @param module Module to allocate the result ID from.
+ * @param stream_id ID of the stream.
+ * @return New OpEndStreamPrimitive instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_end_stream_primitive(Module& module, uint32_t stream_id);
+
 // ── Lifetime markers ───────────────────────────────────────────────
 
 /**
