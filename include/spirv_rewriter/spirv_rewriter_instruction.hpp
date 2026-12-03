@@ -4465,6 +4465,127 @@ make_hitobject_execute_shader_nv(Module& module, uint32_t hitobject_id,
                                  uint32_t intersection_id, uint32_t callable_id,
                                  uint32_t payload_id);
 
+// ── Extension: QCOM (CoopMat + ImageGather) ──────────────────────
+std::unique_ptr<Instruction>
+make_composite_construct_coop_mat_qcom(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t source_array_id);
+std::unique_ptr<Instruction>
+make_composite_extract_coop_mat_qcom(Module& module,
+                                     uint32_t result_type_id,
+                                     uint32_t source_matrix_id);
+std::unique_ptr<Instruction>
+make_image_gather_qcom(Module& module, uint32_t result_type_id,
+                       uint32_t sampled_img_id, uint32_t coords_id,
+                       uint32_t component_id, uint32_t mode_id,
+                       uint32_t image_operands_mask,
+                       std::span<const uint32_t> image_operands);
+
+// ── Extension: AMDX (Node Payloads + MLA) ────────────────────────
+std::unique_ptr<Instruction>
+make_type_node_payload_array_amdx(Module& module, uint32_t result_id,
+                                  uint32_t payload_type_id);
+std::unique_ptr<Instruction>
+make_allocate_node_payloads_amdx(Module& module, uint32_t result_type_id,
+                                 uint32_t visibility_scope_id,
+                                 uint32_t payload_count_id,
+                                 uint32_t node_index_id);
+std::unique_ptr<Instruction>
+make_enqueue_node_payloads_amdx(Module& module, uint32_t payload_array_id);
+std::unique_ptr<Instruction>
+make_finish_writing_node_payload_amdx(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_node_payload_array_length_amdx(Module& module, uint32_t result_type_id,
+                                    uint32_t payload_array_id);
+std::unique_ptr<Instruction>
+make_is_node_payload_valid_amdx(Module& module, uint32_t result_type_id,
+                                uint32_t payload_type_id,
+                                uint32_t node_index_id);
+std::unique_ptr<Instruction>
+make_constant_string_amdx(Module& module, const std::string& string_value);
+std::unique_ptr<Instruction>
+make_spec_constant_string_amdx(Module& module, const std::string& string_value);
+std::unique_ptr<Instruction>
+make_get_instance_custom_index_at_level_amdx(Module& module,
+                                             uint32_t result_type_id,
+                                             uint32_t level_id);
+std::unique_ptr<Instruction>
+make_get_instance_id_at_level_amdx(Module& module, uint32_t result_type_id,
+                                   uint32_t level_id);
+std::unique_ptr<Instruction>
+make_get_object_to_world_at_level_amdx(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t level_id);
+std::unique_ptr<Instruction>
+make_get_world_to_object_at_level_amdx(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t level_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_instance_level_amdx(Module& module,
+                                                   uint32_t result_type_id,
+                                                   uint32_t ray_query_id,
+                                                   uint32_t intersection_id,
+                                                   uint32_t level_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_instance_custom_index_at_level_amdx(
+    Module& module, uint32_t result_type_id, uint32_t ray_query_id,
+    uint32_t intersection_id, uint32_t level_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_instance_id_at_level_amdx(Module& module,
+                                                         uint32_t result_type_id,
+                                                         uint32_t ray_query_id,
+                                                         uint32_t intersection_id,
+                                                         uint32_t level_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_object_to_world_at_level_amdx(
+    Module& module, uint32_t result_type_id, uint32_t ray_query_id,
+    uint32_t intersection_id, uint32_t level_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_world_to_object_at_level_amdx(
+    Module& module, uint32_t result_type_id, uint32_t ray_query_id,
+    uint32_t intersection_id, uint32_t level_id);
+
+// ── Extension: ARM (Tensor Ops) ────────────────────────────────
+std::unique_ptr<Instruction>
+make_type_tensor_arm(Module& module, uint32_t result_id,
+                     uint32_t element_type_id, uint32_t rank_id,
+                     std::span<const uint32_t> shape_ids);
+std::unique_ptr<Instruction>
+make_tensor_read_arm(Module& module, uint32_t result_type_id,
+                     uint32_t tensor_id,
+                     std::span<const uint32_t> coord_ids);
+std::unique_ptr<Instruction>
+make_tensor_write_arm(Module& module, uint32_t tensor_id, uint32_t value_id,
+                      std::span<const uint32_t> coord_ids);
+std::unique_ptr<Instruction>
+make_tensor_query_size_arm(Module& module, uint32_t result_type_id,
+                           uint32_t tensor_id, uint32_t coordinate_id);
+
+// ── Extension: ARM (Graph Ops) ─────────────────────────────────
+std::unique_ptr<Instruction>
+make_type_graph_arm(Module& module, uint32_t result_id,
+                    uint32_t num_inputs_id,
+                    std::span<const uint32_t> in_out_type_ids);
+std::unique_ptr<Instruction>
+make_graph_constant_arm(Module& module, uint32_t result_type_id,
+                        uint32_t value_id);
+std::unique_ptr<Instruction>
+make_graph_entry_point_arm(Module& module, uint32_t graph_id,
+                           const std::string& name_string);
+std::unique_ptr<Instruction>
+make_graph_arm(Module& module, uint32_t result_type_id,
+               uint32_t graph_type_id);
+std::unique_ptr<Instruction>
+make_graph_input_arm(Module& module, uint32_t result_type_id,
+                     uint32_t index_id);
+std::unique_ptr<Instruction>
+make_graph_set_output_arm(Module& module, uint32_t value_id,
+                          uint32_t index_id);
+std::unique_ptr<Instruction>
+make_graph_end_arm(Module& module);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
