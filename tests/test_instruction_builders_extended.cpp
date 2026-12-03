@@ -2011,3 +2011,495 @@ TEST(BuilderExt, MakePhi_IntoModule)
     ASSERT_NE(phi_found, nullptr);
     EXPECT_EQ(phi_found->word_count(), 8u);
 }
+
+// ── Extension: KHR ──────────────────────────────────────────────────
+
+TEST(BuilderExt, MakeExtInstWithForwardRefsKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto inst =
+        spirv_rewriter::make_ext_inst_with_forward_refs_khr(
+            *mod, int_type->result_id(), 100u, 50u, 5u);
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->words()[2], int_type->result_id());
+    EXPECT_EQ(inst->words()[3], 100u);
+    EXPECT_EQ(inst->words()[4], 50u);
+    EXPECT_EQ(inst->words()[5], 5u);
+    mod->insert(mod->end(), std::move(inst));
+    auto found = mod->find_first(spv::Op::OpExtInstWithForwardRefsKHR);
+    ASSERT_NE(found, nullptr);
+}
+
+TEST(BuilderExt, MakeDemoteToHelperInvocationExt)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto inst =
+        spirv_rewriter::make_demote_to_helper_invocation_ext(*mod);
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 1u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpDemoteToHelperInvocation);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeSubgroupAllKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto predicate = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst =
+        spirv_rewriter::make_subgroup_all_khr(
+            *mod, int_type->result_id(), predicate->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupAllKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeFmaKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto float_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto a = spirv_rewriter::make_constant_float(*mod, float_type->result_id(), 1.0f);
+    auto b = spirv_rewriter::make_constant_float(*mod, float_type->result_id(), 2.0f);
+    auto c = spirv_rewriter::make_constant_float(*mod, float_type->result_id(), 3.0f);
+    auto inst = spirv_rewriter::make_fma_khr(
+        *mod, float_type->result_id(), a->result_id(),
+        b->result_id(), c->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpFmaKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeSDotKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto a = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto b = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_sdot_khr(
+        *mod, int_type->result_id(), a->result_id(), b->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSDotKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeUDotAccSatKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto a = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto b = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto c = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto inst = spirv_rewriter::make_udot_acc_sat_khr(
+        *mod, int_type->result_id(), a->result_id(),
+        b->result_id(), c->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpUDotAccSatKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeTypeCooperativeMatrixKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto comp_type = spirv_rewriter::make_type_float(*mod, 16u);
+    auto scope = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto rows = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto cols = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto use = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_type_cooperative_matrix_khr(
+        *mod, 1u, comp_type->result_id(), scope->result_id(),
+        rows->result_id(), cols->result_id(), use->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpTypeCooperativeMatrixKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeTypeRayQueryKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto inst =
+        spirv_rewriter::make_type_ray_query_khr(*mod, 1u);
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 2u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpTypeRayQueryKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryProceedKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto bool_type = spirv_rewriter::make_type_bool(*mod);
+    auto rayquery = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_ray_query_proceed_khr(
+        *mod, bool_type->result_id(), rayquery->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryProceedKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeTraceRayKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto accel = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto rayflags = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto cullmask = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto sbtoffset = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto sbtstride = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto missindex = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto origin = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto tmin = spirv_rewriter::make_constant_float(*mod, 32u, 0.0f);
+    auto direction = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto tmax = spirv_rewriter::make_constant_float(*mod, 32u, 1.0f);
+    auto payload = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_trace_ray_khr(
+        *mod, accel->result_id(), rayflags->result_id(),
+        cullmask->result_id(), sbtoffset->result_id(),
+        sbtstride->result_id(), missindex->result_id(),
+        origin->result_id(), tmin->result_id(),
+        direction->result_id(), tmax->result_id(),
+        payload->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 13u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpTraceRayKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeReportIntersectionKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto hit = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto hitkind = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_report_intersection_khr(
+        *mod, int_type->result_id(), hit->result_id(), hitkind->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpReportIntersectionKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeGroupIMulKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto scope = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto op = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto x = spirv_rewriter::make_constant_int(*mod, 32u, 5u);
+    auto inst = spirv_rewriter::make_group_imul_khr(
+        *mod, int_type->result_id(), scope->result_id(),
+        op->result_id(), x->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpGroupIMulKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeUntypedPrefetchKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto ptr_type = spirv_rewriter::make_type_pointer(
+        *mod, spv::StorageClass::StorageClassFunction, 32u);
+    auto ptr = spirv_rewriter::make_variable(*mod, ptr_type->result_id(), 0u, 0u);
+    auto num_bytes = spirv_rewriter::make_constant_int(*mod, 32u, 64u);
+    auto rw = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto locality = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto cache = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_untyped_prefetch_khr(
+        *mod, ptr_type->result_id(), ptr->result_id(),
+        num_bytes->result_id(), rw->result_id(),
+        locality->result_id(), cache->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpUntypedPrefetchKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeGroupNonUniformRotateKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto scope = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto value = spirv_rewriter::make_constant_int(*mod, 32u, 42u);
+    auto delta = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto cluster = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto inst = spirv_rewriter::make_group_non_uniform_rotate_khr(
+        *mod, int_type->result_id(), scope->result_id(),
+        value->result_id(), delta->result_id(), cluster->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpGroupNonUniformRotateKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+// ── Extension: EXT ──────────────────────────────────────────────────
+
+TEST(BuilderExt, MakeHitObjectGetHitKindExt)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto hitobject = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_hitobject_ext_get_hit_kind_ext(
+        *mod, int_type->result_id(), hitobject->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpHitObjectGetHitKindEXT);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeHitObjectRecordMissExt)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto hitobject = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto rayflags = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto missindex = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto origin = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto tmin = spirv_rewriter::make_constant_float(*mod, 32u, 0.0f);
+    auto direction = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto payload = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_hitobject_ext_record_miss_ext(
+        *mod, hitobject->result_id(), rayflags->result_id(),
+        missindex->result_id(), origin->result_id(), tmin->result_id(),
+        direction->result_id(), payload->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 9u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpHitObjectRecordMissEXT);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeHitObjectTraceRayExt)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto hitobject = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto accel = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto rayflags = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto cullmask = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto sbtoffset = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto sbtstride = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_hitobject_ext_trace_ray_ext(
+        *mod, hitobject->result_id(), accel->result_id(),
+        rayflags->result_id(), cullmask->result_id(),
+        sbtoffset->result_id(), sbtstride->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 8u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpHitObjectTraceRayEXT);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeTypeHitObjectExt)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto inst = spirv_rewriter::make_type_hitobject_ext(*mod, 1u);
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 2u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpTypeHitObjectEXT);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeAtomicFMinEXT)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto float_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto ptr_type = spirv_rewriter::make_type_pointer(
+        *mod, spv::StorageClass::StorageClassFunction, 32u);
+    auto ptr = spirv_rewriter::make_variable(*mod, ptr_type->result_id(), 0u, 0u);
+    auto semantics = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto value = spirv_rewriter::make_constant_float(*mod, float_type->result_id(), 1.0f);
+    auto inst = spirv_rewriter::make_atomic_f_min_ext(
+        *mod, float_type->result_id(), ptr->result_id(),
+        semantics->result_id(), value->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpAtomicFMinEXT);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeCooperativeMatrixReduceEXT)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto matrix = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto reduce_op = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto combine = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_cooperative_matrix_reduce_ext(
+        *mod, int_type->result_id(), matrix->result_id(),
+        reduce_op->result_id(), combine->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpCooperativeMatrixReduceEXT);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeEmitMeshTasksExt)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto gx = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto gy = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto gz = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto payload = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_emit_mesh_tasks_ext(
+        *mod, gx->result_id(), gy->result_id(),
+        gz->result_id(), payload->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpEmitMeshTasksEXT);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeControlBarrierArriveExt)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto exec_scope = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto mem_scope = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto semantics = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_control_barrier_arrive_ext(
+        *mod, exec_scope->result_id(), mem_scope->result_id(),
+        semantics->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpControlBarrierArriveEXT);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeImageSampleFootprintNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto result_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto sampled_img = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto coords = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto granularity = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto inst = spirv_rewriter::make_image_sample_footprint_nv(
+        *mod, result_type->result_id(), sampled_img->result_id(),
+        coords->result_id(), granularity->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpImageSampleFootprintNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeHitObjectRecordHitMotionNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto hitobject = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto accel = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto instance = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto primitive = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto geometry = spirv_rewriter::make_constant_int(*mod, 32u, 5u);
+    auto inst = spirv_rewriter::make_hitobject_record_hit_motion_nv(
+        *mod, hitobject->result_id(), accel->result_id(),
+        instance->result_id(), primitive->result_id(),
+        geometry->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpHitObjectRecordHitMotionNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeReorderThreadWithHitObjectNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto hitobject = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto hint = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto bits = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_reorder_thread_with_hitobject_nv(
+        *mod, hitobject->result_id(), hint->result_id(), bits->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpReorderThreadWithHitObjectNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeTypeCooperativeMatrixNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto comp_type = spirv_rewriter::make_type_float(*mod, 16u);
+    auto scope = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto rows = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto cols = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto inst = spirv_rewriter::make_type_cooperative_matrix_nv(
+        *mod, 1u, comp_type->result_id(), scope->result_id(),
+        rows->result_id(), cols->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpTypeCooperativeMatrixNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeExecuteCallableNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto sbtindex = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto calldata = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_execute_callable_nv(
+        *mod, sbtindex->result_id(), calldata->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 3u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpExecuteCallableNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeCooperativeMatrixTransposeNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto result_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto matrix = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_cooperative_matrix_transpose_nv(
+        *mod, result_type->result_id(), matrix->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpCooperativeMatrixTransposeNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeQCOMBlockMatchSSD)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto result_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto image = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto offset = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto extent = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto block = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto inst = spirv_rewriter::make_image_block_match_ssd_qcom(
+        *mod, result_type->result_id(), image->result_id(),
+        offset->result_id(), extent->result_id(), block->result_id(),
+        offset->result_id(), extent->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 9u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpImageBlockMatchSSDQCOM);
+    mod->insert(mod->end(), std::move(inst));
+}
