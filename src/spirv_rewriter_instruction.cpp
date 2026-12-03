@@ -4077,4 +4077,417 @@ make_function_parameter(Module& module,
     return inst;
 }
 
+// ── Group operations (OpGroup*) ──────────────────────────────────────
+
+/**
+ * @brief Create OpGroupAll / OpGroupAny.
+ * Word layout: [wc+opcode, result_id, result_type, operand]
+ */
+static std::unique_ptr<Instruction>
+make_group_bool_op(Module& module, spv::Op opcode,
+                   uint32_t result_type_id, uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_group_all(Module& module, uint32_t result_type_id,
+               uint32_t operand_id)
+{
+    return make_group_bool_op(module, spv::Op::OpGroupAll,
+        result_type_id, operand_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_any(Module& module, uint32_t result_type_id,
+               uint32_t operand_id)
+{
+    return make_group_bool_op(module, spv::Op::OpGroupAny,
+        result_type_id, operand_id);
+}
+
+/**
+ * @brief Create OpGroupBroadcast.
+ * Word layout: [wc+opcode, result_id, result_type, operand, id, scope]
+ */
+std::unique_ptr<Instruction>
+make_group_broadcast(Module& module, uint32_t result_type_id,
+                     uint32_t operand_id, uint32_t id_id,
+                     uint32_t scope_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpGroupBroadcast);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->words()[4] = id_id;
+    inst->words()[5] = scope_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpGroupIAdd / OpGroupFAdd / OpGroupFMin / OpGroupUMin /
+ *        OpGroupSMin / OpGroupUMax / OpGroupSMax / OpGroupIMul /
+ *        OpGroupFMul / OpGroupIAnd / OpGroupIOr / OpGroupIXor /
+ *        OpGroupLogicalAnd / OpGroupLogicalOr / OpGroupLogicalXor.
+ * Word layout: [wc+opcode, result_id, result_type, operand, group, scope]
+ */
+static std::unique_ptr<Instruction>
+make_group_arithmetic(Module& module, spv::Op opcode,
+                      uint32_t result_type_id, uint32_t operand_id,
+                      uint32_t group_id, uint32_t scope_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->words()[4] = group_id;
+    inst->words()[5] = scope_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_group_i_add(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupIAdd,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_f_add(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupFAdd,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_fmin(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupFMin,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_um_in(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupUMin,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_smin(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupSMin,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_umax(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupUMax,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_smax(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupSMax,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_f_max(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupFMax,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_imul(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupIMulKHR,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_fmul(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupFMulKHR,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_i_and(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupBitwiseAndKHR,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_i_or(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupBitwiseOrKHR,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_i_xor(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupBitwiseXorKHR,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_logical_and(Module& module, uint32_t result_type_id,
+                       uint32_t operand_id, uint32_t group_id,
+                       uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupLogicalAndKHR,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_logical_or(Module& module, uint32_t result_type_id,
+                      uint32_t operand_id, uint32_t group_id,
+                      uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupLogicalOrKHR,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_logical_xor(Module& module, uint32_t result_type_id,
+                       uint32_t operand_id, uint32_t group_id,
+                       uint32_t scope_id)
+{
+    return make_group_arithmetic(module, spv::Op::OpGroupLogicalXorKHR,
+        result_type_id, operand_id, group_id, scope_id);
+}
+
+// ── BitFieldUExtract ─────────────────────────────────────────────────
+
+/**
+ * @brief Create OpBitFieldUExtract.
+ * Word layout: [wc+opcode, result_id, result_type, base_id, offset_id, count_id]
+ */
+std::unique_ptr<Instruction>
+make_bit_field_uextract(Module& module, uint32_t result_type_id,
+                        uint32_t base_id, uint32_t offset_id,
+                        uint32_t count_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpBitFieldUExtract);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = base_id;
+    inst->words()[4] = offset_id;
+    inst->words()[5] = count_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── SpecConstantTrue/False ───────────────────────────────────────────
+
+/**
+ * @brief Create OpSpecConstantTrue / OpSpecConstantFalse.
+ * Word layout: [wc+opcode, result_id, result_type]
+ */
+std::unique_ptr<Instruction>
+make_spec_constant_true(Module& module, uint32_t result_type_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSpecConstantTrue);
+    inst->words()[2] = result_type_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_spec_constant_false(Module& module, uint32_t result_type_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSpecConstantFalse);
+    inst->words()[2] = result_type_id;
+    return inst;
+}
+
+// ── Pipe/Enqueue ─────────────────────────────────────────────────────
+
+/**
+ * @brief Create OpReserveReadPipePackets / OpReserveWritePipePackets.
+ * Word layout: [wc+opcode, result_id, result_type, pipe_storage_id, dim, packed_dims]
+ */
+static std::unique_ptr<Instruction>
+make_reserve_pipe(Module& module, spv::Op opcode,
+                  uint32_t result_type_id, uint32_t pipe_storage_id,
+                  uint32_t dim_id, uint32_t packed_dims_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = pipe_storage_id;
+    inst->words()[4] = dim_id;
+    inst->words()[5] = packed_dims_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_reserve_read_pipe_packets(Module& module, uint32_t result_type_id,
+                               uint32_t pipe_storage_id,
+                               uint32_t dim_id, uint32_t packed_dims_id)
+{
+    return make_reserve_pipe(module, spv::Op::OpReserveReadPipePackets,
+        result_type_id, pipe_storage_id, dim_id, packed_dims_id);
+}
+
+std::unique_ptr<Instruction>
+make_reserve_write_pipe_packets(Module& module, uint32_t result_type_id,
+                                uint32_t pipe_storage_id,
+                                uint32_t dim_id, uint32_t packed_dims_id)
+{
+    return make_reserve_pipe(module, spv::Op::OpReserveWritePipePackets,
+        result_type_id, pipe_storage_id, dim_id, packed_dims_id);
+}
+
+/**
+ * @brief Create OpGroupCommitReadPipe / OpGroupCommitWritePipe.
+ * Word layout: [wc+opcode, pipe_storage_id, group_id, scope_id]
+ */
+static std::unique_ptr<Instruction>
+make_commit_pipe(Module& module, spv::Op opcode,
+                 uint32_t pipe_storage_id, uint32_t group_id,
+                 uint32_t scope_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = pipe_storage_id;
+    inst->words()[2] = group_id;
+    inst->words()[3] = scope_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_group_commit_read_pipe(Module& module,
+                            uint32_t pipe_storage_id,
+                            uint32_t group_id,
+                            uint32_t scope_id)
+{
+    return make_commit_pipe(module, spv::Op::OpGroupCommitReadPipe,
+        pipe_storage_id, group_id, scope_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_commit_write_pipe(Module& module,
+                             uint32_t pipe_storage_id,
+                             uint32_t group_id,
+                             uint32_t scope_id)
+{
+    return make_commit_pipe(module, spv::Op::OpGroupCommitWritePipe,
+        pipe_storage_id, group_id, scope_id);
+}
+
+/**
+ * @brief Create OpEnqueueMarker.
+ * Word layout: [wc+opcode, event_setup_id, event_id, queue_id, work_dim_id,
+ *               global_offset_id, global_work_offset_id, global_work_size_id,
+ *               local_work_size_id, num_events_id, events_ptr_id]
+ */
+std::unique_ptr<Instruction>
+make_enqueue_marker(Module& module, uint32_t result_type_id,
+                    uint32_t event_setup_id, uint32_t queue_id,
+                    uint32_t work_dim_id, uint32_t global_offset_id,
+                    uint32_t global_work_offset_id,
+                    uint32_t global_work_size_id,
+                    uint32_t local_work_size_id,
+                    uint32_t num_events_id,
+                    uint32_t events_ptr_id)
+{
+    constexpr uint16_t wc = 12;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpEnqueueMarker);
+    inst->words()[2] = event_setup_id;
+    inst->words()[3] = queue_id;
+    inst->words()[4] = work_dim_id;
+    inst->words()[5] = global_offset_id;
+    inst->words()[6] = global_work_offset_id;
+    inst->words()[7] = global_work_size_id;
+    inst->words()[8] = local_work_size_id;
+    inst->words()[9] = num_events_id;
+    inst->words()[10] = events_ptr_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Source/Debug continuations ───────────────────────────────────────
+
+/**
+ * @brief Create OpSourceContinued.
+ * Word layout: [wc+opcode, string_fragment]
+ */
+std::unique_ptr<Instruction>
+make_source_continued(Module& module,
+                      std::span<const uint32_t> fragment)
+{
+    const uint16_t wc = static_cast<uint16_t>(2 + fragment.size());
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSourceContinued);
+    for (size_t i = 0; i < fragment.size(); ++i) {
+        inst->words()[1 + i] = fragment[i];
+    }
+    return inst;
+}
+
+/**
+ * @brief Create OpSourceExtension.
+ * Word layout: [wc+opcode, string_id]
+ */
+std::unique_ptr<Instruction>
+make_source_extension(Module& module, uint32_t string_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSourceExtension);
+    inst->words()[1] = string_id;
+    return inst;
+}
+
 } // namespace spirv_rewriter

@@ -3813,18 +3813,6 @@ make_extinst(Module& module, uint32_t result_type_id,
 std::unique_ptr<Instruction>
 make_type_void(Module& module);
 
-// ── Decorations ────────────────────────────────────────────────────
-std::unique_ptr<Instruction>
-make_decoration(Module& module, uint32_t target_id,
-                spv::Decoration decoration);
-std::unique_ptr<Instruction>
-make_member_decoration(Module& module, uint32_t struct_id,
-                       uint32_t member_id, spv::Decoration decoration);
-std::unique_ptr<Instruction>
-make_decoration_id(Module& module, uint32_t target_id,
-                   spv::Decoration decoration,
-                   uint32_t id_operand);
-
 // ── NamedBarriers ──────────────────────────────────────────────────
 std::unique_ptr<Instruction>
 make_named_barrier_initialize(Module& module,
@@ -3853,6 +3841,131 @@ make_function(Module& module, uint32_t result_type_id,
 std::unique_ptr<Instruction>
 make_function_parameter(Module& module,
                         uint32_t result_type_id);
+
+// ── Group operations (OpGroup*) ──────────────────────────────────────
+std::unique_ptr<Instruction>
+make_group_all(Module& module, uint32_t result_type_id,
+               uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_group_any(Module& module, uint32_t result_type_id,
+               uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_group_broadcast(Module& module, uint32_t result_type_id,
+                     uint32_t operand_id, uint32_t id_id,
+                     uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_i_add(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_f_add(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_fmin(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_um_in(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_smin(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_umax(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_smax(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_f_max(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_imul(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_fmul(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_i_and(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_i_or(Module& module, uint32_t result_type_id,
+                uint32_t operand_id, uint32_t group_id,
+                uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_i_xor(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id, uint32_t group_id,
+                 uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_logical_and(Module& module, uint32_t result_type_id,
+                       uint32_t operand_id, uint32_t group_id,
+                       uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_logical_or(Module& module, uint32_t result_type_id,
+                      uint32_t operand_id, uint32_t group_id,
+                      uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_logical_xor(Module& module, uint32_t result_type_id,
+                       uint32_t operand_id, uint32_t group_id,
+                       uint32_t scope_id);
+
+// ── Decorations ──────────────────────────────────────────────────────
+// ── BitFieldUExtract ─────────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_bit_field_uextract(Module& module, uint32_t result_type_id,
+                        uint32_t base_id, uint32_t offset_id,
+                        uint32_t count_id);
+
+// ── SpecConstantTrue/False ───────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_spec_constant_true(Module& module, uint32_t result_type_id);
+std::unique_ptr<Instruction>
+make_spec_constant_false(Module& module, uint32_t result_type_id);
+
+// ── Pipe/Enqueue ─────────────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_reserve_read_pipe_packets(Module& module, uint32_t result_type_id,
+                               uint32_t pipe_storage_id,
+                               uint32_t dim_id, uint32_t packed_dims_id);
+std::unique_ptr<Instruction>
+make_reserve_write_pipe_packets(Module& module, uint32_t result_type_id,
+                                uint32_t pipe_storage_id,
+                                uint32_t dim_id, uint32_t packed_dims_id);
+std::unique_ptr<Instruction>
+make_group_commit_read_pipe(Module& module,
+                            uint32_t pipe_storage_id,
+                            uint32_t group_id,
+                            uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_group_commit_write_pipe(Module& module,
+                             uint32_t pipe_storage_id,
+                             uint32_t group_id,
+                             uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_enqueue_marker(Module& module, uint32_t result_type_id,
+                    uint32_t event_setup_id, uint32_t queue_id,
+                    uint32_t work_dim_id, uint32_t global_offset_id,
+                    uint32_t global_work_offset_id,
+                    uint32_t global_work_size_id,
+                    uint32_t local_work_size_id,
+                    uint32_t num_events_id,
+                    uint32_t events_ptr_id);
+
+// ── Source/Debug continuations ───────────────────────────────────────
+std::unique_ptr<Instruction>
+make_source_continued(Module& module,
+                      std::span<const uint32_t> fragment);
+std::unique_ptr<Instruction>
+make_source_extension(Module& module, uint32_t string_id);
 
 } // namespace spirv_rewriter
 
