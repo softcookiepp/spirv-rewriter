@@ -10374,4 +10374,481 @@ make_vme_image_inTEL(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Extension: INTEL (AvcMotionEstimation continued) ──────────────
+
+/**
+ * @brief Helper for 3-operand payload setter ops.
+ * Layout: [wc, result_type, result, param, payload_id]
+ */
+static std::unique_ptr<Instruction>
+make_intel_avc_3param_payload(Module& module, spv::Op opcode,
+                              uint32_t result_type_id, uint32_t param_id,
+                              uint32_t payload_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = param_id;
+    inst->words()[4] = payload_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Helper for 5-operand payload ops: [wc, result_type, result, id1, id2, payload_id]
+ */
+static std::unique_ptr<Instruction>
+make_intel_avc_5payload(Module& module, spv::Op opcode,
+                        uint32_t result_type_id, uint32_t id1_id,
+                        uint32_t id2_id, uint32_t payload_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = id1_id;
+    inst->words()[4] = id2_id;
+    inst->words()[5] = payload_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Helper for 6-operand payload ops: [wc, result_type, result, id1..id3, payload_id]
+ */
+static std::unique_ptr<Instruction>
+make_intel_avc_6payload(Module& module, spv::Op opcode,
+                        uint32_t result_type_id, uint32_t id1_id,
+                        uint32_t id2_id, uint32_t id3_id,
+                        uint32_t payload_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = id1_id;
+    inst->words()[4] = id2_id;
+    inst->words()[5] = id3_id;
+    inst->words()[6] = payload_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+#define INTEL_AVCF_3P(name, opcode) \
+std::unique_ptr<Instruction> \
+make_##name(Module& module, uint32_t result_type_id, \
+            uint32_t param_id, uint32_t payload_id) \
+{ \
+    return make_intel_avc_3param_payload(module, spv::Op::Op##opcode, \
+        result_type_id, param_id, payload_id); \
+}
+
+#define INTEL_AVCF_5(name, opcode) \
+std::unique_ptr<Instruction> \
+make_##name(Module& module, uint32_t result_type_id, \
+            uint32_t id1_id, uint32_t id2_id, uint32_t payload_id) \
+{ \
+    return make_intel_avc_5payload(module, spv::Op::Op##opcode, \
+        result_type_id, id1_id, id2_id, payload_id); \
+}
+
+#define INTEL_AVCF_6(name, opcode) \
+std::unique_ptr<Instruction> \
+make_##name(Module& module, uint32_t result_type_id, \
+            uint32_t id1_id, uint32_t id2_id, uint32_t id3_id, \
+            uint32_t payload_id) \
+{ \
+    return make_intel_avc_6payload(module, spv::Op::Op##opcode, \
+        result_type_id, id1_id, id2_id, id3_id, payload_id); \
+}
+
+// 3-param payload setters
+INTEL_AVCF_3P(avc_mce_set_ac_only_haar_inTEL,
+              SubgroupAvcMceSetAcOnlyHaarINTEL)
+INTEL_AVCF_3P(avc_ime_set_unidirectional_mix_disable_inTEL,
+              SubgroupAvcImeSetUnidirectionalMixDisableINTEL)
+INTEL_AVCF_3P(avc_ref_set_bidirectional_mix_disable_inTEL,
+              SubgroupAvcRefSetBidirectionalMixDisableINTEL)
+INTEL_AVCF_3P(avc_ref_set_bilinear_filter_enable_inTEL,
+              SubgroupAvcRefSetBilinearFilterEnableINTEL)
+
+// 5-operand payload ops
+INTEL_AVCF_5(avc_mce_set_dual_reference_interlaced_field_polarities_inTEL,
+             SubgroupAvcMceSetDualReferenceInterlacedFieldPolaritiesINTEL)
+INTEL_AVCF_5(avc_mce_get_inter_reference_interlaced_field_polarities_inTEL,
+             SubgroupAvcMceGetInterReferenceInterlacedFieldPolaritiesINTEL)
+INTEL_AVCF_5(avc_ime_initialize_inTEL,
+             SubgroupAvcImeInitializeINTEL)
+INTEL_AVCF_5(avc_ime_set_single_reference_inTEL,
+             SubgroupAvcImeSetSingleReferenceINTEL)
+INTEL_AVCF_5(avc_ime_evaluate_with_single_reference_inTEL,
+             SubgroupAvcImeEvaluateWithSingleReferenceINTEL)
+INTEL_AVCF_5(avc_ime_evaluate_with_single_reference_streamout_inTEL,
+             SubgroupAvcImeEvaluateWithSingleReferenceStreamoutINTEL)
+INTEL_AVCF_5(avc_ime_get_streamout_dual_reference_major_shape_motion_vectors_inTEL,
+             SubgroupAvcImeGetStreamoutDualReferenceMajorShapeMotionVectorsINTEL)
+INTEL_AVCF_5(avc_ime_get_streamout_dual_reference_major_shape_distortions_inTEL,
+             SubgroupAvcImeGetStreamoutDualReferenceMajorShapeDistortionsINTEL)
+INTEL_AVCF_5(avc_ime_get_streamout_dual_reference_major_shape_reference_ids_inTEL,
+             SubgroupAvcImeGetStreamoutDualReferenceMajorShapeReferenceIdsINTEL)
+INTEL_AVCF_5(avc_ref_evaluate_with_single_reference_inTEL,
+             SubgroupAvcRefEvaluateWithSingleReferenceINTEL)
+INTEL_AVCF_5(avc_ref_evaluate_with_multi_reference_inTEL,
+             SubgroupAvcRefEvaluateWithMultiReferenceINTEL)
+INTEL_AVCF_5(avc_sic_evaluate_with_single_reference_inTEL,
+             SubgroupAvcSicEvaluateWithSingleReferenceINTEL)
+INTEL_AVCF_5(avc_sic_evaluate_with_multi_reference_inTEL,
+             SubgroupAvcSicEvaluateWithMultiReferenceINTEL)
+
+// 6-operand payload ops
+INTEL_AVCF_6(avc_mce_set_motion_vector_cost_function_inTEL,
+             SubgroupAvcMceSetMotionVectorCostFunctionINTEL)
+INTEL_AVCF_6(avc_ime_set_dual_reference_inTEL,
+             SubgroupAvcImeSetDualReferenceINTEL)
+INTEL_AVCF_6(avc_ime_adjust_ref_offset_inTEL,
+             SubgroupAvcImeAdjustRefOffsetINTEL)
+INTEL_AVCF_6(avc_ime_evaluate_with_dual_reference_inTEL,
+             SubgroupAvcImeEvaluateWithDualReferenceINTEL)
+INTEL_AVCF_6(avc_ime_evaluate_with_single_reference_streamin_inTEL,
+             SubgroupAvcImeEvaluateWithSingleReferenceStreaminINTEL)
+INTEL_AVCF_6(avc_ime_evaluate_with_dual_reference_streamout_inTEL,
+             SubgroupAvcImeEvaluateWithDualReferenceStreamoutINTEL)
+INTEL_AVCF_6(avc_ime_evaluate_with_single_reference_streaminout_inTEL,
+             SubgroupAvcImeEvaluateWithSingleReferenceStreaminoutINTEL)
+INTEL_AVCF_6(avc_ref_evaluate_with_dual_reference_inTEL,
+             SubgroupAvcRefEvaluateWithDualReferenceINTEL)
+INTEL_AVCF_6(avc_ref_evaluate_with_multi_reference_interlaced_inTEL,
+             SubgroupAvcRefEvaluateWithMultiReferenceInterlacedINTEL)
+INTEL_AVCF_6(avc_sic_set_intra_luma_mode_cost_function_inTEL,
+             SubgroupAvcSicSetIntraLumaModeCostFunctionINTEL)
+INTEL_AVCF_6(avc_sic_evaluate_with_dual_reference_inTEL,
+             SubgroupAvcSicEvaluateWithDualReferenceINTEL)
+INTEL_AVCF_6(avc_sic_evaluate_with_multi_reference_interlaced_inTEL,
+             SubgroupAvcSicEvaluateWithMultiReferenceInterlacedINTEL)
+
+#undef INTEL_AVCF_3P
+#undef INTEL_AVCF_5
+#undef INTEL_AVCF_6
+
+// ── Extension: INTEL (Asm + Bitwise + Architecture) ──────────────
+
+std::unique_ptr<Instruction>
+make_asm_target_inTEL(Module& module, uint32_t result_type_id,
+                      uint32_t target_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpAsmTargetINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = target_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_asm_inTEL(Module& module, uint32_t result_type_id,
+               uint32_t asm_type_id, uint32_t target_id,
+               uint32_t instructions_id, uint32_t constraints_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpAsmINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = asm_type_id;
+    inst->words()[3] = target_id;
+    inst->words()[4] = instructions_id;
+    inst->words()[5] = constraints_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_bitwise_function_inTEL(Module& module, uint32_t result_type_id,
+                            uint32_t a_id, uint32_t b_id,
+                            uint32_t c_id, uint32_t lut_index_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpBitwiseFunctionINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = a_id;
+    inst->words()[3] = b_id;
+    inst->words()[4] = c_id;
+    inst->words()[5] = lut_index_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_spec_constant_architecture_inTEL(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t category_id,
+                                      uint32_t family_id,
+                                      uint32_t opcode_id,
+                                      uint32_t architecture_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSpecConstantArchitectureINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = category_id;
+    inst->words()[3] = family_id;
+    inst->words()[4] = opcode_id;
+    inst->words()[5] = architecture_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: INTEL (Penalty Cost Tables) ──────────────────────
+
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_high_penalty_cost_table_inTEL(Module& module,
+                                                       uint32_t result_type_id,
+                                                       uint32_t param_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+                         spv::Op::OpSubgroupAvcMceGetDefaultHighPenaltyCostTableINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = param_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_medium_penalty_cost_table_inTEL(Module& module,
+                                                         uint32_t result_type_id,
+                                                         uint32_t param_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpSubgroupAvcMceGetDefaultMediumPenaltyCostTableINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = param_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_low_penalty_cost_table_inTEL(Module& module,
+                                                      uint32_t result_type_id,
+                                                      uint32_t param_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpSubgroupAvcMceGetDefaultLowPenaltyCostTableINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = param_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_non_dc_luma_intra_penalty_inTEL(Module& module,
+                                                         uint32_t result_type_id,
+                                                         uint32_t param_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpSubgroupAvcMceGetDefaultNonDcLumaIntraPenaltyINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = param_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_intra_chroma_mode_base_penalty_inTEL(Module& module,
+                                                              uint32_t result_type_id,
+                                                              uint32_t param_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpSubgroupAvcMceGetDefaultIntraChromaModeBasePenaltyINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = param_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: INTEL (Type Ops) ──────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_type_avc_ime_payload_inTEL(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeAvcImePayloadINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_ref_payload_inTEL(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeAvcRefPayloadINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_sic_payload_inTEL(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeAvcSicPayloadINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_mce_payload_inTEL(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeAvcMcePayloadINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_mce_result_inTEL(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeAvcMceResultINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_ime_result_inTEL(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeAvcImeResultINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_ime_result_single_reference_streamout_inTEL(
+    Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpTypeAvcImeResultSingleReferenceStreamoutINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_ime_result_dual_reference_streamout_inTEL(
+    Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpTypeAvcImeResultDualReferenceStreamoutINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_ime_single_reference_streamin_inTEL(
+    Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpTypeAvcImeSingleReferenceStreaminINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_ime_dual_reference_streamin_inTEL(Module& module,
+                                                uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpTypeAvcImeDualReferenceStreaminINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_ref_result_inTEL(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeAvcRefResultINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_avc_sic_result_inTEL(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeAvcSicResultINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+// ── Extension: INTEL (Other simple ops) ──────────────────────────
+
+std::unique_ptr<Instruction>
+make_loop_control_inTEL(Module& module, uint32_t loop_control_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpLoopControlINTEL);
+    inst->words()[1] = loop_control_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_alias_domain_decl_inTEL(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpAliasDomainDeclINTEL);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_vme_image_inTEL(Module& module, uint32_t result_id,
+                          uint32_t image_type_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeVmeImageINTEL);
+    inst->words()[1] = result_id;
+    inst->words()[2] = image_type_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_pause_inTEL(Module& module, uint32_t clocks_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpPauseINTEL);
+    inst->words()[1] = clocks_id;
+    return inst;
+}
+
 } // namespace spirv_rewriter

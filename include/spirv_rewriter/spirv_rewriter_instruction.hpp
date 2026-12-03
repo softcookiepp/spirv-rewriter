@@ -5872,6 +5872,240 @@ std::unique_ptr<Instruction>
 make_vme_image_inTEL(Module& module, uint32_t result_type_id,
                      uint32_t image_type_id, uint32_t sampler_id);
 
+// ── Extension: INTEL (AvcMotionEstimation continued) ─────────────
+std::unique_ptr<Instruction>
+make_avc_mce_set_ac_only_haar_inTEL(Module& module, uint32_t result_type_id,
+                                    uint32_t param_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_set_unidirectional_mix_disable_inTEL(Module& module,
+                                                  uint32_t result_type_id,
+                                                  uint32_t param_id,
+                                                  uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ref_set_bidirectional_mix_disable_inTEL(Module& module,
+                                                 uint32_t result_type_id,
+                                                 uint32_t param_id,
+                                                 uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ref_set_bilinear_filter_enable_inTEL(Module& module,
+                                              uint32_t result_type_id,
+                                              uint32_t param_id,
+                                              uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_set_dual_reference_interlaced_field_polarities_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t id1_id,
+    uint32_t id2_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_inter_reference_interlaced_field_polarities_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t id1_id,
+    uint32_t id2_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_initialize_inTEL(Module& module, uint32_t result_type_id,
+                              uint32_t id1_id, uint32_t id2_id,
+                              uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_set_single_reference_inTEL(Module& module,
+                                        uint32_t result_type_id,
+                                        uint32_t id1_id, uint32_t id2_id,
+                                        uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_evaluate_with_single_reference_inTEL(Module& module,
+                                                  uint32_t result_type_id,
+                                                  uint32_t id1_id,
+                                                  uint32_t id2_id,
+                                                  uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_evaluate_with_single_reference_streamout_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t id1_id,
+    uint32_t id2_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_get_streamout_dual_reference_major_shape_motion_vectors_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t id1_id,
+    uint32_t id2_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_get_streamout_dual_reference_major_shape_distortions_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t id1_id,
+    uint32_t id2_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_get_streamout_dual_reference_major_shape_reference_ids_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t id1_id,
+    uint32_t id2_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ref_evaluate_with_single_reference_inTEL(Module& module,
+                                                  uint32_t result_type_id,
+                                                  uint32_t id1_id,
+                                                  uint32_t id2_id,
+                                                  uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ref_evaluate_with_multi_reference_inTEL(Module& module,
+                                                 uint32_t result_type_id,
+                                                 uint32_t id1_id,
+                                                 uint32_t id2_id,
+                                                 uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_evaluate_with_single_reference_inTEL(Module& module,
+                                                  uint32_t result_type_id,
+                                                  uint32_t id1_id,
+                                                  uint32_t id2_id,
+                                                  uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_evaluate_with_multi_reference_inTEL(Module& module,
+                                                 uint32_t result_type_id,
+                                                 uint32_t id1_id,
+                                                 uint32_t id2_id,
+                                                 uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_mce_set_motion_vector_cost_function_inTEL(Module& module,
+                                                   uint32_t result_type_id,
+                                                   uint32_t id1_id,
+                                                   uint32_t id2_id,
+                                                   uint32_t id3_id,
+                                                   uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_set_dual_reference_inTEL(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t id1_id, uint32_t id2_id,
+                                      uint32_t id3_id,
+                                      uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_adjust_ref_offset_inTEL(Module& module,
+                                     uint32_t result_type_id,
+                                     uint32_t id1_id, uint32_t id2_id,
+                                     uint32_t id3_id,
+                                     uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_evaluate_with_dual_reference_inTEL(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t id1_id,
+                                                uint32_t id2_id,
+                                                uint32_t id3_id,
+                                                uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_evaluate_with_single_reference_streamin_inTEL(Module& module,
+                                                           uint32_t result_type_id,
+                                                           uint32_t id1_id,
+                                                           uint32_t id2_id,
+                                                           uint32_t id3_id,
+                                                           uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_evaluate_with_dual_reference_streamout_inTEL(Module& module,
+                                                          uint32_t result_type_id,
+                                                          uint32_t id1_id,
+                                                          uint32_t id2_id,
+                                                          uint32_t id3_id,
+                                                          uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ime_evaluate_with_single_reference_streaminout_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t id1_id,
+    uint32_t id2_id, uint32_t id3_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ref_evaluate_with_dual_reference_inTEL(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t id1_id,
+                                                uint32_t id2_id,
+                                                uint32_t id3_id,
+                                                uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_ref_evaluate_with_multi_reference_interlaced_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t id1_id,
+    uint32_t id2_id, uint32_t id3_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_set_intra_luma_mode_cost_function_inTEL(Module& module,
+                                                     uint32_t result_type_id,
+                                                     uint32_t id1_id,
+                                                     uint32_t id2_id,
+                                                     uint32_t id3_id,
+                                                     uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_evaluate_with_dual_reference_inTEL(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t id1_id,
+                                                uint32_t id2_id,
+                                                uint32_t id3_id,
+                                                uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_avc_sic_evaluate_with_multi_reference_interlaced_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t id1_id,
+    uint32_t id2_id, uint32_t id3_id, uint32_t payload_id);
+
+// ── Extension: INTEL (Asm + Bitwise + Architecture) ─────────────
+std::unique_ptr<Instruction>
+make_asm_target_inTEL(Module& module, uint32_t result_type_id,
+                      uint32_t target_id);
+std::unique_ptr<Instruction>
+make_asm_inTEL(Module& module, uint32_t result_type_id,
+               uint32_t asm_type_id, uint32_t target_id,
+               uint32_t instructions_id, uint32_t constraints_id);
+std::unique_ptr<Instruction>
+make_bitwise_function_inTEL(Module& module, uint32_t result_type_id,
+                            uint32_t a_id, uint32_t b_id,
+                            uint32_t c_id, uint32_t lut_index_id);
+std::unique_ptr<Instruction>
+make_spec_constant_architecture_inTEL(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t category_id,
+                                      uint32_t family_id,
+                                      uint32_t opcode_id,
+                                      uint32_t architecture_id);
+
+// ── Extension: INTEL (Penalty Cost Tables) ───────────────────────
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_high_penalty_cost_table_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_medium_penalty_cost_table_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_low_penalty_cost_table_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_non_dc_luma_intra_penalty_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param_id);
+std::unique_ptr<Instruction>
+make_avc_mce_get_default_intra_chroma_mode_base_penalty_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t param_id);
+
+// ── Extension: INTEL (AvcType) ───────────────────────────────────
+std::unique_ptr<Instruction>
+make_type_avc_ime_payload_inTEL(Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_ref_payload_inTEL(Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_sic_payload_inTEL(Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_mce_payload_inTEL(Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_mce_result_inTEL(Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_ime_result_inTEL(Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_ime_result_single_reference_streamout_inTEL(
+    Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_ime_result_dual_reference_streamout_inTEL(
+    Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_ime_single_reference_streamin_inTEL(Module& module,
+                                                  uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_ime_dual_reference_streamin_inTEL(Module& module,
+                                                uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_ref_result_inTEL(Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_avc_sic_result_inTEL(Module& module, uint32_t result_id);
+
+// ── Extension: INTEL (Other simple ops) ──────────────────────────
+std::unique_ptr<Instruction>
+make_loop_control_inTEL(Module& module, uint32_t loop_control_id);
+std::unique_ptr<Instruction>
+make_alias_domain_decl_inTEL(Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_vme_image_inTEL(Module& module, uint32_t result_id,
+                          uint32_t image_type_id);
+std::unique_ptr<Instruction>
+make_pause_inTEL(Module& module, uint32_t clocks_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP

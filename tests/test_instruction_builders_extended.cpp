@@ -3097,3 +3097,116 @@ TEST(BuilderExt, MakeVmeImageINTEL)
     EXPECT_EQ(inst->opcode(), spv::Op::OpVmeImageINTEL);
     mod->insert(mod->end(), std::move(inst));
 }
+
+// ── Extension: INTEL (AvcMotionEstimation continued) ────────────────
+
+TEST(BuilderExt, MakeAvcMceSetAcOnlyHaarINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto param = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto payload = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_avc_mce_set_ac_only_haar_inTEL(
+        *mod, int_type->result_id(), param->result_id(), payload->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupAvcMceSetAcOnlyHaarINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeAvcImeEvaluateWithSingleReferenceINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto src = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto ref = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto payload = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto inst = spirv_rewriter::make_avc_ime_evaluate_with_single_reference_inTEL(
+        *mod, int_type->result_id(), src->result_id(),
+        ref->result_id(), payload->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(),
+        spv::Op::OpSubgroupAvcImeEvaluateWithSingleReferenceINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeAvcSicEvaluateWithDualReferenceINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto src = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto fwd = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto bwd = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto payload = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto inst = spirv_rewriter::make_avc_sic_evaluate_with_dual_reference_inTEL(
+        *mod, int_type->result_id(), src->result_id(),
+        fwd->result_id(), bwd->result_id(), payload->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(),
+        spv::Op::OpSubgroupAvcSicEvaluateWithDualReferenceINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeAsmINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto asm_type = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto target = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto instr = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto cons = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto inst = spirv_rewriter::make_asm_inTEL(*mod, int_type->result_id(),
+        asm_type->result_id(), target->result_id(),
+        instr->result_id(), cons->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpAsmINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeTypeAvcImePayloadINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto inst = spirv_rewriter::make_type_avc_ime_payload_inTEL(*mod, 100u);
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 2u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpTypeAvcImePayloadINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakePauseINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto clock = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_pause_inTEL(*mod, clock->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 2u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpPauseINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeBitwiseFunctionINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto a = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto b = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto c = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto lut = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto inst = spirv_rewriter::make_bitwise_function_inTEL(
+        *mod, int_type->result_id(), a->result_id(), b->result_id(),
+        c->result_id(), lut->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 7u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpBitwiseFunctionINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
