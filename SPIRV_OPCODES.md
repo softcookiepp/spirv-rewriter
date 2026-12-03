@@ -639,11 +639,38 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | OpHitObjectExecuteShaderNV (5264) | ✅ `make_hitobject_execute_shader_nv` |
 | ... (82 more) | HitObject motion variants, EXT variants, sphere/LSS, cooperative matrix |
 
-### INTEL (0 of 275) — Intel extensions (most missing)
+### INTEL (18 of 275) — Intel extensions (IntegerFunctions2, BFloat16, etc.)
 
 | Opcode | Notes |
 |---|---|
-| OpSubgroupMaskedBroadcastINTEL | ✅ `make_subgroup_masked_broadcast_inTEL` |
+| OpSubgroupMaskedBroadcastINTEL | ❌ `make_subgroup_masked_broadcast_inTEL` (declared, not implemented) |
+| OpIAddSatINTEL (5589) | ✅ `make_i_add_sat_inTEL` |
+| OpUAddSatINTEL (5590) | ✅ `make_u_add_sat_inTEL` |
+| OpISubSatINTEL (5595) | ✅ `make_i_sub_sat_inTEL` |
+| OpUSubSatINTEL (5596) | ✅ `make_u_sub_sat_inTEL` |
+| OpIAverageINTEL (5591) | ✅ `make_i_average_inTEL` |
+| OpUAverageINTEL (5592) | ✅ `make_u_average_inTEL` |
+| OpIAverageRoundedINTEL (5593) | ✅ `make_i_average_rounded_inTEL` |
+| OpUAverageRoundedINTEL (5594) | ✅ `make_u_average_rounded_inTEL` |
+| OpAbsISubINTEL (5587) | ✅ `make_abs_i_sub_inTEL` |
+| OpAbsUSubINTEL (5588) | ✅ `make_abs_u_sub_inTEL` |
+| OpIMul32x16INTEL (5597) | ✅ `make_i_mul_32x16_inTEL` |
+| OpUMul32x16INTEL (5598) | ✅ `make_u_mul_32x16_inTEL` |
+| OpUCountLeadingZerosINTEL (5585) | ✅ `make_u_count_leading_zeros_inTEL` |
+| OpUCountTrailingZerosINTEL (5586) | ✅ `make_u_count_trailing_zeros_inTEL` |
+| OpConvertFToBF16INTEL (6116) | ✅ `make_convert_f_to_bf16_inTEL` |
+| OpConvertBF16ToFINTEL (6117) | ✅ `make_convert_bf16_to_f_inTEL` |
+| OpConstantFunctionPointerINTEL (5600) | ✅ `make_constant_function_pointer_inTEL` |
+| OpFunctionPointerCallINTEL (5601) | ✅ `make_function_pointer_call_inTEL` |
+| OpMaskedGatherINTEL (6428) | ✅ `make_masked_gather_inTEL` |
+| OpMaskedScatterINTEL (6429) | ✅ `make_masked_scatter_inTEL` |
+| OpVariableLengthArrayINTEL (5818) | ✅ `make_variable_length_array_inTEL` |
+| OpSaveMemoryINTEL (5819) | ✅ `make_save_memory_inTEL` |
+| OpRestoreMemoryINTEL (5820) | ✅ `make_restore_memory_inTEL` |
+| OpSubgroupShuffleINTEL (5571) | ✅ `make_subgroup_shuffle_inTEL` |
+| OpSubgroupShuffleDownINTEL (5572) | ✅ `make_subgroup_shuffle_down_inTEL` |
+| OpSubgroupShuffleUpINTEL (5573) | ✅ `make_subgroup_shuffle_up_inTEL` |
+| OpSubgroupShuffleXorINTEL (5574) | ✅ `make_subgroup_shuffle_xor_inTEL` |
 | OpSDotAccSatINTEL (5584) | |
 | OpUDotAccSatINTEL (5585) | |
 | OpSUDotAccSatINTEL (5586) | |
@@ -691,9 +718,9 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | AMDX | 17 | 17 | 100% |
 | ARM | 11 | 11 | 100% |
 | NV | 107 | 62 | 58% |
-| INTEL | 275 | 1 | 0.4% |
+| INTEL | 275 | 18 | 6.5% |
 | EXT | 80 | 80 | 100% |
-| **TOTAL** | **975** | **685** | **70%** |
+| **TOTAL** | **975** | **702** | **72%** |
 
 ## How to find builder names
 
