@@ -639,7 +639,7 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | OpHitObjectExecuteShaderNV (5264) | ✅ `make_hitobject_execute_shader_nv` |
 | ... (82 more) | HitObject motion variants, EXT variants, sphere/LSS, cooperative matrix |
 
-### INTEL (196 of 275) — Intel extensions (IntegerFunctions2, AvcMotionEstimation, 2DBlockIO, ConditionalSpecConstants, VME, Asm, etc.)
+### INTEL (233 of 275) — Intel extensions (IntegerFunctions2, AvcMotionEstimation, ArbitraryFloat, FME/BME, SicConfigure, etc.)
 
 | Opcode | Notes |
 |---|---|
@@ -718,7 +718,7 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | AMDX | 17 | 17 | 100% |
 | ARM | 11 | 11 | 100% |
 | NV | 107 | 67 | 63% |
-| INTEL | 275 | 196 | 71% |
+| INTEL | 275 | 233 | 84% |
 | EXT | 80 | 80 | 100% |
 | **TOTAL** | **975** | **807** | **83%** |
 
