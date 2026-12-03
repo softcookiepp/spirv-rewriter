@@ -554,6 +554,22 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | OpUntypedPtrAccessChainKHR (4423) | ✅ `make_untyped_ptr_access_chain_khr` |
 | OpUntypedInBoundsPtrAccessChainKHR (4424) | ✅ `make_untyped_in_bounds_ptr_access_chain_khr` |
 
+#### Remaining (15) — ExtInstWithForwardRefsKHR, AbortKHR, ConstantDataKHR, SpecConstantDataKHR,
+| OpExtInstWithForwardRefsKHR (4433) | ❌ |
+| OpAbortKHR (5121) | ✅ `make_abort_khr` |
+| OpConstantDataKHR (5147) | ✅ `make_constant_data_khr` |
+| OpSpecConstantDataKHR (5148) | ✅ `make_spec_constant_data_khr` |
+| OpPoisonKHR (5158) | ✅ `make_poison_khr` |
+| OpFreezeKHR (5159) | ✅ `make_freeze_khr` |
+| OpAssumeTrueKHR (5630) | ✅ `make_assume_true_khr` |
+| OpExpectKHR (5631) | ✅ `make_expect_khr` |
+| OpUntypedArrayLengthKHR (4425) | ✅ `make_untyped_array_length_khr` |
+| OpUntypedPrefetchKHR (4426) | ✅ `make_untyped_prefetch_khr` |
+| OpUntypedGroupAsyncCopyKHR (4434) | ✅ `make_untyped_group_async_copy_khr` |
+| OpTypeAccelerationStructureKHR (5341) | ✅ `make_type_acceleration_structure_khr` |
+
+| ... (79 implemented) | Subgroup, dot product, cooperative matrix, ray tracing |
+
 ### AMDX (17 of 17) — all implemented
 
 | Opcode | Builder |
@@ -671,13 +687,13 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | VALVE | 3 | 3 | 100% |
 | GOOGLE | 2 | 2 | 100% |
 | QCOM | 17 | 16 | 94% |
-| KHR | 94 | 47 | 50% |
+| KHR | 94 | 79 | 84% |
 | AMDX | 17 | 17 | 100% |
 | ARM | 11 | 11 | 100% |
 | NV | 107 | 25 | 23% |
 | INTEL | 275 | 1 | 0.4% |
 | EXT | 74 | 0 | 0% |
-| **TOTAL** | **975** | **555** | **57%** |
+| **TOTAL** | **975** | **587** | **60%** |
 
 ## How to find builder names
 
