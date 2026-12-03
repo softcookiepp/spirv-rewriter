@@ -1506,6 +1506,63 @@ make_s_mul_extended(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── FMA (fused multiply-add) ──────────────────────────────────────
+
+/**
+ * @brief Create OpFMA (fused multiply-add).
+ * Word layout: [wc+opcode, result_id, result_type, left_id, right_id, addend_id]
+ */
+std::unique_ptr<Instruction>
+make_fma(Module& module, uint32_t result_type_id,
+         uint32_t left_id, uint32_t right_id, uint32_t addend_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, static_cast<spv::Op>(142));
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = left_id;
+    inst->words()[4] = right_id;
+    inst->words()[5] = addend_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── FReciprocal ────────────────────────────────────────────────────
+
+/**
+ * @brief Create OpFReciprocal.
+ * Word layout: [wc+opcode, result_id, result_type, operand_id]
+ */
+std::unique_ptr<Instruction>
+make_f_reciprocal(Module& module, uint32_t result_type_id,
+                  uint32_t operand_id)
+{
+    return make_unary(module, 4, static_cast<spv::Op>(198), result_type_id,
+                      operand_id);
+}
+
+// ── BitFieldSExtract ───────────────────────────────────────────────
+
+/**
+ * @brief Create OpBitFieldSExtract (signed).
+ * Word layout: [wc+opcode, result_id, result_type, base_id, offset_id, count_id]
+ */
+std::unique_ptr<Instruction>
+make_bit_field_s_extract(Module& module, uint32_t result_type_id,
+                         uint32_t base_id, uint32_t offset_id,
+                         uint32_t count_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpBitFieldSExtract);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = base_id;
+    inst->words()[4] = offset_id;
+    inst->words()[5] = count_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 // ── Bitwise / shift extensions ─────────────────────────────────────
 
 std::unique_ptr<Instruction>

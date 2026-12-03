@@ -1667,6 +1667,53 @@ make_s_mul_extended(Module& module, uint32_t result_type_id,
                     uint32_t left_id, uint32_t right_id,
                     uint32_t hi_lo_id);
 
+// ── FMA (fused multiply-add) ──────────────────────────────────────
+
+/**
+ * @brief Create an OpFMA instruction (fused multiply-add: left * right + addend).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the floating-point result type.
+ * @param left_id ID of the left operand (multiplicand).
+ * @param right_id ID of the right operand (multiplicand).
+ * @param addend_id ID of the addend operand.
+ * @return New OpFMA instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_fma(Module& module, uint32_t result_type_id,
+         uint32_t left_id, uint32_t right_id, uint32_t addend_id);
+
+// ── FReciprocal ────────────────────────────────────────────────────
+
+/**
+ * @brief Create an OpFReciprocal instruction (1.0 / x).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the floating-point result type.
+ * @param operand_id ID of the floating-point operand.
+ * @return New OpFReciprocal instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_f_reciprocal(Module& module, uint32_t result_type_id,
+                  uint32_t operand_id);
+
+// ── BitFieldSExtract ───────────────────────────────────────────────
+
+/**
+ * @brief Create an OpBitFieldSExtract instruction (signed bit-field extraction).
+ *
+ * @param module Module to allocate the result ID from.
+ * @param result_type_id ID of the signed integer result type.
+ * @param base_id ID of the base integer.
+ * @param offset_id ID of the signed bit-field offset.
+ * @param count_id ID of the signed bit-field count.
+ * @return New OpBitFieldSExtract instruction, or nullptr if no ID available.
+ */
+std::unique_ptr<Instruction>
+make_bit_field_s_extract(Module& module, uint32_t result_type_id,
+                         uint32_t base_id, uint32_t offset_id,
+                         uint32_t count_id);
+
 // ── Bitwise / shift extensions ─────────────────────────────────────
 
 /**
