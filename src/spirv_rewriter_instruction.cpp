@@ -7491,4 +7491,656 @@ make_expect_khr(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Extension: NV (HitObject Motion Variants) ─────────────────────
+
+/**
+ * @brief Create OpHitObjectRecordHitMotionNV / OpHitObjectRecordHitWithIndexMotionNV.
+ * These are no-result ops with HitObject + acceleration structure + instance/geometry data.
+ * Layout: [wc, hitobject, accel, instance_id, primitive_id, geometry_index, ...]
+ */
+static std::unique_ptr<Instruction>
+make_hitobject_motion_hit(Module& module, spv::Op opcode,
+                          uint32_t hitobject_id, uint32_t accel_id,
+                          uint32_t instance_id, uint32_t primitive_id,
+                          uint32_t geometry_index_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = hitobject_id;
+    inst->words()[2] = accel_id;
+    inst->words()[3] = instance_id;
+    inst->words()[4] = primitive_id;
+    inst->words()[5] = geometry_index_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_record_hit_motion_nv(Module& module, uint32_t hitobject_id,
+                                    uint32_t accel_id,
+                                    uint32_t instance_id, uint32_t primitive_id,
+                                    uint32_t geometry_index_id)
+{
+    return make_hitobject_motion_hit(
+        module, spv::Op::OpHitObjectRecordHitMotionNV,
+        hitobject_id, accel_id, instance_id, primitive_id, geometry_index_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_record_hit_with_index_motion_nv(
+    Module& module, uint32_t hitobject_id, uint32_t accel_id,
+    uint32_t instance_id, uint32_t primitive_id,
+    uint32_t geometry_index_id)
+{
+    return make_hitobject_motion_hit(
+        module, spv::Op::OpHitObjectRecordHitWithIndexMotionNV,
+        hitobject_id, accel_id, instance_id, primitive_id, geometry_index_id);
+}
+
+/**
+ * @brief Create OpHitObjectRecordMissMotionNV.
+ * Layout: [wc, hitobject, sbt_index, origin, tmin, direction, payload]
+ */
+std::unique_ptr<Instruction>
+make_hitobject_record_miss_motion_nv(Module& module, uint32_t hitobject_id,
+                                     uint32_t sbt_index_id,
+                                     uint32_t origin_id,
+                                     uint32_t tmin_id, uint32_t direction_id,
+                                     uint32_t payload_id)
+{
+    constexpr uint16_t wc = 8;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpHitObjectRecordMissMotionNV);
+    inst->words()[1] = hitobject_id;
+    inst->words()[2] = sbt_index_id;
+    inst->words()[3] = origin_id;
+    inst->words()[4] = tmin_id;
+    inst->words()[5] = direction_id;
+    inst->words()[6] = payload_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpHitObjectTraceRayMotionNV.
+ * Layout: [wc, hitobject, accel, rayflags, cullmask, sbt_record_offset, sbt_stride, miss_index, payload]
+ */
+std::unique_ptr<Instruction>
+make_hitobject_trace_ray_motion_nv(Module& module, uint32_t hitobject_id,
+                                   uint32_t accel_id, uint32_t rayflags_id,
+                                   uint32_t cullmask_id,
+                                   uint32_t sbt_record_offset_id,
+                                   uint32_t sbt_stride_id,
+                                   uint32_t miss_index_id,
+                                   uint32_t payload_id)
+{
+    constexpr uint16_t wc = 10;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpHitObjectTraceRayMotionNV);
+    inst->words()[1] = hitobject_id;
+    inst->words()[2] = accel_id;
+    inst->words()[3] = rayflags_id;
+    inst->words()[4] = cullmask_id;
+    inst->words()[5] = sbt_record_offset_id;
+    inst->words()[6] = sbt_stride_id;
+    inst->words()[7] = miss_index_id;
+    inst->words()[8] = payload_id;
+    return inst;
+}
+
+// ── Extension: NV (HitObject Sphere/LSS Getters) ──────────────────
+// All follow layout: [wc, result_type, result, hitobject]
+static std::unique_ptr<Instruction>
+make_hitobject_sphere_lss_getter(Module& module, spv::Op opcode,
+                                 uint32_t result_type_id,
+                                 uint32_t hitobject_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = hitobject_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_sphere_position_nv(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t hitobject_id)
+{
+    return make_hitobject_sphere_lss_getter(
+        module, spv::Op::OpHitObjectGetSpherePositionNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_sphere_radius_nv(Module& module,
+                                    uint32_t result_type_id,
+                                    uint32_t hitobject_id)
+{
+    return make_hitobject_sphere_lss_getter(
+        module, spv::Op::OpHitObjectGetSphereRadiusNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_lss_positions_nv(Module& module,
+                                    uint32_t result_type_id,
+                                    uint32_t hitobject_id)
+{
+    return make_hitobject_sphere_lss_getter(
+        module, spv::Op::OpHitObjectGetLSSPositionsNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_lss_radii_nv(Module& module, uint32_t result_type_id,
+                                uint32_t hitobject_id)
+{
+    return make_hitobject_sphere_lss_getter(
+        module, spv::Op::OpHitObjectGetLSSRadiiNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_is_sphere_hit_nv(Module& module, uint32_t result_type_id,
+                                uint32_t hitobject_id)
+{
+    return make_hitobject_sphere_lss_getter(
+        module, spv::Op::OpHitObjectIsSphereHitNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_is_lss_hit_nv(Module& module, uint32_t result_type_id,
+                             uint32_t hitobject_id)
+{
+    return make_hitobject_sphere_lss_getter(
+        module, spv::Op::OpHitObjectIsLSSHitNV,
+        result_type_id, hitobject_id);
+}
+
+/**
+ * @brief Create OpHitObjectGetAttributesNV.
+ * Layout: [wc, result_type, result, hitobject, attribute]
+ */
+std::unique_ptr<Instruction>
+make_hitobject_get_attributes_nv(Module& module, uint32_t result_type_id,
+                                 uint32_t hitobject_id,
+                                 uint32_t attribute_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpHitObjectGetAttributesNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = hitobject_id;
+    inst->words()[4] = attribute_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpHitObjectGetClusterIdNV.
+ * Layout: [wc, result_type, result, hitobject]
+ */
+std::unique_ptr<Instruction>
+make_hitobject_get_cluster_id_nv(Module& module, uint32_t result_type_id,
+                                 uint32_t hitobject_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpHitObjectGetClusterIdNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = hitobject_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: NV (Thread Reorder) ────────────────────────────────
+
+/**
+ * @brief Create OpReorderThreadWithHitObjectNV.
+ * Layout: [wc, hitobject, hint, bits]
+ */
+std::unique_ptr<Instruction>
+make_reorder_thread_with_hitobject_nv(Module& module,
+                                      uint32_t hitobject_id,
+                                      uint32_t hint_id,
+                                      uint32_t bits_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpReorderThreadWithHitObjectNV);
+    inst->words()[1] = hitobject_id;
+    inst->words()[2] = hint_id;
+    inst->words()[3] = bits_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpReorderThreadWithHintNV.
+ * Layout: [wc, hint, bits]
+ */
+std::unique_ptr<Instruction>
+make_reorder_thread_with_hint_nv(Module& module, uint32_t hint_id,
+                                 uint32_t bits_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpReorderThreadWithHintNV);
+    inst->words()[1] = hint_id;
+    inst->words()[2] = bits_id;
+    return inst;
+}
+
+// ── Extension: NV (Type Declaration) ──────────────────────────────
+
+/**
+ * @brief Create OpTypeHitObjectNV.
+ * Layout: [wc, result]
+ */
+std::unique_ptr<Instruction>
+make_type_hitobject_nv(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpTypeHitObjectNV);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpTypeCooperativeMatrixNV.
+ * Layout: [wc, result, component_type, execution_scope, rows, columns]
+ */
+std::unique_ptr<Instruction>
+make_type_cooperative_matrix_nv(Module& module, uint32_t result_id,
+                                uint32_t component_type_id,
+                                uint32_t execution_scope_id,
+                                uint32_t rows_id, uint32_t columns_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpTypeCooperativeMatrixNV);
+    inst->words()[1] = result_id;
+    inst->words()[2] = component_type_id;
+    inst->words()[3] = execution_scope_id;
+    inst->words()[4] = rows_id;
+    inst->words()[5] = columns_id;
+    return inst;
+}
+
+// ── Extension: NV (RayQuery Sphere/LSS Getters) ───────────────────
+// Layout: [wc, result_type, result, rayquery, intersection]
+static std::unique_ptr<Instruction>
+make_rayquery_sphere_lss_getter(Module& module, spv::Op opcode,
+                                uint32_t result_type_id,
+                                uint32_t rayquery_id,
+                                uint32_t intersection_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = rayquery_id;
+    inst->words()[4] = intersection_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_sphere_position_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id)
+{
+    return make_rayquery_sphere_lss_getter(
+        module, spv::Op::OpRayQueryGetIntersectionSpherePositionNV,
+        result_type_id, rayquery_id, intersection_id);
+}
+
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_sphere_radius_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id)
+{
+    return make_rayquery_sphere_lss_getter(
+        module, spv::Op::OpRayQueryGetIntersectionSphereRadiusNV,
+        result_type_id, rayquery_id, intersection_id);
+}
+
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_lss_positions_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id)
+{
+    return make_rayquery_sphere_lss_getter(
+        module, spv::Op::OpRayQueryGetIntersectionLSSPositionsNV,
+        result_type_id, rayquery_id, intersection_id);
+}
+
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_lss_radii_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id)
+{
+    return make_rayquery_sphere_lss_getter(
+        module, spv::Op::OpRayQueryGetIntersectionLSSRadiiNV,
+        result_type_id, rayquery_id, intersection_id);
+}
+
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_lss_hit_value_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id)
+{
+    return make_rayquery_sphere_lss_getter(
+        module, spv::Op::OpRayQueryGetIntersectionLSSHitValueNV,
+        result_type_id, rayquery_id, intersection_id);
+}
+
+std::unique_ptr<Instruction>
+make_ray_query_is_sphere_hit_nv(Module& module, uint32_t result_type_id,
+                                uint32_t rayquery_id,
+                                uint32_t intersection_id)
+{
+    return make_rayquery_sphere_lss_getter(
+        module, spv::Op::OpRayQueryIsSphereHitNV,
+        result_type_id, rayquery_id, intersection_id);
+}
+
+std::unique_ptr<Instruction>
+make_ray_query_is_lss_hit_nv(Module& module, uint32_t result_type_id,
+                             uint32_t rayquery_id,
+                             uint32_t intersection_id)
+{
+    return make_rayquery_sphere_lss_getter(
+        module, spv::Op::OpRayQueryIsLSSHitNV,
+        result_type_id, rayquery_id, intersection_id);
+}
+
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_cluster_id_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id)
+{
+    return make_rayquery_sphere_lss_getter(
+        module, spv::Op::OpRayQueryGetIntersectionClusterIdNV,
+        result_type_id, rayquery_id, intersection_id);
+}
+
+// ── Extension: NV (Ray Tracing) ───────────────────────────────────
+
+/**
+ * @brief Create OpIgnoreIntersectionNV / OpTerminateRayNV.
+ * Layout: [wc]
+ */
+std::unique_ptr<Instruction>
+make_ignore_intersection_nv(Module& module)
+{
+    constexpr uint16_t wc = 1;
+    return make_instruction(module, wc, spv::Op::OpIgnoreIntersectionNV);
+}
+
+std::unique_ptr<Instruction>
+make_terminate_ray_nv(Module& module)
+{
+    constexpr uint16_t wc = 1;
+    return make_instruction(module, wc, spv::Op::OpTerminateRayNV);
+}
+
+/**
+ * @brief Create OpTraceNV / OpTraceMotionNV.
+ * Layout: [wc, accel, rayflags, cullmask, sbtoffset, sbtstride]
+ */
+static std::unique_ptr<Instruction>
+make_trace_nv(Module& module, spv::Op opcode,
+              uint32_t accel_id, uint32_t rayflags_id,
+              uint32_t cullmask_id, uint32_t sbtoffset_id,
+              uint32_t sbtstride_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = accel_id;
+    inst->words()[2] = rayflags_id;
+    inst->words()[3] = cullmask_id;
+    inst->words()[4] = sbtoffset_id;
+    inst->words()[5] = sbtstride_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_trace_nv(Module& module, uint32_t accel_id, uint32_t rayflags_id,
+              uint32_t cullmask_id, uint32_t sbtoffset_id,
+              uint32_t sbtstride_id)
+{
+    return make_trace_nv(module, spv::Op::OpTraceNV, accel_id, rayflags_id,
+                         cullmask_id, sbtoffset_id, sbtstride_id);
+}
+
+std::unique_ptr<Instruction>
+make_trace_motion_nv(Module& module, uint32_t accel_id,
+                     uint32_t rayflags_id, uint32_t cullmask_id,
+                     uint32_t sbtoffset_id, uint32_t sbtstride_id)
+{
+    return make_trace_nv(module, spv::Op::OpTraceMotionNV, accel_id,
+                         rayflags_id, cullmask_id, sbtoffset_id, sbtstride_id);
+}
+
+/**
+ * @brief Create OpTraceRayMotionNV.
+ * Layout: [wc, accel, rayflags, cullmask, sbtoffset, sbtstride, miss, payload]
+ */
+std::unique_ptr<Instruction>
+make_trace_ray_motion_nv(Module& module, uint32_t accel_id,
+                         uint32_t rayflags_id, uint32_t cullmask_id,
+                         uint32_t sbtoffset_id, uint32_t sbtstride_id,
+                         uint32_t miss_id, uint32_t payload_id)
+{
+    constexpr uint16_t wc = 9;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpTraceRayMotionNV);
+    inst->words()[1] = accel_id;
+    inst->words()[2] = rayflags_id;
+    inst->words()[3] = cullmask_id;
+    inst->words()[4] = sbtoffset_id;
+    inst->words()[5] = sbtstride_id;
+    inst->words()[6] = miss_id;
+    inst->words()[7] = payload_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpExecuteCallableNV.
+ * Layout: [wc, sbtindex, calldata]
+ */
+std::unique_ptr<Instruction>
+make_execute_callable_nv(Module& module, uint32_t sbtindex_id,
+                         uint32_t calldata_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpExecuteCallableNV);
+    inst->words()[1] = sbtindex_id;
+    inst->words()[2] = calldata_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpWritePackedPrimitiveIndices4x8NV.
+ * Layout: [wc, index_offset, packed_indices]
+ */
+std::unique_ptr<Instruction>
+make_write_packed_primitive_indices_4x8_nv(Module& module,
+                                           uint32_t index_offset_id,
+                                           uint32_t packed_indices_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpWritePackedPrimitiveIndices4x8NV);
+    inst->words()[1] = index_offset_id;
+    inst->words()[2] = packed_indices_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpFetchMicroTriangleVertexPositionNV /
+ *        OpFetchMicroTriangleVertexBarycentricNV.
+ * Layout: [wc, result_type, result, accel, instance_id, geometry_index]
+ */
+static std::unique_ptr<Instruction>
+make_fetch_micro_triangle_nv(Module& module, spv::Op opcode,
+                             uint32_t result_type_id,
+                             uint32_t accel_id, uint32_t instance_id,
+                             uint32_t geometry_index_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = accel_id;
+    inst->words()[4] = instance_id;
+    inst->words()[5] = geometry_index_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_fetch_micro_triangle_vertex_position_nv(Module& module,
+                                             uint32_t result_type_id,
+                                             uint32_t accel_id,
+                                             uint32_t instance_id,
+                                             uint32_t geometry_index_id)
+{
+    return make_fetch_micro_triangle_nv(
+        module, spv::Op::OpFetchMicroTriangleVertexPositionNV,
+        result_type_id, accel_id, instance_id, geometry_index_id);
+}
+
+std::unique_ptr<Instruction>
+make_fetch_micro_triangle_vertex_barycentric_nv(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t accel_id,
+                                                uint32_t instance_id,
+                                                uint32_t geometry_index_id)
+{
+    return make_fetch_micro_triangle_nv(
+        module, spv::Op::OpFetchMicroTriangleVertexBarycentricNV,
+        result_type_id, accel_id, instance_id, geometry_index_id);
+}
+
+/**
+ * @brief Create OpCooperativeMatrixTransposeNV.
+ * Layout: [wc, result_type, result, matrix]
+ */
+std::unique_ptr<Instruction>
+make_cooperative_matrix_transpose_nv(Module& module,
+                                     uint32_t result_type_id,
+                                     uint32_t matrix_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpCooperativeMatrixTransposeNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = matrix_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpCooperativeMatrixLoadNV.
+ * Layout: [wc, result_type, result, pointer, stride, column_major]
+ */
+std::unique_ptr<Instruction>
+make_cooperative_matrix_load_nv(Module& module, uint32_t result_type_id,
+                                uint32_t pointer_id, uint32_t stride_id,
+                                uint32_t column_major_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpCooperativeMatrixLoadNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = pointer_id;
+    inst->words()[4] = stride_id;
+    inst->words()[5] = column_major_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpCooperativeMatrixStoreNV.
+ * Layout: [wc, pointer, object, stride, column_major, memory_access?]
+ */
+std::unique_ptr<Instruction>
+make_cooperative_matrix_store_nv(Module& module, uint32_t pointer_id,
+                                 uint32_t object_id, uint32_t stride_id,
+                                 uint32_t column_major_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpCooperativeMatrixStoreNV);
+    inst->words()[1] = pointer_id;
+    inst->words()[2] = object_id;
+    inst->words()[3] = stride_id;
+    inst->words()[4] = column_major_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpCooperativeMatrixMulAddNV (NV variant).
+ * Layout: [wc, result_type, result, a, b, c]
+ */
+std::unique_ptr<Instruction>
+make_cooperative_matrix_mul_add_nv(Module& module, uint32_t result_type_id,
+                                   uint32_t a_id, uint32_t b_id,
+                                   uint32_t c_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpCooperativeMatrixMulAddNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = a_id;
+    inst->words()[4] = b_id;
+    inst->words()[5] = c_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpCooperativeMatrixLengthNV.
+ * Layout: [wc, result_type, result, type]
+ */
+std::unique_ptr<Instruction>
+make_cooperative_matrix_length_nv(Module& module, uint32_t result_type_id,
+                                  uint32_t type_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpCooperativeMatrixLengthNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = type_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpImageSampleFootprintNV.
+ * Layout: [wc, result_type, result, sampled_img, coords, granularity]
+ */
+std::unique_ptr<Instruction>
+make_image_sample_footprint_nv(Module& module, uint32_t result_type_id,
+                               uint32_t sampled_img_id,
+                               uint32_t coords_id, uint32_t granularity_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpImageSampleFootprintNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = sampled_img_id;
+    inst->words()[4] = coords_id;
+    inst->words()[5] = granularity_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 } // namespace spirv_rewriter

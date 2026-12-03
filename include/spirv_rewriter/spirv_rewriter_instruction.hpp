@@ -4862,6 +4862,174 @@ std::unique_ptr<Instruction>
 make_expect_khr(Module& module, uint32_t result_type_id, uint32_t value_id,
                 uint32_t expected_value_id);
 
+// ── Extension: NV (HitObject Motion) ─────────────────────────────
+std::unique_ptr<Instruction>
+make_hitobject_record_hit_motion_nv(Module& module, uint32_t hitobject_id,
+                                    uint32_t accel_id, uint32_t instance_id,
+                                    uint32_t primitive_id,
+                                    uint32_t geometry_index_id);
+std::unique_ptr<Instruction>
+make_hitobject_record_hit_with_index_motion_nv(
+    Module& module, uint32_t hitobject_id, uint32_t accel_id,
+    uint32_t instance_id, uint32_t primitive_id,
+    uint32_t geometry_index_id);
+std::unique_ptr<Instruction>
+make_hitobject_record_miss_motion_nv(Module& module, uint32_t hitobject_id,
+                                     uint32_t sbt_index_id,
+                                     uint32_t origin_id, uint32_t tmin_id,
+                                     uint32_t direction_id,
+                                     uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_hitobject_trace_ray_motion_nv(Module& module, uint32_t hitobject_id,
+                                   uint32_t accel_id, uint32_t rayflags_id,
+                                   uint32_t cullmask_id,
+                                   uint32_t sbt_record_offset_id,
+                                   uint32_t sbt_stride_id,
+                                   uint32_t miss_index_id,
+                                   uint32_t payload_id);
+
+// ── Extension: NV (HitObject Sphere/LSS Getters) ─────────────────
+std::unique_ptr<Instruction>
+make_hitobject_get_sphere_position_nv(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_sphere_radius_nv(Module& module, uint32_t result_type_id,
+                                    uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_lss_positions_nv(Module& module, uint32_t result_type_id,
+                                    uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_lss_radii_nv(Module& module, uint32_t result_type_id,
+                                uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_is_sphere_hit_nv(Module& module, uint32_t result_type_id,
+                                uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_is_lss_hit_nv(Module& module, uint32_t result_type_id,
+                             uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_attributes_nv(Module& module, uint32_t result_type_id,
+                                 uint32_t hitobject_id,
+                                 uint32_t attribute_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_cluster_id_nv(Module& module, uint32_t result_type_id,
+                                 uint32_t hitobject_id);
+
+// ── Extension: NV (Thread Reorder) ───────────────────────────────
+std::unique_ptr<Instruction>
+make_reorder_thread_with_hitobject_nv(Module& module, uint32_t hitobject_id,
+                                      uint32_t hint_id, uint32_t bits_id);
+std::unique_ptr<Instruction>
+make_reorder_thread_with_hint_nv(Module& module, uint32_t hint_id,
+                                 uint32_t bits_id);
+
+// ── Extension: NV (Type Declaration) ─────────────────────────────
+std::unique_ptr<Instruction>
+make_type_hitobject_nv(Module& module, uint32_t result_id);
+std::unique_ptr<Instruction>
+make_type_cooperative_matrix_nv(Module& module, uint32_t result_id,
+                                uint32_t component_type_id,
+                                uint32_t execution_scope_id,
+                                uint32_t rows_id, uint32_t columns_id);
+
+// ── Extension: NV (RayQuery Sphere/LSS Getters) ──────────────────
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_sphere_position_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_sphere_radius_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_lss_positions_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_lss_radii_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_lss_hit_value_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_is_sphere_hit_nv(Module& module, uint32_t result_type_id,
+                                uint32_t rayquery_id, uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_is_lss_hit_nv(Module& module, uint32_t result_type_id,
+                             uint32_t rayquery_id, uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_cluster_id_nv(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+
+// ── Extension: NV (Ray Tracing) ──────────────────────────────────
+std::unique_ptr<Instruction>
+make_ignore_intersection_nv(Module& module);
+std::unique_ptr<Instruction>
+make_terminate_ray_nv(Module& module);
+std::unique_ptr<Instruction>
+make_trace_nv(Module& module, uint32_t accel_id, uint32_t rayflags_id,
+              uint32_t cullmask_id, uint32_t sbtoffset_id,
+              uint32_t sbtstride_id);
+std::unique_ptr<Instruction>
+make_trace_motion_nv(Module& module, uint32_t accel_id,
+                     uint32_t rayflags_id, uint32_t cullmask_id,
+                     uint32_t sbtoffset_id, uint32_t sbtstride_id);
+std::unique_ptr<Instruction>
+make_trace_ray_motion_nv(Module& module, uint32_t accel_id,
+                         uint32_t rayflags_id, uint32_t cullmask_id,
+                         uint32_t sbtoffset_id, uint32_t sbtstride_id,
+                         uint32_t miss_id, uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_execute_callable_nv(Module& module, uint32_t sbtindex_id,
+                         uint32_t calldata_id);
+std::unique_ptr<Instruction>
+make_write_packed_primitive_indices_4x8_nv(Module& module,
+                                           uint32_t index_offset_id,
+                                           uint32_t packed_indices_id);
+std::unique_ptr<Instruction>
+make_fetch_micro_triangle_vertex_position_nv(Module& module,
+                                             uint32_t result_type_id,
+                                             uint32_t accel_id,
+                                             uint32_t instance_id,
+                                             uint32_t geometry_index_id);
+std::unique_ptr<Instruction>
+make_fetch_micro_triangle_vertex_barycentric_nv(Module& module,
+                                                uint32_t result_type_id,
+                                                uint32_t accel_id,
+                                                uint32_t instance_id,
+                                                uint32_t geometry_index_id);
+
+// ── Extension: NV (Cooperative Matrix) ───────────────────────────
+std::unique_ptr<Instruction>
+make_cooperative_matrix_transpose_nv(Module& module,
+                                     uint32_t result_type_id,
+                                     uint32_t matrix_id);
+std::unique_ptr<Instruction>
+make_cooperative_matrix_load_nv(Module& module, uint32_t result_type_id,
+                                uint32_t pointer_id, uint32_t stride_id,
+                                uint32_t column_major_id);
+std::unique_ptr<Instruction>
+make_cooperative_matrix_store_nv(Module& module, uint32_t pointer_id,
+                                 uint32_t object_id, uint32_t stride_id,
+                                 uint32_t column_major_id);
+std::unique_ptr<Instruction>
+make_cooperative_matrix_mul_add_nv(Module& module, uint32_t result_type_id,
+                                   uint32_t a_id, uint32_t b_id,
+                                   uint32_t c_id);
+std::unique_ptr<Instruction>
+make_cooperative_matrix_length_nv(Module& module, uint32_t result_type_id,
+                                  uint32_t type_id);
+
+// ── Extension: NV (Image) ────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_image_sample_footprint_nv(Module& module, uint32_t result_type_id,
+                               uint32_t sampled_img_id,
+                               uint32_t coords_id, uint32_t granularity_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
