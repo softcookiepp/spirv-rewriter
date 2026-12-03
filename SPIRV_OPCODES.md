@@ -592,16 +592,36 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | OpGraphEndARM (4186) | |
 | OpTypeGraphARM (4190) | |
 
-### NV (0 of 107) — HitObject ray tracing (all missing)
+### NV (25 of 107) — HitObject ray tracing
 
-| Opcode | Notes |
+| Opcode | Builder |
 |---|---|
-| OpHitObjectRecordHitNV (5261) | |
-| OpHitObjectRecordHitWithIndexNV (5262) | |
-| OpHitObjectRecordMissNV (5263) | |
-| OpHitObjectTraceRayNV (5260) | |
-| OpHitObjectRecordEmptyNV (5259) | |
-| ... (102 more) | HitObject variants, motion variants, cooperative matrix, etc. |
+| OpHitObjectGetWorldToObjectNV (5252) | ✅ `make_hitobject_get_world_to_object_nv` |
+| OpHitObjectGetObjectToWorldNV (5253) | ✅ `make_hitobject_get_object_to_world_nv` |
+| OpHitObjectGetObjectRayDirectionNV (5254) | ✅ `make_hitobject_get_object_ray_direction_nv` |
+| OpHitObjectGetObjectRayOriginNV (5255) | ✅ `make_hitobject_get_object_ray_origin_nv` |
+| OpHitObjectGetWorldRayDirectionNV (5272) | ✅ `make_hitobject_get_world_ray_direction_nv` |
+| OpHitObjectGetWorldRayOriginNV (5273) | ✅ `make_hitobject_get_world_ray_origin_nv` |
+| OpHitObjectGetRayTMaxNV (5274) | ✅ `make_hitobject_get_ray_t_max_nv` |
+| OpHitObjectGetRayTMinNV (5275) | ✅ `make_hitobject_get_ray_t_min_nv` |
+| OpHitObjectGetHitKindNV (5267) | ✅ `make_hitobject_get_hit_kind_nv` |
+| OpHitObjectGetPrimitiveIndexNV (5268) | ✅ `make_hitobject_get_primitive_index_nv` |
+| OpHitObjectGetGeometryIndexNV (5269) | ✅ `make_hitobject_get_geometry_index_nv` |
+| OpHitObjectGetInstanceIdNV (5270) | ✅ `make_hitobject_get_instance_id_nv` |
+| OpHitObjectGetInstanceCustomIndexNV (5271) | ✅ `make_hitobject_get_instance_custom_index_nv` |
+| OpHitObjectIsEmptyNV (5276) | ✅ `make_hitobject_is_empty_nv` |
+| OpHitObjectIsHitNV (5277) | ✅ `make_hitobject_is_hit_nv` |
+| OpHitObjectIsMissNV (5278) | ✅ `make_hitobject_is_miss_nv` |
+| OpHitObjectGetCurrentTimeNV (5265) | ✅ `make_hitobject_get_current_time_nv` |
+| OpHitObjectGetShaderBindingTableRecordIndexNV (5258) | ✅ `make_hitobject_get_shader_binding_table_record_index_nv` |
+| OpHitObjectGetShaderRecordBufferHandleNV (5257) | ✅ `make_hitobject_get_shader_record_buffer_handle_nv` |
+| OpHitObjectRecordEmptyNV (5259) | ✅ `make_hitobject_record_empty_nv` |
+| OpHitObjectTraceRayNV (5260) | ✅ `make_hitobject_trace_ray_nv` |
+| OpHitObjectRecordHitNV (5261) | ✅ `make_hitobject_record_hit_nv` |
+| OpHitObjectRecordHitWithIndexNV (5262) | ✅ `make_hitobject_record_hit_with_index_nv` |
+| OpHitObjectRecordMissNV (5263) | ✅ `make_hitobject_record_miss_nv` |
+| OpHitObjectExecuteShaderNV (5264) | ✅ `make_hitobject_execute_shader_nv` |
+| ... (82 more) | HitObject motion variants, EXT variants, sphere/LSS, cooperative matrix |
 
 ### INTEL (0 of 275) — Intel extensions (most missing)
 
@@ -654,10 +674,10 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | KHR | 94 | 8 | 9% |
 | AMDX | 17 | 0 | 0% |
 | ARM | 15 | 0 | 0% |
-| NV | 107 | 0 | 0% |
+| NV | 107 | 25 | 23% |
 | INTEL | 275 | 1 | 0.4% |
 | EXT | 74 | 0 | 0% |
-| **TOTAL** | **976** | **419** | **43%** |
+| **TOTAL** | **976** | **485** | **50%** |
 
 ## How to find builder names
 
