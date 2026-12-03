@@ -7114,4 +7114,381 @@ make_read_clock_khr(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Extension: KHR (Remaining RayQuery Getters) ───────────────────
+// Most RayQuery getters share the layout:
+// [wc, result_type, result, rayquery, intersection?]
+// Intersection param present for all GetIntersection* ops.
+// No intersection param for GetRayTMin, GetRayFlags, GetWorldRay*, etc.
+
+/**
+ * @brief Create any RayQuery getter: GetRayTMin, GetRayFlags,
+ *        GetWorldRayDirection/Origin, GetIntersection*.
+ * Layout A (rayquery only): [wc, result_type, result, rayquery]
+ * Layout B (rayquery + intersection): [wc, result_type, result, rayquery, intersection]
+ */
+static std::unique_ptr<Instruction>
+make_rayquery_getter(Module& module, spv::Op opcode,
+                     uint32_t result_type_id, uint32_t rayquery_id,
+                     uint32_t intersection_id)
+{
+    const uint16_t wc = intersection_id != 0 ? 6 : 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = rayquery_id;
+    if (intersection_id != 0) {
+        inst->words()[4] = intersection_id;
+        inst->words()[5] = 0; // placeholder for intersection
+        // Fix wc if needed — actually wc already accounts for it
+    } else {
+        // For 5-word ops: [wc, result_type, result, rayquery]
+        // No extra word needed
+    }
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// RayQuery getters WITHOUT intersection parameter
+#define RAYQUERY_GETTER_NO_INTERSECTION(name, opcode) \
+std::unique_ptr<Instruction> \
+make_ray_query_get_ ## name(Module& module, uint32_t result_type_id, \
+                            uint32_t rayquery_id) \
+{ \
+    constexpr uint16_t wc = 5; \
+    std::unique_ptr<Instruction> inst = \
+        make_instruction(module, wc, spv::Op::Op ## opcode); \
+    inst->words()[2] = result_type_id; \
+    inst->words()[3] = rayquery_id; \
+    inst->set_type_id(result_type_id); \
+    return inst; \
+}
+
+RAYQUERY_GETTER_NO_INTERSECTION(ray_t_min_khr, RayQueryGetRayTMinKHR)
+RAYQUERY_GETTER_NO_INTERSECTION(ray_flags_khr, RayQueryGetRayFlagsKHR)
+RAYQUERY_GETTER_NO_INTERSECTION(world_ray_direction_khr,
+                                RayQueryGetWorldRayDirectionKHR)
+RAYQUERY_GETTER_NO_INTERSECTION(world_ray_origin_khr,
+                                RayQueryGetWorldRayOriginKHR)
+
+#undef RAYQUERY_GETTER_NO_INTERSECTION
+
+// RayQuery getters WITH intersection parameter
+#define RAYQUERY_INTERSECTION_GETTER(name, opcode) \
+std::unique_ptr<Instruction> \
+make_ray_query_get_ ## name(Module& module, uint32_t result_type_id, \
+                            uint32_t rayquery_id, uint32_t intersection_id) \
+{ \
+    constexpr uint16_t wc = 6; \
+    std::unique_ptr<Instruction> inst = \
+        make_instruction(module, wc, spv::Op::Op ## opcode); \
+    inst->words()[2] = result_type_id; \
+    inst->words()[3] = rayquery_id; \
+    inst->words()[4] = intersection_id; \
+    inst->set_type_id(result_type_id); \
+    return inst; \
+}
+
+RAYQUERY_INTERSECTION_GETTER(intersection_t_khr,
+                             RayQueryGetIntersectionTKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_instance_custom_index_khr,
+                             RayQueryGetIntersectionInstanceCustomIndexKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_instance_id_khr,
+                             RayQueryGetIntersectionInstanceIdKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_instance_shader_binding_table_record_offset_khr,
+                             RayQueryGetIntersectionInstanceShaderBindingTableRecordOffsetKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_geometry_index_khr,
+                             RayQueryGetIntersectionGeometryIndexKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_primitive_index_khr,
+                             RayQueryGetIntersectionPrimitiveIndexKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_barycentrics_khr,
+                             RayQueryGetIntersectionBarycentricsKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_front_face_khr,
+                             RayQueryGetIntersectionFrontFaceKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_object_ray_direction_khr,
+                             RayQueryGetIntersectionObjectRayDirectionKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_object_ray_origin_khr,
+                             RayQueryGetIntersectionObjectRayOriginKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_object_to_world_khr,
+                             RayQueryGetIntersectionObjectToWorldKHR)
+RAYQUERY_INTERSECTION_GETTER(intersection_world_to_object_khr,
+                             RayQueryGetIntersectionWorldToObjectKHR)
+
+#undef RAYQUERY_INTERSECTION_GETTER
+
+// Special: GetIntersectionCandidateAABBOpaqueKHR — no intersection param
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_candidate_aabb_opaque_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpRayQueryGetIntersectionCandidateAABBOpaqueKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = rayquery_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// Special: GetIntersectionTriangleVertexPositionsKHR
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_triangle_vertex_positions_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc,
+        spv::Op::OpRayQueryGetIntersectionTriangleVertexPositionsKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = rayquery_id;
+    inst->words()[4] = intersection_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: KHR (RayQuery Control Flow) ────────────────────────
+
+/**
+ * @brief Create OpRayQueryGenerateIntersectionKHR.
+ * Layout: [wc, rayquery, hit_t]
+ */
+std::unique_ptr<Instruction>
+make_ray_query_generate_intersection_khr(Module& module,
+                                         uint32_t rayquery_id,
+                                         uint32_t hit_t_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpRayQueryGenerateIntersectionKHR);
+    inst->words()[1] = rayquery_id;
+    inst->words()[2] = hit_t_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpRayQueryConfirmIntersectionKHR.
+ * Layout: [wc, rayquery]
+ */
+std::unique_ptr<Instruction>
+make_ray_query_confirm_intersection_khr(Module& module,
+                                        uint32_t rayquery_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpRayQueryConfirmIntersectionKHR);
+    inst->words()[1] = rayquery_id;
+    return inst;
+}
+
+// ── Extension: KHR (Type Declaration) ─────────────────────────────
+
+/**
+ * @brief Create OpTypeAccelerationStructureKHR.
+ * Layout: [wc, result]
+ */
+std::unique_ptr<Instruction>
+make_type_acceleration_structure_khr(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpTypeAccelerationStructureKHR);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+// ── Extension: KHR (Untyped Ops) ──────────────────────────────────
+
+/**
+ * @brief Create OpUntypedArrayLengthKHR.
+ * Layout: [wc, result_type, result, structure, pointer, array_member]
+ */
+std::unique_ptr<Instruction>
+make_untyped_array_length_khr(Module& module, uint32_t result_type_id,
+                              uint32_t structure_id, uint32_t pointer_id,
+                              uint32_t array_member_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpUntypedArrayLengthKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = structure_id;
+    inst->words()[4] = pointer_id;
+    inst->words()[5] = array_member_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpUntypedPrefetchKHR.
+ * Layout: [wc, pointer_type, pointer, num_bytes, rw, locality, cache_type]
+ */
+std::unique_ptr<Instruction>
+make_untyped_prefetch_khr(Module& module, uint32_t pointer_type_id,
+                          uint32_t pointer_id, uint32_t num_bytes_id,
+                          uint32_t rw_id, uint32_t locality_id,
+                          uint32_t cache_type_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpUntypedPrefetchKHR);
+    inst->words()[1] = pointer_type_id;
+    inst->words()[2] = pointer_id;
+    inst->words()[3] = num_bytes_id;
+    inst->words()[4] = rw_id;
+    inst->words()[5] = locality_id;
+    inst->words()[6] = cache_type_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpUntypedGroupAsyncCopyKHR.
+ * Layout: [wc, result_type, result, execution, dest, src, elem_bytes,
+ *          num_elems, stride, event, dest_mem_ops, src_mem_ops]
+ */
+std::unique_ptr<Instruction>
+make_untyped_group_async_copy_khr(Module& module, uint32_t result_type_id,
+                                  uint32_t execution_id,
+                                  uint32_t dest_id, uint32_t src_id,
+                                  uint32_t elem_bytes_id,
+                                  uint32_t num_elems_id,
+                                  uint32_t stride_id, uint32_t event_id,
+                                  uint32_t dest_mem_ops,
+                                  uint32_t src_mem_ops)
+{
+    constexpr uint16_t wc = 12;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpUntypedGroupAsyncCopyKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = execution_id;
+    inst->words()[4] = dest_id;
+    inst->words()[5] = src_id;
+    inst->words()[6] = elem_bytes_id;
+    inst->words()[7] = num_elems_id;
+    inst->words()[8] = stride_id;
+    inst->words()[9] = event_id;
+    inst->words()[10] = dest_mem_ops;
+    inst->words()[11] = src_mem_ops;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: KHR (Poison/Freeze/Abort) ──────────────────────────
+
+/**
+ * @brief Create OpPoisonKHR.
+ * Layout: [wc, result_type, result]
+ */
+std::unique_ptr<Instruction>
+make_poison_khr(Module& module, uint32_t result_type_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpPoisonKHR);
+    inst->words()[2] = result_type_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpFreezeKHR.
+ * Layout: [wc, result_type, result, value]
+ */
+std::unique_ptr<Instruction>
+make_freeze_khr(Module& module, uint32_t result_type_id,
+                uint32_t value_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpFreezeKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpAbortKHR.
+ * Layout: [wc, message_type, message]
+ */
+std::unique_ptr<Instruction>
+make_abort_khr(Module& module, uint32_t message_type_id,
+               uint32_t message_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpAbortKHR);
+    inst->words()[1] = message_type_id;
+    inst->words()[2] = message_id;
+    return inst;
+}
+
+// ── Extension: KHR (Constant Data) ────────────────────────────────
+
+/**
+ * @brief Create OpConstantDataKHR / OpSpecConstantDataKHR.
+ * Layout: [wc, result_type, result, literal_data]
+ */
+static std::unique_ptr<Instruction>
+make_constant_data_khr(Module& module, spv::Op opcode,
+                       uint32_t result_type_id, uint32_t data_literal)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = data_literal;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_constant_data_khr(Module& module, uint32_t result_type_id,
+                       uint32_t data_literal)
+{
+    return make_constant_data_khr(
+        module, spv::Op::OpConstantDataKHR, result_type_id, data_literal);
+}
+
+std::unique_ptr<Instruction>
+make_spec_constant_data_khr(Module& module, uint32_t result_type_id,
+                            uint32_t data_literal)
+{
+    return make_constant_data_khr(
+        module, spv::Op::OpSpecConstantDataKHR, result_type_id, data_literal);
+}
+
+// ── Extension: KHR (Assume/Expect) ────────────────────────────────
+
+/**
+ * @brief Create OpAssumeTrueKHR.
+ * Layout: [wc, condition]
+ */
+std::unique_ptr<Instruction>
+make_assume_true_khr(Module& module, uint32_t condition_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpAssumeTrueKHR);
+    inst->words()[1] = condition_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpExpectKHR.
+ * Layout: [wc, result_type, result, value, expected_value]
+ */
+std::unique_ptr<Instruction>
+make_expect_khr(Module& module, uint32_t result_type_id,
+                uint32_t value_id, uint32_t expected_value_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpExpectKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = value_id;
+    inst->words()[4] = expected_value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 } // namespace spirv_rewriter

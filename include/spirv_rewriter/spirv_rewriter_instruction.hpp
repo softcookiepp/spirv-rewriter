@@ -4736,6 +4736,132 @@ std::unique_ptr<Instruction>
 make_read_clock_khr(Module& module, uint32_t result_type_id,
                     uint32_t scope_id);
 
+// ── Extension: KHR (RayQuery Getters) ────────────────────────────
+std::unique_ptr<Instruction>
+make_ray_query_get_ray_t_min_khr(Module& module, uint32_t result_type_id,
+                                 uint32_t rayquery_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_ray_flags_khr(Module& module, uint32_t result_type_id,
+                                 uint32_t rayquery_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_world_ray_direction_khr(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t rayquery_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_world_ray_origin_khr(Module& module,
+                                        uint32_t result_type_id,
+                                        uint32_t rayquery_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_t_khr(Module& module,
+                                      uint32_t result_type_id,
+                                      uint32_t rayquery_id,
+                                      uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_instance_custom_index_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_instance_id_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_instance_shader_binding_table_record_offset_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_geometry_index_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_primitive_index_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_barycentrics_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_front_face_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_candidate_aabb_opaque_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_object_ray_direction_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_object_ray_origin_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_object_to_world_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_world_to_object_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_triangle_vertex_positions_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id);
+
+// ── Extension: KHR (RayQuery Control Flow) ───────────────────────
+std::unique_ptr<Instruction>
+make_ray_query_generate_intersection_khr(Module& module,
+                                         uint32_t rayquery_id,
+                                         uint32_t hit_t_id);
+std::unique_ptr<Instruction>
+make_ray_query_confirm_intersection_khr(Module& module,
+                                        uint32_t rayquery_id);
+
+// ── Extension: KHR (Type Declaration) ────────────────────────────
+std::unique_ptr<Instruction>
+make_type_acceleration_structure_khr(Module& module, uint32_t result_id);
+
+// ── Extension: KHR (Untyped Ops) ─────────────────────────────────
+std::unique_ptr<Instruction>
+make_untyped_array_length_khr(Module& module, uint32_t result_type_id,
+                              uint32_t structure_id, uint32_t pointer_id,
+                              uint32_t array_member_id);
+std::unique_ptr<Instruction>
+make_untyped_prefetch_khr(Module& module, uint32_t pointer_type_id,
+                          uint32_t pointer_id, uint32_t num_bytes_id,
+                          uint32_t rw_id, uint32_t locality_id,
+                          uint32_t cache_type_id);
+std::unique_ptr<Instruction>
+make_untyped_group_async_copy_khr(Module& module, uint32_t result_type_id,
+                                  uint32_t execution_id, uint32_t dest_id,
+                                  uint32_t src_id, uint32_t elem_bytes_id,
+                                  uint32_t num_elems_id, uint32_t stride_id,
+                                  uint32_t event_id, uint32_t dest_mem_ops,
+                                  uint32_t src_mem_ops);
+
+// ── Extension: KHR (Poison/Freeze/Abort) ─────────────────────────
+std::unique_ptr<Instruction>
+make_poison_khr(Module& module, uint32_t result_type_id);
+std::unique_ptr<Instruction>
+make_freeze_khr(Module& module, uint32_t result_type_id, uint32_t value_id);
+std::unique_ptr<Instruction>
+make_abort_khr(Module& module, uint32_t message_type_id, uint32_t message_id);
+
+// ── Extension: KHR (Constant Data) ───────────────────────────────
+std::unique_ptr<Instruction>
+make_constant_data_khr(Module& module, uint32_t result_type_id,
+                       uint32_t data_literal);
+std::unique_ptr<Instruction>
+make_spec_constant_data_khr(Module& module, uint32_t result_type_id,
+                            uint32_t data_literal);
+
+// ── Extension: KHR (Assume/Expect) ───────────────────────────────
+std::unique_ptr<Instruction>
+make_assume_true_khr(Module& module, uint32_t condition_id);
+std::unique_ptr<Instruction>
+make_expect_khr(Module& module, uint32_t result_type_id, uint32_t value_id,
+                uint32_t expected_value_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
