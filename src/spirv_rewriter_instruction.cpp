@@ -9215,8 +9215,6 @@ make_ext_inst_with_forward_refs_khr(Module& module, uint32_t result_type_id,
         inst->words()[6 + i] = operands[i];
     }
     inst->set_type_id(result_type_id);
-    // Fix wc
-    inst->words()[0] = static_cast<uint32_t>(5 + operands.size());
     return inst;
 }
 
