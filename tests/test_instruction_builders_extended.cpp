@@ -2721,3 +2721,157 @@ TEST(BuilderExt, MakeSubgroupShuffleXorINTEL)
     EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupShuffleXorINTEL);
     mod->insert(mod->end(), std::move(inst));
 }
+
+// ── Extension: INTEL (continued) ────────────────────────────────────
+
+TEST(BuilderExt, MakeSubgroupBlockReadINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto ptr = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_subgroup_block_read_inTEL(
+        *mod, int_type->result_id(), ptr->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupBlockReadINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeSubgroupBlockWriteINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto ptr = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto data = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_subgroup_block_write_inTEL(
+        *mod, ptr->result_id(), data->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 3u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupBlockWriteINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeSubgroupImageBlockReadINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto vec4_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto image = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto coord = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_subgroup_image_block_read_inTEL(
+        *mod, vec4_type->result_id(), image->result_id(), coord->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupImageBlockReadINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeConvertHandleToImageINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto img_type = spirv_rewriter::make_type_image(
+        *mod, spirv_rewriter::make_type_int(*mod, 32u, 0u)->result_id(),
+        spv::Dim::Dim2D, false, false, true);
+    auto handle = spirv_rewriter::make_constant_int(*mod, 32u, 42u);
+    auto inst = spirv_rewriter::make_convert_handle_to_image_inTEL(
+        *mod, img_type->result_id(), handle->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpConvertHandleToImageINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeSubgroupImageMediaBlockWriteINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto image = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto coord = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto width = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto height = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto data = spirv_rewriter::make_constant_int(*mod, 32u, 5u);
+    auto inst = spirv_rewriter::make_subgroup_image_media_block_write_inTEL(
+        *mod, image->result_id(), coord->result_id(), width->result_id(),
+        height->result_id(), data->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupImageMediaBlockWriteINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakePredicatedStoreINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto ptr = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto obj = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto pred = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_predicated_store_inTEL(
+        *mod, ptr->result_id(), obj->result_id(), pred->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpPredicatedStoreINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeUntypedVariableLengthArrayINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto ptr_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto elem_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto length = spirv_rewriter::make_constant_int(*mod, 32u, 10u);
+    auto inst = spirv_rewriter::make_untyped_variable_length_array_inTEL(
+        *mod, ptr_type->result_id(), elem_type->result_id(), length->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpUntypedVariableLengthArrayINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeSpecConstantTargetINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto target = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto features = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_spec_constant_target_inTEL(
+        *mod, int_type->result_id(), target->result_id(), features->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpSpecConstantTargetINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeAsmCallINTEL)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto asm_id = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto arg = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_asm_call_inTEL(
+        *mod, int_type->result_id(), asm_id->result_id(), arg->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpAsmCallINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeStochasticRoundFToF)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto float_type = spirv_rewriter::make_type_float(*mod, 32u);
+    auto value = spirv_rewriter::make_constant_float(*mod, float_type->result_id(), 1.5f);
+    auto seed = spirv_rewriter::make_constant_int(*mod, 32u, 42u);
+    auto inst = spirv_rewriter::make_stochastic_round_f_to_f_inTEL(
+        *mod, float_type->result_id(), value->result_id(), seed->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpStochasticRoundFToFINTEL);
+    mod->insert(mod->end(), std::move(inst));
+}

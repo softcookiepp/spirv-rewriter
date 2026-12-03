@@ -9496,4 +9496,322 @@ make_subgroup_shuffle_xor_inTEL(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Extension: INTEL (SubgroupBuffer/ImageBlockIO) ──────────────────
+
+std::unique_ptr<Instruction>
+make_subgroup_block_read_inTEL(Module& module, uint32_t result_type_id,
+                               uint32_t ptr_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupBlockReadINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = ptr_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_block_write_inTEL(Module& module, uint32_t ptr_id,
+                                uint32_t data_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupBlockWriteINTEL);
+    inst->words()[1] = ptr_id;
+    inst->words()[2] = data_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_image_block_read_inTEL(Module& module, uint32_t result_type_id,
+                                     uint32_t image_id,
+                                     uint32_t coordinate_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupImageBlockReadINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = image_id;
+    inst->words()[4] = coordinate_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_image_block_write_inTEL(Module& module, uint32_t image_id,
+                                      uint32_t coordinate_id,
+                                      uint32_t data_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupImageBlockWriteINTEL);
+    inst->words()[1] = image_id;
+    inst->words()[2] = coordinate_id;
+    inst->words()[3] = data_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_image_media_block_read_inTEL(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t image_id,
+                                           uint32_t coordinate_id,
+                                           uint32_t width_id,
+                                           uint32_t height_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupImageMediaBlockReadINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = image_id;
+    inst->words()[4] = coordinate_id;
+    inst->words()[5] = width_id;
+    inst->words()[6] = height_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_image_media_block_write_inTEL(Module& module,
+                                            uint32_t image_id,
+                                            uint32_t coordinate_id,
+                                            uint32_t width_id,
+                                            uint32_t height_id,
+                                            uint32_t data_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupImageMediaBlockWriteINTEL);
+    inst->words()[1] = image_id;
+    inst->words()[2] = coordinate_id;
+    inst->words()[3] = width_id;
+    inst->words()[4] = height_id;
+    inst->words()[5] = data_id;
+    return inst;
+}
+
+// ── Extension: INTEL (SubgroupBitcastShuffle + BlockPrefetch) ───────
+
+std::unique_ptr<Instruction>
+make_subgroup_bitcast_shuffle_inTEL(Module& module, uint32_t result_type_id,
+                                    uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupBitcastShuffleINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_block_prefetch_inTEL(Module& module, uint32_t ptr_id,
+                                   uint32_t num_bytes_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupBlockPrefetchINTEL);
+    inst->words()[1] = ptr_id;
+    inst->words()[2] = num_bytes_id;
+    return inst;
+}
+
+// ── Extension: INTEL (BindlessImages) ───────────────────────────────
+
+std::unique_ptr<Instruction>
+make_convert_handle_to_image_inTEL(Module& module, uint32_t result_type_id,
+                                   uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertHandleToImageINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_convert_handle_to_sampler_inTEL(Module& module, uint32_t result_type_id,
+                                     uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertHandleToSamplerINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_convert_handle_to_sampled_image_inTEL(Module& module,
+                                           uint32_t result_type_id,
+                                           uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertHandleToSampledImageINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: INTEL (FloatConversions) ─────────────────────────────
+
+std::unique_ptr<Instruction>
+make_clamp_convert_f_to_s_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t value_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpClampConvertFToSINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_round_f_to_tf32_inTEL(Module& module, uint32_t result_type_id,
+                           uint32_t float_value_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpRoundFToTF32INTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = float_value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_stochastic_round_f_to_f_inTEL(Module& module, uint32_t result_type_id,
+                                   uint32_t value_id, uint32_t seed_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpStochasticRoundFToFINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = value_id;
+    inst->words()[4] = seed_id;
+    inst->words()[5] = seed_id;  // Next seed = seed for simplicity
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_clamp_stochastic_round_f_to_s_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t value_id,
+                                         uint32_t seed_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpClampStochasticRoundFToSINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = value_id;
+    inst->words()[4] = seed_id;
+    inst->words()[5] = seed_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: INTEL (PredicatedIO) ─────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_predicated_store_inTEL(Module& module, uint32_t ptr_id,
+                            uint32_t object_id, uint32_t predicate_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpPredicatedStoreINTEL);
+    inst->words()[1] = ptr_id;
+    inst->words()[2] = object_id;
+    inst->words()[3] = predicate_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_predicated_load_inTEL(Module& module, uint32_t result_type_id,
+                           uint32_t ptr_id, uint32_t predicate_id,
+                           uint32_t default_value_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpPredicatedLoadINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = ptr_id;
+    inst->words()[4] = predicate_id;
+    inst->words()[5] = default_value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: INTEL (AsmCall) ──────────────────────────────────────
+
+std::unique_ptr<Instruction>
+make_asm_call_inTEL(Module& module, uint32_t result_type_id,
+                    uint32_t asm_id, uint32_t argument_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpAsmCallINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = asm_id;
+    inst->words()[4] = argument_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: INTEL (VariableLengthArray variants) ─────────────────
+
+std::unique_ptr<Instruction>
+make_untyped_variable_length_array_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t element_type_id,
+                                         uint32_t length_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpUntypedVariableLengthArrayINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = element_type_id;
+    inst->words()[4] = length_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: INTEL (FunctionVariants) ─────────────────────────────
+
+std::unique_ptr<Instruction>
+make_spec_constant_target_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t target_id, uint32_t features_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSpecConstantTargetINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = target_id;
+    inst->words()[4] = features_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_spec_constant_capabilities_inTEL(Module& module, uint32_t result_type_id,
+                                      uint32_t capabilities_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSpecConstantCapabilitiesINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = capabilities_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 } // namespace spirv_rewriter
