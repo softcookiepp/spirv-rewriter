@@ -6484,4 +6484,634 @@ make_graph_end_arm(Module& module)
     return make_instruction(module, wc, spv::Op::OpGraphEndARM);
 }
 
+// ── Extension: KHR (Subgroup Operations) ────────────────────────────
+
+/**
+ * @brief Create OpSubgroupAllKHR / OpSubgroupAnyKHR / OpSubgroupAllEqualKHR
+ *        OpGroupNonUniformQuadAllKHR / OpGroupNonUniformQuadAnyKHR.
+ * Layout: [wc, result_type, result, predicate]
+ */
+static std::unique_ptr<Instruction>
+make_subgroup_predicate(Module& module, spv::Op opcode,
+                        uint32_t result_type_id, uint32_t predicate_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = predicate_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_all_khr(Module& module, uint32_t result_type_id,
+                      uint32_t predicate_id)
+{
+    return make_subgroup_predicate(
+        module, spv::Op::OpSubgroupAllKHR, result_type_id, predicate_id);
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_any_khr(Module& module, uint32_t result_type_id,
+                      uint32_t predicate_id)
+{
+    return make_subgroup_predicate(
+        module, spv::Op::OpSubgroupAnyKHR, result_type_id, predicate_id);
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_all_equal_khr(Module& module, uint32_t result_type_id,
+                            uint32_t predicate_id)
+{
+    return make_subgroup_predicate(
+        module, spv::Op::OpSubgroupAllEqualKHR, result_type_id, predicate_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_quad_all_khr(Module& module, uint32_t result_type_id,
+                                    uint32_t predicate_id)
+{
+    return make_subgroup_predicate(
+        module, spv::Op::OpGroupNonUniformQuadAllKHR,
+        result_type_id, predicate_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_non_uniform_quad_any_khr(Module& module, uint32_t result_type_id,
+                                    uint32_t predicate_id)
+{
+    return make_subgroup_predicate(
+        module, spv::Op::OpGroupNonUniformQuadAnyKHR,
+        result_type_id, predicate_id);
+}
+
+/**
+ * @brief Create OpSubgroupReadInvocationKHR.
+ * Layout: [wc, result_type, result, value, index]
+ */
+std::unique_ptr<Instruction>
+make_subgroup_read_invocation_khr(Module& module, uint32_t result_type_id,
+                                  uint32_t value_id, uint32_t index_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupReadInvocationKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = value_id;
+    inst->words()[4] = index_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpFmaKHR.
+ * Layout: [wc, result_type, result, op1, op2, op3]
+ */
+std::unique_ptr<Instruction>
+make_fma_khr(Module& module, uint32_t result_type_id, uint32_t op1_id,
+             uint32_t op2_id, uint32_t op3_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpFmaKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = op1_id;
+    inst->words()[4] = op2_id;
+    inst->words()[5] = op3_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpGroupNonUniformRotateKHR.
+ * Layout: [wc, result_type, result, scope, value, delta, cluster_size?]
+ */
+std::unique_ptr<Instruction>
+make_group_non_uniform_rotate_khr(Module& module, uint32_t result_type_id,
+                                  uint32_t scope_id, uint32_t value_id,
+                                  uint32_t delta_id, uint32_t cluster_size_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpGroupNonUniformRotateKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = scope_id;
+    inst->words()[4] = value_id;
+    inst->words()[5] = delta_id;
+    inst->words()[6] = cluster_size_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpGroupIMulKHR / OpGroupFMulKHR / OpGroupBitwiseAndKHR /
+ *        OpGroupBitwiseOrKHR / OpGroupBitwiseXorKHR / OpGroupLogicalAndKHR /
+ *        OpGroupLogicalOrKHR / OpGroupLogicalXorKHR.
+ * Layout: [wc, result_type, result, scope, operation, x]
+ */
+static std::unique_ptr<Instruction>
+make_group_uniform_arithmetic_khr(Module& module, spv::Op opcode,
+                                  uint32_t result_type_id,
+                                  uint32_t scope_id,
+                                  uint32_t operation_id,
+                                  uint32_t x_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = scope_id;
+    inst->words()[4] = operation_id;
+    inst->words()[5] = x_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_group_imul_khr(Module& module, uint32_t result_type_id,
+                    uint32_t scope_id, uint32_t operation_id,
+                    uint32_t x_id)
+{
+    return make_group_uniform_arithmetic_khr(
+        module, spv::Op::OpGroupIMulKHR, result_type_id, scope_id,
+        operation_id, x_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_fmul_khr(Module& module, uint32_t result_type_id,
+                    uint32_t scope_id, uint32_t operation_id,
+                    uint32_t x_id)
+{
+    return make_group_uniform_arithmetic_khr(
+        module, spv::Op::OpGroupFMulKHR, result_type_id, scope_id,
+        operation_id, x_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_bitwise_and_khr(Module& module, uint32_t result_type_id,
+                           uint32_t scope_id, uint32_t operation_id,
+                           uint32_t x_id)
+{
+    return make_group_uniform_arithmetic_khr(
+        module, spv::Op::OpGroupBitwiseAndKHR, result_type_id, scope_id,
+        operation_id, x_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_bitwise_or_khr(Module& module, uint32_t result_type_id,
+                          uint32_t scope_id, uint32_t operation_id,
+                          uint32_t x_id)
+{
+    return make_group_uniform_arithmetic_khr(
+        module, spv::Op::OpGroupBitwiseOrKHR, result_type_id, scope_id,
+        operation_id, x_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_bitwise_xor_khr(Module& module, uint32_t result_type_id,
+                           uint32_t scope_id, uint32_t operation_id,
+                           uint32_t x_id)
+{
+    return make_group_uniform_arithmetic_khr(
+        module, spv::Op::OpGroupBitwiseXorKHR, result_type_id, scope_id,
+        operation_id, x_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_logical_and_khr(Module& module, uint32_t result_type_id,
+                           uint32_t scope_id, uint32_t operation_id,
+                           uint32_t x_id)
+{
+    return make_group_uniform_arithmetic_khr(
+        module, spv::Op::OpGroupLogicalAndKHR, result_type_id, scope_id,
+        operation_id, x_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_logical_or_khr(Module& module, uint32_t result_type_id,
+                          uint32_t scope_id, uint32_t operation_id,
+                          uint32_t x_id)
+{
+    return make_group_uniform_arithmetic_khr(
+        module, spv::Op::OpGroupLogicalOrKHR, result_type_id, scope_id,
+        operation_id, x_id);
+}
+
+std::unique_ptr<Instruction>
+make_group_logical_xor_khr(Module& module, uint32_t result_type_id,
+                           uint32_t scope_id, uint32_t operation_id,
+                           uint32_t x_id)
+{
+    return make_group_uniform_arithmetic_khr(
+        module, spv::Op::OpGroupLogicalXorKHR, result_type_id, scope_id,
+        operation_id, x_id);
+}
+
+// ── Extension: KHR (Dot Products) ──────────────────────────────────
+
+/**
+ * @brief Create OpSDotKHR / OpUDotKHR / OpSUDotKHR.
+ * Layout: [wc, result_type, result, a, b]
+ */
+static std::unique_ptr<Instruction>
+make_dot_khr(Module& module, spv::Op opcode,
+             uint32_t result_type_id, uint32_t a_id, uint32_t b_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = a_id;
+    inst->words()[4] = b_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_sdot_khr(Module& module, uint32_t result_type_id, uint32_t a_id,
+              uint32_t b_id)
+{
+    return make_dot_khr(module, spv::Op::OpSDotKHR, result_type_id, a_id,
+                        b_id);
+}
+
+std::unique_ptr<Instruction>
+make_udot_khr(Module& module, uint32_t result_type_id, uint32_t a_id,
+              uint32_t b_id)
+{
+    return make_dot_khr(module, spv::Op::OpUDotKHR, result_type_id, a_id,
+                        b_id);
+}
+
+std::unique_ptr<Instruction>
+make_sudot_khr(Module& module, uint32_t result_type_id, uint32_t a_id,
+               uint32_t b_id)
+{
+    return make_dot_khr(module, spv::Op::OpSUDotKHR, result_type_id, a_id,
+                        b_id);
+}
+
+/**
+ * @brief Create OpSDotAccSatKHR / OpUDotAccSatKHR / OpSUDotAccSatKHR.
+ * Layout: [wc, result_type, result, a, b, c]
+ */
+static std::unique_ptr<Instruction>
+make_dot_acc_sat_khr(Module& module, spv::Op opcode,
+                     uint32_t result_type_id, uint32_t a_id,
+                     uint32_t b_id, uint32_t c_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = a_id;
+    inst->words()[4] = b_id;
+    inst->words()[5] = c_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_sdot_acc_sat_khr(Module& module, uint32_t result_type_id,
+                      uint32_t a_id, uint32_t b_id, uint32_t c_id)
+{
+    return make_dot_acc_sat_khr(module, spv::Op::OpSDotAccSatKHR,
+                                result_type_id, a_id, b_id, c_id);
+}
+
+std::unique_ptr<Instruction>
+make_udot_acc_sat_khr(Module& module, uint32_t result_type_id,
+                      uint32_t a_id, uint32_t b_id, uint32_t c_id)
+{
+    return make_dot_acc_sat_khr(module, spv::Op::OpUDotAccSatKHR,
+                                result_type_id, a_id, b_id, c_id);
+}
+
+std::unique_ptr<Instruction>
+make_sudot_acc_sat_khr(Module& module, uint32_t result_type_id,
+                       uint32_t a_id, uint32_t b_id, uint32_t c_id)
+{
+    return make_dot_acc_sat_khr(module, spv::Op::OpSUDotAccSatKHR,
+                                result_type_id, a_id, b_id, c_id);
+}
+
+// ── Extension: KHR (Cooperative Matrix) ────────────────────────────
+
+/**
+ * @brief Create OpTypeCooperativeMatrixKHR.
+ * Layout: [wc, result, component_type, scope, rows, columns, use]
+ */
+std::unique_ptr<Instruction>
+make_type_cooperative_matrix_khr(Module& module, uint32_t result_id,
+                                 uint32_t component_type_id,
+                                 uint32_t scope_id, uint32_t rows_id,
+                                 uint32_t columns_id, uint32_t use_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpTypeCooperativeMatrixKHR);
+    inst->words()[1] = result_id;
+    inst->words()[2] = component_type_id;
+    inst->words()[3] = scope_id;
+    inst->words()[4] = rows_id;
+    inst->words()[5] = columns_id;
+    inst->words()[6] = use_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpCooperativeMatrixLoadKHR.
+ * Layout: [wc, result_type, result, pointer, memory_layout, stride?]
+ */
+std::unique_ptr<Instruction>
+make_cooperative_matrix_load_khr(Module& module, uint32_t result_type_id,
+                                 uint32_t pointer_id,
+                                 uint32_t memory_layout_id,
+                                 uint32_t stride_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpCooperativeMatrixLoadKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = pointer_id;
+    inst->words()[4] = memory_layout_id;
+    inst->words()[5] = stride_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpCooperativeMatrixStoreKHR.
+ * Layout: [wc, pointer, object, memory_layout, stride]
+ */
+std::unique_ptr<Instruction>
+make_cooperative_matrix_store_khr(Module& module, uint32_t pointer_id,
+                                  uint32_t object_id,
+                                  uint32_t memory_layout_id,
+                                  uint32_t stride_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpCooperativeMatrixStoreKHR);
+    inst->words()[1] = pointer_id;
+    inst->words()[2] = object_id;
+    inst->words()[3] = memory_layout_id;
+    inst->words()[4] = stride_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpCooperativeMatrixMulAddKHR.
+ * Layout: [wc, result_type, result, a, b, c]
+ */
+std::unique_ptr<Instruction>
+make_cooperative_matrix_mul_add_khr(Module& module, uint32_t result_type_id,
+                                    uint32_t a_id, uint32_t b_id,
+                                    uint32_t c_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpCooperativeMatrixMulAddKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = a_id;
+    inst->words()[4] = b_id;
+    inst->words()[5] = c_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpCooperativeMatrixLengthKHR.
+ * Layout: [wc, result_type, result, type]
+ */
+std::unique_ptr<Instruction>
+make_cooperative_matrix_length_khr(Module& module, uint32_t result_type_id,
+                                   uint32_t type_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpCooperativeMatrixLengthKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = type_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: KHR (Ray Tracing) ───────────────────────────────────
+
+/**
+ * @brief Create OpTypeRayQueryKHR.
+ * Layout: [wc, result]
+ */
+std::unique_ptr<Instruction>
+make_type_ray_query_khr(Module& module, uint32_t result_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeRayQueryKHR);
+    inst->words()[1] = result_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpRayQueryInitializeKHR.
+ * Layout: [wc, rayquery, accel, rayflags, cullmask, rayorigin, raytmin,
+ *          raydirection, raytmax]
+ */
+std::unique_ptr<Instruction>
+make_ray_query_initialize_khr(Module& module, uint32_t rayquery_id,
+                              uint32_t accel_id, uint32_t rayflags_id,
+                              uint32_t cullmask_id, uint32_t rayorigin_id,
+                              uint32_t raytmin_id, uint32_t raydirection_id,
+                              uint32_t raytmax_id)
+{
+    constexpr uint16_t wc = 10;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpRayQueryInitializeKHR);
+    inst->words()[1] = rayquery_id;
+    inst->words()[2] = accel_id;
+    inst->words()[3] = rayflags_id;
+    inst->words()[4] = cullmask_id;
+    inst->words()[5] = rayorigin_id;
+    inst->words()[6] = raytmin_id;
+    inst->words()[7] = raydirection_id;
+    inst->words()[8] = raytmax_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpRayQueryTerminateKHR.
+ * Layout: [wc, rayquery]
+ */
+std::unique_ptr<Instruction>
+make_ray_query_terminate_khr(Module& module, uint32_t rayquery_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpRayQueryTerminateKHR);
+    inst->words()[1] = rayquery_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpRayQueryProceedKHR.
+ * Layout: [wc, result_type, result, rayquery]
+ */
+std::unique_ptr<Instruction>
+make_ray_query_proceed_khr(Module& module, uint32_t result_type_id,
+                           uint32_t rayquery_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpRayQueryProceedKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = rayquery_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpRayQueryGetIntersectionTypeKHR.
+ * Layout: [wc, result_type, result, rayquery, intersection]
+ */
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_type_khr(
+    Module& module, uint32_t result_type_id, uint32_t rayquery_id,
+    uint32_t intersection_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpRayQueryGetIntersectionTypeKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = rayquery_id;
+    inst->words()[4] = intersection_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpIgnoreIntersectionKHR / OpTerminateRayKHR.
+ * Layout: [wc]
+ */
+static std::unique_ptr<Instruction>
+make_ray_query_void_op(Module& module, spv::Op opcode)
+{
+    constexpr uint16_t wc = 1;
+    return make_instruction(module, wc, opcode);
+}
+
+std::unique_ptr<Instruction>
+make_ignore_intersection_khr(Module& module)
+{
+    return make_ray_query_void_op(module, spv::Op::OpIgnoreIntersectionKHR);
+}
+
+std::unique_ptr<Instruction>
+make_terminate_ray_khr(Module& module)
+{
+    return make_ray_query_void_op(module, spv::Op::OpTerminateRayKHR);
+}
+
+/**
+ * @brief Create OpTraceRayKHR.
+ * Layout: [wc, accel, rayflags, cullmask, sbtoffset, sbtstride,
+ *          missindex, rayorigin, raytmin, raydirection, raytmax, payload]
+ */
+std::unique_ptr<Instruction>
+make_trace_ray_khr(Module& module, uint32_t accel_id,
+                   uint32_t rayflags_id, uint32_t cullmask_id,
+                   uint32_t sbtoffset_id, uint32_t sbtstride_id,
+                   uint32_t missindex_id, uint32_t rayorigin_id,
+                   uint32_t raytmin_id, uint32_t raydirection_id,
+                   uint32_t raytmax_id, uint32_t payload_id)
+{
+    constexpr uint16_t wc = 13;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTraceRayKHR);
+    inst->words()[1] = accel_id;
+    inst->words()[2] = rayflags_id;
+    inst->words()[3] = cullmask_id;
+    inst->words()[4] = sbtoffset_id;
+    inst->words()[5] = sbtstride_id;
+    inst->words()[6] = missindex_id;
+    inst->words()[7] = rayorigin_id;
+    inst->words()[8] = raytmin_id;
+    inst->words()[9] = raydirection_id;
+    inst->words()[10] = raytmax_id;
+    inst->words()[11] = payload_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpExecuteCallableKHR.
+ * Layout: [wc, sbtindex, calldata]
+ */
+std::unique_ptr<Instruction>
+make_execute_callable_khr(Module& module, uint32_t sbtindex_id,
+                          uint32_t calldata_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpExecuteCallableKHR);
+    inst->words()[1] = sbtindex_id;
+    inst->words()[2] = calldata_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpConvertUToAccelerationStructureKHR.
+ * Layout: [wc, result_type, result, accel]
+ */
+std::unique_ptr<Instruction>
+make_convert_u_to_acceleration_structure_khr(Module& module,
+                                             uint32_t result_type_id,
+                                             uint32_t accel_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpConvertUToAccelerationStructureKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = accel_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpReportIntersectionKHR.
+ * Layout: [wc, result_type, result, hit, hitkind]
+ */
+std::unique_ptr<Instruction>
+make_report_intersection_khr(Module& module, uint32_t result_type_id,
+                             uint32_t hit_id, uint32_t hitkind_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpReportIntersectionKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = hit_id;
+    inst->words()[4] = hitkind_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: KHR (Clock) ─────────────────────────────────────────
+
+/**
+ * @brief Create OpReadClockKHR.
+ * Layout: [wc, result_type, result, scope]
+ */
+std::unique_ptr<Instruction>
+make_read_clock_khr(Module& module, uint32_t result_type_id,
+                    uint32_t scope_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpReadClockKHR);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = scope_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 } // namespace spirv_rewriter
