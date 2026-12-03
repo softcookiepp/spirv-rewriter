@@ -5802,4 +5802,348 @@ make_untyped_in_bounds_ptr_access_chain_khr(Module& module,
         result_type_id, base_id, component_type_id, indices);
 }
 
+// ── Extension: NV HitObject (ray tracing) ───────────────────────────
+// Simple getter ops: [wc, result_type, result, hitobject_id]
+
+/**
+ * @brief Create OpHitObjectGetWorldToObjectNV / OpHitObjectGetObjectToWorldNV /
+ *        OpHitObjectGetObjectRayDirectionNV / OpHitObjectGetObjectRayOriginNV /
+ *        OpHitObjectGetWorldRayDirectionNV / OpHitObjectGetWorldRayOriginNV /
+ *        OpHitObjectGetRayTMaxNV / OpHitObjectGetRayTMinNV /
+ *        OpHitObjectGetHitKindNV / OpHitObjectGetPrimitiveIndexNV /
+ *        OpHitObjectGetGeometryIndexNV / OpHitObjectGetInstanceIdNV /
+ *        OpHitObjectGetInstanceCustomIndexNV / OpHitObjectIsEmptyNV /
+ *        OpHitObjectIsHitNV / OpHitObjectIsMissNV /
+ *        OpHitObjectGetCurrentTimeNV / OpHitObjectGetShaderBindingTableRecordIndexNV /
+ *        OpHitObjectGetShaderRecordBufferHandleNV.
+ * Word layout: [wc+opcode, result_type_id, result_id, hitobject_id]
+ */
+static std::unique_ptr<Instruction>
+make_hitobject_getter(Module& module, spv::Op opcode,
+                      uint32_t result_type_id, uint32_t hitobject_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = hitobject_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_world_to_object_nv(Module& module, uint32_t result_type_id,
+                                      uint32_t hitobject_id)
+{
+    return make_hitobject_getter(module, spv::Op::OpHitObjectGetWorldToObjectNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_object_to_world_nv(Module& module, uint32_t result_type_id,
+                                      uint32_t hitobject_id)
+{
+    return make_hitobject_getter(module, spv::Op::OpHitObjectGetObjectToWorldNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_object_ray_direction_nv(Module& module, uint32_t result_type_id,
+                                           uint32_t hitobject_id)
+{
+    return make_hitobject_getter(
+        module, spv::Op::OpHitObjectGetObjectRayDirectionNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_object_ray_origin_nv(Module& module, uint32_t result_type_id,
+                                        uint32_t hitobject_id)
+{
+    return make_hitobject_getter(
+        module, spv::Op::OpHitObjectGetObjectRayOriginNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_world_ray_direction_nv(Module& module, uint32_t result_type_id,
+                                          uint32_t hitobject_id)
+{
+    return make_hitobject_getter(
+        module, spv::Op::OpHitObjectGetWorldRayDirectionNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_world_ray_origin_nv(Module& module, uint32_t result_type_id,
+                                       uint32_t hitobject_id)
+{
+    return make_hitobject_getter(
+        module, spv::Op::OpHitObjectGetWorldRayOriginNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_ray_t_max_nv(Module& module, uint32_t result_type_id,
+                                uint32_t hitobject_id)
+{
+    return make_hitobject_getter(module, spv::Op::OpHitObjectGetRayTMaxNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_ray_t_min_nv(Module& module, uint32_t result_type_id,
+                                uint32_t hitobject_id)
+{
+    return make_hitobject_getter(module, spv::Op::OpHitObjectGetRayTMinNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_hit_kind_nv(Module& module, uint32_t result_type_id,
+                               uint32_t hitobject_id)
+{
+    return make_hitobject_getter(module, spv::Op::OpHitObjectGetHitKindNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_primitive_index_nv(Module& module, uint32_t result_type_id,
+                                      uint32_t hitobject_id)
+{
+    return make_hitobject_getter(
+        module, spv::Op::OpHitObjectGetPrimitiveIndexNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_geometry_index_nv(Module& module, uint32_t result_type_id,
+                                     uint32_t hitobject_id)
+{
+    return make_hitobject_getter(
+        module, spv::Op::OpHitObjectGetGeometryIndexNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_instance_id_nv(Module& module, uint32_t result_type_id,
+                                  uint32_t hitobject_id)
+{
+    return make_hitobject_getter(module, spv::Op::OpHitObjectGetInstanceIdNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_instance_custom_index_nv(Module& module, uint32_t result_type_id,
+                                            uint32_t hitobject_id)
+{
+    return make_hitobject_getter(
+        module, spv::Op::OpHitObjectGetInstanceCustomIndexNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_is_empty_nv(Module& module, uint32_t result_type_id,
+                           uint32_t hitobject_id)
+{
+    return make_hitobject_getter(module, spv::Op::OpHitObjectIsEmptyNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_is_hit_nv(Module& module, uint32_t result_type_id,
+                         uint32_t hitobject_id)
+{
+    return make_hitobject_getter(module, spv::Op::OpHitObjectIsHitNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_is_miss_nv(Module& module, uint32_t result_type_id,
+                          uint32_t hitobject_id)
+{
+    return make_hitobject_getter(module, spv::Op::OpHitObjectIsMissNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_current_time_nv(Module& module, uint32_t result_type_id,
+                                   uint32_t hitobject_id)
+{
+    return make_hitobject_getter(module, spv::Op::OpHitObjectGetCurrentTimeNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_shader_binding_table_record_index_nv(
+    Module& module, uint32_t result_type_id, uint32_t hitobject_id)
+{
+    return make_hitobject_getter(
+        module, spv::Op::OpHitObjectGetShaderBindingTableRecordIndexNV,
+        result_type_id, hitobject_id);
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_get_shader_record_buffer_handle_nv(
+    Module& module, uint32_t result_type_id, uint32_t hitobject_id)
+{
+    return make_hitobject_getter(
+        module, spv::Op::OpHitObjectGetShaderRecordBufferHandleNV,
+        result_type_id, hitobject_id);
+}
+
+/**
+ * @brief Create OpHitObjectRecordEmptyNV / OpHitObjectTraceRayNV /
+ *        OpHitObjectRecordHitNV / OpHitObjectRecordHitWithIndexNV /
+ *        OpHitObjectRecordMissNV / OpHitObjectExecuteShaderNV.
+ * These are no-result ops that take a HitObject operand.
+ * Layout: [wc+opcode, hitobject_id, ...operands...]
+ */
+static std::unique_ptr<Instruction>
+make_hitobject_void_op(Module& module, spv::Op opcode,
+                       uint32_t hitobject_id,
+                       std::span<const uint32_t> operands)
+{
+    const uint16_t wc = static_cast<uint16_t>(3 + operands.size());
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = hitobject_id;
+    for (size_t i = 0; i < operands.size(); ++i) {
+        inst->words()[2 + i] = operands[i];
+    }
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_record_empty_nv(Module& module, uint32_t hitobject_id)
+{
+    return make_hitobject_void_op(module, spv::Op::OpHitObjectRecordEmptyNV,
+        hitobject_id, {});
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_trace_ray_nv(Module& module, uint32_t hitobject_id,
+                            uint32_t ray_desc_id, uint32_t flags_id,
+                            uint32_t ray_t_min_id, uint32_t ray_t_max_id,
+                            uint32_t closest_hit_id, uint32_t miss_id,
+                            uint32_t intersection_id, uint32_t callable_id,
+                            uint32_t payload_id)
+{
+    constexpr uint16_t wc = 14;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpHitObjectTraceRayNV);
+    inst->words()[1] = hitobject_id;
+    inst->words()[2] = ray_desc_id;
+    inst->words()[3] = flags_id;
+    inst->words()[4] = ray_t_min_id;
+    inst->words()[5] = ray_t_max_id;
+    inst->words()[6] = closest_hit_id;
+    inst->words()[7] = miss_id;
+    inst->words()[8] = intersection_id;
+    inst->words()[9] = callable_id;
+    inst->words()[10] = payload_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_record_hit_nv(Module& module, uint32_t hitobject_id,
+                             uint32_t ray_desc_id, uint32_t hit_kind_id,
+                             uint32_t geometry_index_id,
+                             uint32_t primitive_index_id,
+                             uint32_t intersection_id,
+                             uint32_t callable_id, uint32_t miss_id,
+                             uint32_t closest_hit_id,
+                             uint32_t ray_t_min_id, uint32_t ray_t_max_id,
+                             uint32_t payload_id,
+                             uint32_t attributes_id)
+{
+    constexpr uint16_t wc = 15;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpHitObjectRecordHitNV);
+    inst->words()[1] = hitobject_id;
+    inst->words()[2] = ray_desc_id;
+    inst->words()[3] = hit_kind_id;
+    inst->words()[4] = geometry_index_id;
+    inst->words()[5] = primitive_index_id;
+    inst->words()[6] = intersection_id;
+    inst->words()[7] = callable_id;
+    inst->words()[8] = miss_id;
+    inst->words()[9] = closest_hit_id;
+    inst->words()[10] = ray_t_min_id;
+    inst->words()[11] = ray_t_max_id;
+    inst->words()[12] = payload_id;
+    inst->words()[13] = attributes_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_record_hit_with_index_nv(Module& module, uint32_t hitobject_id,
+                                        uint32_t ray_desc_id,
+                                        uint32_t hit_kind_id,
+                                        uint32_t geometry_index_id,
+                                        uint32_t primitive_index_id,
+                                        uint32_t intersection_id,
+                                        uint32_t callable_id,
+                                        uint32_t miss_id,
+                                        uint32_t closest_hit_id,
+                                        uint32_t ray_t_min_id,
+                                        uint32_t ray_t_max_id,
+                                        uint32_t payload_id,
+                                        uint32_t attributes_id,
+                                        uint32_t hit_index_id)
+{
+    constexpr uint16_t wc = 16;
+    std::unique_ptr<Instruction> inst = make_instruction(
+        module, wc, spv::Op::OpHitObjectRecordHitWithIndexNV);
+    inst->words()[1] = hitobject_id;
+    inst->words()[2] = ray_desc_id;
+    inst->words()[3] = hit_kind_id;
+    inst->words()[4] = geometry_index_id;
+    inst->words()[5] = primitive_index_id;
+    inst->words()[6] = intersection_id;
+    inst->words()[7] = callable_id;
+    inst->words()[8] = miss_id;
+    inst->words()[9] = closest_hit_id;
+    inst->words()[10] = ray_t_min_id;
+    inst->words()[11] = ray_t_max_id;
+    inst->words()[12] = payload_id;
+    inst->words()[13] = attributes_id;
+    inst->words()[14] = hit_index_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_record_miss_nv(Module& module, uint32_t hitobject_id,
+                              uint32_t ray_desc_id, uint32_t miss_id,
+                              uint32_t intersection_id,
+                              uint32_t callable_id, uint32_t payload_id)
+{
+    constexpr uint16_t wc = 8;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpHitObjectRecordMissNV);
+    inst->words()[1] = hitobject_id;
+    inst->words()[2] = ray_desc_id;
+    inst->words()[3] = miss_id;
+    inst->words()[4] = intersection_id;
+    inst->words()[5] = callable_id;
+    inst->words()[6] = payload_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_hitobject_execute_shader_nv(Module& module, uint32_t hitobject_id,
+                                 uint32_t intersection_id,
+                                 uint32_t callable_id,
+                                 uint32_t payload_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpHitObjectExecuteShaderNV);
+    inst->words()[1] = hitobject_id;
+    inst->words()[2] = intersection_id;
+    inst->words()[3] = callable_id;
+    inst->words()[4] = payload_id;
+    return inst;
+}
+
 } // namespace spirv_rewriter

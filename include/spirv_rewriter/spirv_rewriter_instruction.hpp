@@ -4369,6 +4369,102 @@ make_untyped_in_bounds_ptr_access_chain_khr(Module& module,
                                             uint32_t component_type_id,
                                             std::span<const uint32_t> indices);
 
+// ── Extension: NV HitObject ──────────────────────────────────────
+std::unique_ptr<Instruction>
+make_hitobject_get_world_to_object_nv(Module& module, uint32_t result_type_id,
+                                      uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_object_to_world_nv(Module& module, uint32_t result_type_id,
+                                      uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_object_ray_direction_nv(Module& module, uint32_t result_type_id,
+                                           uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_object_ray_origin_nv(Module& module, uint32_t result_type_id,
+                                        uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_world_ray_direction_nv(Module& module, uint32_t result_type_id,
+                                          uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_world_ray_origin_nv(Module& module, uint32_t result_type_id,
+                                       uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_ray_t_max_nv(Module& module, uint32_t result_type_id,
+                                uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_ray_t_min_nv(Module& module, uint32_t result_type_id,
+                                uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_hit_kind_nv(Module& module, uint32_t result_type_id,
+                               uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_primitive_index_nv(Module& module, uint32_t result_type_id,
+                                      uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_geometry_index_nv(Module& module, uint32_t result_type_id,
+                                     uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_instance_id_nv(Module& module, uint32_t result_type_id,
+                                  uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_instance_custom_index_nv(Module& module, uint32_t result_type_id,
+                                            uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_is_empty_nv(Module& module, uint32_t result_type_id,
+                           uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_is_hit_nv(Module& module, uint32_t result_type_id,
+                         uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_is_miss_nv(Module& module, uint32_t result_type_id,
+                          uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_current_time_nv(Module& module, uint32_t result_type_id,
+                                   uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_shader_binding_table_record_index_nv(
+    Module& module, uint32_t result_type_id, uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_get_shader_record_buffer_handle_nv(
+    Module& module, uint32_t result_type_id, uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_record_empty_nv(Module& module, uint32_t hitobject_id);
+std::unique_ptr<Instruction>
+make_hitobject_trace_ray_nv(Module& module, uint32_t hitobject_id,
+                            uint32_t ray_desc_id, uint32_t flags_id,
+                            uint32_t ray_t_min_id, uint32_t ray_t_max_id,
+                            uint32_t closest_hit_id, uint32_t miss_id,
+                            uint32_t intersection_id, uint32_t callable_id,
+                            uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_hitobject_record_hit_nv(Module& module, uint32_t hitobject_id,
+                             uint32_t ray_desc_id, uint32_t hit_kind_id,
+                             uint32_t geometry_index_id,
+                             uint32_t primitive_index_id,
+                             uint32_t intersection_id, uint32_t callable_id,
+                             uint32_t miss_id, uint32_t closest_hit_id,
+                             uint32_t ray_t_min_id, uint32_t ray_t_max_id,
+                             uint32_t payload_id, uint32_t attributes_id);
+std::unique_ptr<Instruction>
+make_hitobject_record_hit_with_index_nv(Module& module, uint32_t hitobject_id,
+                                        uint32_t ray_desc_id, uint32_t hit_kind_id,
+                                        uint32_t geometry_index_id,
+                                        uint32_t primitive_index_id,
+                                        uint32_t intersection_id, uint32_t callable_id,
+                                        uint32_t miss_id, uint32_t closest_hit_id,
+                                        uint32_t ray_t_min_id, uint32_t ray_t_max_id,
+                                        uint32_t payload_id, uint32_t attributes_id,
+                                        uint32_t hit_index_id);
+std::unique_ptr<Instruction>
+make_hitobject_record_miss_nv(Module& module, uint32_t hitobject_id,
+                              uint32_t ray_desc_id, uint32_t miss_id,
+                              uint32_t intersection_id, uint32_t callable_id,
+                              uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_hitobject_execute_shader_nv(Module& module, uint32_t hitobject_id,
+                                 uint32_t intersection_id, uint32_t callable_id,
+                                 uint32_t payload_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
