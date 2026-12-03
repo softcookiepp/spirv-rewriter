@@ -3514,4 +3514,567 @@ make_group_non_uniform_ballot_count(Module& module, uint32_t result_type_id,
         result_type_id, ballot_id);
 }
 
+// ── Dot products (Intel DOT opcodes) ───────────────────────────────
+
+/**
+ * @brief Create OpDot / OpSDot / OpUDot / OpSUDot.
+ * Word layout: [wc+opcode, result_id, result_type, lhs, rhs]
+ */
+static std::unique_ptr<Instruction>
+make_dot_impl(Module& module, spv::Op opcode, uint32_t result_type_id,
+              uint32_t lhs_id, uint32_t rhs_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = lhs_id;
+    inst->words()[4] = rhs_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_dot(Module& module, uint32_t result_type_id,
+         uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_dot_impl(module, spv::Op::OpDot,
+        result_type_id, lhs_id, rhs_id);
+}
+
+std::unique_ptr<Instruction>
+make_sdott(Module& module, uint32_t result_type_id,
+           uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_dot_impl(module, spv::Op::OpSDot,
+        result_type_id, lhs_id, rhs_id);
+}
+
+std::unique_ptr<Instruction>
+make_udott(Module& module, uint32_t result_type_id,
+           uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_dot_impl(module, spv::Op::OpUDot,
+        result_type_id, lhs_id, rhs_id);
+}
+
+std::unique_ptr<Instruction>
+make_sudott(Module& module, uint32_t result_type_id,
+            uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_dot_impl(module, spv::Op::OpSUDot,
+        result_type_id, lhs_id, rhs_id);
+}
+
+/**
+ * @brief Create OpSDotAccSat / OpUDotAccSat / OpSUDotAccSat.
+ * Word layout: [wc+opcode, result_id, result_type, lhs, rhs, acc]
+ */
+static std::unique_ptr<Instruction>
+make_dot_acc_sat_impl(Module& module, spv::Op opcode,
+                      uint32_t result_type_id,
+                      uint32_t lhs_id, uint32_t rhs_id,
+                      uint32_t acc_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = lhs_id;
+    inst->words()[4] = rhs_id;
+    inst->words()[5] = acc_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_sdott_acc_sat(Module& module, uint32_t result_type_id,
+                   uint32_t lhs_id, uint32_t rhs_id,
+                   uint32_t acc_id)
+{
+    return make_dot_acc_sat_impl(module, spv::Op::OpSDotAccSat,
+        result_type_id, lhs_id, rhs_id, acc_id);
+}
+
+std::unique_ptr<Instruction>
+make_udott_acc_sat(Module& module, uint32_t result_type_id,
+                   uint32_t lhs_id, uint32_t rhs_id,
+                   uint32_t acc_id)
+{
+    return make_dot_acc_sat_impl(module, spv::Op::OpUDotAccSat,
+        result_type_id, lhs_id, rhs_id, acc_id);
+}
+
+std::unique_ptr<Instruction>
+make_sudott_acc_sat(Module& module, uint32_t result_type_id,
+                    uint32_t lhs_id, uint32_t rhs_id,
+                    uint32_t acc_id)
+{
+    return make_dot_acc_sat_impl(module, spv::Op::OpSUDotAccSat,
+        result_type_id, lhs_id, rhs_id, acc_id);
+}
+
+// ── Integer arithmetic ─────────────────────────────────────────────
+
+/**
+ * @brief Create OpUDiv / OpSRem / OpSMod.
+ * Word layout: [wc+opcode, result_id, result_type, lhs, rhs]
+ */
+static std::unique_ptr<Instruction>
+make_int_arith(Module& module, spv::Op opcode,
+               uint32_t result_type_id, uint32_t lhs_id,
+               uint32_t rhs_id)
+{
+    return make_binary(module, 5, opcode,
+        result_type_id, lhs_id, rhs_id);
+}
+
+std::unique_ptr<Instruction>
+make_udiv(Module& module, uint32_t result_type_id,
+          uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_int_arith(module, spv::Op::OpUDiv,
+        result_type_id, lhs_id, rhs_id);
+}
+
+std::unique_ptr<Instruction>
+make_srem(Module& module, uint32_t result_type_id,
+          uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_int_arith(module, spv::Op::OpSRem,
+        result_type_id, lhs_id, rhs_id);
+}
+
+std::unique_ptr<Instruction>
+make_smod(Module& module, uint32_t result_type_id,
+          uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_int_arith(module, spv::Op::OpSMod,
+        result_type_id, lhs_id, rhs_id);
+}
+
+// ── Logical any/all ────────────────────────────────────────────────
+
+/**
+ * @brief Create OpAny / OpAll.
+ * Word layout: [wc+opcode, result_id, result_type, operand]
+ */
+static std::unique_ptr<Instruction>
+make_logical_bool(Module& module, spv::Op opcode,
+                  uint32_t result_type_id, uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_any(Module& module, uint32_t result_type_id,
+         uint32_t operand_id)
+{
+    return make_logical_bool(module, spv::Op::OpAny,
+        result_type_id, operand_id);
+}
+
+std::unique_ptr<Instruction>
+make_all(Module& module, uint32_t result_type_id,
+         uint32_t operand_id)
+{
+    return make_logical_bool(module, spv::Op::OpAll,
+        result_type_id, operand_id);
+}
+
+// ── Atomic flags ───────────────────────────────────────────────────
+
+/**
+ * @brief Create OpAtomicFlagTestAndSet / OpAtomicFlagClear.
+ * Word layout: [wc+opcode, result_id, result_type, target, scope]
+ * OpAtomicFlagClear additionally needs mask at word[4].
+ */
+std::unique_ptr<Instruction>
+make_atomic_flag_test_and_set(Module& module,
+                              uint32_t result_type_id,
+                              uint32_t target_id,
+                              uint32_t scope_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpAtomicFlagTestAndSet);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = target_id;
+    inst->words()[4] = scope_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_atomic_flag_clear(Module& module,
+                       uint32_t result_type_id,
+                       uint32_t target_id,
+                       uint32_t scope_id,
+                       uint32_t mask_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpAtomicFlagClear);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = target_id;
+    inst->words()[4] = scope_id;
+    inst->words()[5] = mask_id;
+    return inst;
+}
+
+// ── Convert: QuantizeToF16, SatConvert ─────────────────────────────
+
+/**
+ * @brief Create OpSatConvertSToU / OpSatConvertUToS.
+ * Word layout: [wc+opcode, result_id, result_type, operand]
+ */
+static std::unique_ptr<Instruction>
+make_sat_convert_impl(Module& module, spv::Op opcode,
+                      uint32_t result_type_id,
+                      uint32_t operand_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_sat_convert_sto_u(Module& module, uint32_t result_type_id,
+                       uint32_t operand_id)
+{
+    return make_sat_convert_impl(module,
+        spv::Op::OpSatConvertSToU,
+        result_type_id, operand_id);
+}
+
+std::unique_ptr<Instruction>
+make_sat_convert_uto_s(Module& module, uint32_t result_type_id,
+                       uint32_t operand_id)
+{
+    return make_sat_convert_impl(module,
+        spv::Op::OpSatConvertUToS,
+        result_type_id, operand_id);
+}
+
+// ── CopyObject, Undef, Not, INotEqual ─────────────────────────────
+
+/**
+ * @brief Create OpCopyObject.
+ * Word layout: [wc+opcode, result_id, result_type, operand]
+ */
+std::unique_ptr<Instruction>
+make_copy_object(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpCopyObject);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpUndef.
+ * Word layout: [wc+opcode, result_id, result_type]
+ */
+std::unique_ptr<Instruction>
+make_undef(Module& module, uint32_t result_type_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpUndef);
+    inst->words()[2] = result_type_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpNot.
+ * Word layout: [wc+opcode, result_id, result_type, operand]
+ */
+std::unique_ptr<Instruction>
+make_not(Module& module, uint32_t result_type_id,
+         uint32_t operand_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpNot);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// INotEqual is already covered by make_inot_equal
+// OpINotEqual → make_inot_equal (already exists)
+
+// ── Transpose, VectorTimesScalar, OuterProduct ─────────────────────
+
+/**
+ * @brief Create OpTranspose.
+ * Word layout: [wc+opcode, result_id, result_type, operand]
+ */
+std::unique_ptr<Instruction>
+make_transpose(Module& module, uint32_t result_type_id,
+               uint32_t operand_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTranspose);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_vector_times_scalar(Module& module, uint32_t result_type_id,
+                         uint32_t vector_id,
+                         uint32_t scalar_id)
+{
+    return make_binary(module, 5,
+        spv::Op::OpVectorTimesScalar,
+        result_type_id, vector_id, scalar_id);
+}
+
+std::unique_ptr<Instruction>
+make_outer_product(Module& module, uint32_t result_type_id,
+                   uint32_t lhs_id, uint32_t rhs_id)
+{
+    return make_binary(module, 5, spv::Op::OpOuterProduct,
+        result_type_id, lhs_id, rhs_id);
+}
+
+// ── Source / Debug builders ────────────────────────────────────────
+
+/**
+ * @brief Create OpSource.
+ * Word layout: [wc+opcode, result_type, string_id]
+ */
+std::unique_ptr<Instruction>
+make_source(Module& module, uint32_t result_type_id,
+            uint32_t string_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSource);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = string_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpName.
+ * Word layout: [wc+opcode, target_id, string_id]
+ */
+std::unique_ptr<Instruction>
+make_name(Module& module, uint32_t target_id,
+          uint32_t string_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpName);
+    inst->words()[1] = target_id;
+    inst->words()[2] = string_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpString.
+ * Word layout: [wc+opcode, result_id, string_id]
+ */
+std::unique_ptr<Instruction>
+make_string(Module& module, uint32_t string_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpString);
+    inst->words()[1] = string_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpLine / OpNoLine.
+ * OpLine: [wc+opcode, result_type, line, column]
+ * OpNoLine: [wc+opcode]
+ */
+std::unique_ptr<Instruction>
+make_line(Module& module, uint32_t result_type_id,
+          uint32_t line_id, uint32_t column_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpLine);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = line_id;
+    inst->words()[4] = column_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_no_line(Module& module)
+{
+    constexpr uint16_t wc = 2;
+    return make_instruction(module, wc, spv::Op::OpNoLine);
+}
+
+/**
+ * @brief Create OpExtension.
+ * Word layout: [wc+opcode, string_id]
+ */
+std::unique_ptr<Instruction>
+make_extension(Module& module, uint32_t string_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpExtension);
+    inst->words()[1] = string_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpExtInstImport.
+ * Word layout: [wc+opcode, result_id, string_id]
+ */
+std::unique_ptr<Instruction>
+make_extinst_import(Module& module, uint32_t string_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpExtInstImport);
+    inst->words()[1] = string_id;
+    return inst;
+}
+
+// ── TypeVoid ───────────────────────────────────────────────────────
+
+/**
+ * @brief Create OpTypeVoid.
+ * Word layout: [wc+opcode, result_id]
+ */
+std::unique_ptr<Instruction>
+make_type_void(Module& module)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeVoid);
+    return inst;
+}
+
+// ── NamedBarriers ──────────────────────────────────────────────────
+
+/**
+ * @brief Create OpNamedBarrierInitialize.
+ * Word layout: [wc+opcode, result_id, result_type, barrier_id, exec_scope, local_size]
+ */
+std::unique_ptr<Instruction>
+make_named_barrier_initialize(Module& module,
+                              uint32_t result_type_id,
+                              uint32_t barrier_id,
+                              uint32_t exec_scope_id,
+                              uint32_t local_size_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpNamedBarrierInitialize);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = barrier_id;
+    inst->words()[4] = exec_scope_id;
+    inst->words()[5] = local_size_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Create OpMemoryNamedBarrier.
+ * Word layout: [wc+opcode, result_type, barrier_id, exec_scope, memory_semantics]
+ */
+std::unique_ptr<Instruction>
+make_memory_named_barrier(Module& module,
+                          uint32_t result_type_id,
+                          uint32_t barrier_id,
+                          uint32_t exec_scope_id,
+                          uint32_t memory_semantics_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpMemoryNamedBarrier);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = barrier_id;
+    inst->words()[4] = exec_scope_id;
+    inst->words()[5] = memory_semantics_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── IsValidReserveId ───────────────────────────────────────────────
+
+/**
+ * @brief Create OpIsValidReserveId.
+ * Word layout: [wc+opcode, result_id, result_type, pipe_storage_id]
+ */
+std::unique_ptr<Instruction>
+make_is_valid_reserve_id(Module& module,
+                         uint32_t result_type_id,
+                         uint32_t pipe_storage_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpIsValidReserveId);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = pipe_storage_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Function / FunctionParameter ───────────────────────────────────
+
+/**
+ * @brief Create OpFunction.
+ * Word layout: [wc+opcode, result_id, result_type, function_type_id, linkage_type]
+ */
+std::unique_ptr<Instruction>
+make_function(Module& module, uint32_t result_type_id,
+              uint32_t function_type_id,
+              uint32_t linkage_type_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpFunction);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = function_type_id;
+    inst->words()[4] = linkage_type_id;
+    return inst;
+}
+
+/**
+ * @brief Create OpFunctionParameter.
+ * Word layout: [wc+opcode, result_id, result_type]
+ */
+std::unique_ptr<Instruction>
+make_function_parameter(Module& module,
+                        uint32_t result_type_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpFunctionParameter);
+    inst->words()[2] = result_type_id;
+    return inst;
+}
+
 } // namespace spirv_rewriter

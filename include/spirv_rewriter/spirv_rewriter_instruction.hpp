@@ -3681,6 +3681,179 @@ std::unique_ptr<Instruction>
 make_group_non_uniform_ballot_count(Module& module, uint32_t result_type_id,
                                     uint32_t ballot_id, uint32_t bit_id);
 
+// ── Dot products (Intel DOT) ───────────────────────────────────────
+std::unique_ptr<Instruction>
+make_dot(Module& module, uint32_t result_type_id,
+         uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_sdott(Module& module, uint32_t result_type_id,
+           uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_udott(Module& module, uint32_t result_type_id,
+           uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_sudott(Module& module, uint32_t result_type_id,
+            uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_sdott_acc_sat(Module& module, uint32_t result_type_id,
+                   uint32_t lhs_id, uint32_t rhs_id,
+                   uint32_t acc_id);
+std::unique_ptr<Instruction>
+make_udott_acc_sat(Module& module, uint32_t result_type_id,
+                   uint32_t lhs_id, uint32_t rhs_id,
+                   uint32_t acc_id);
+std::unique_ptr<Instruction>
+make_sudott_acc_sat(Module& module, uint32_t result_type_id,
+                    uint32_t lhs_id, uint32_t rhs_id,
+                    uint32_t acc_id);
+
+// ── Integer arithmetic ─────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_udiv(Module& module, uint32_t result_type_id,
+          uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_srem(Module& module, uint32_t result_type_id,
+          uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_smod(Module& module, uint32_t result_type_id,
+          uint32_t lhs_id, uint32_t rhs_id);
+
+// ── Logical any/all ────────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_any(Module& module, uint32_t result_type_id,
+         uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_all(Module& module, uint32_t result_type_id,
+         uint32_t operand_id);
+
+// ── Atomic flags ───────────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_atomic_flag_test_and_set(Module& module,
+                              uint32_t result_type_id,
+                              uint32_t target_id,
+                              uint32_t scope_id);
+std::unique_ptr<Instruction>
+make_atomic_flag_clear(Module& module,
+                       uint32_t result_type_id,
+                       uint32_t target_id,
+                       uint32_t scope_id,
+                       uint32_t mask_id);
+
+// ── Signed comparisons ─────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_sgreater_than(Module& module, uint32_t result_type_id,
+                   uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_sgreater_than_equal(Module& module, uint32_t result_type_id,
+                         uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_sless_than(Module& module, uint32_t result_type_id,
+                uint32_t lhs_id, uint32_t rhs_id);
+std::unique_ptr<Instruction>
+make_sless_than_equal(Module& module, uint32_t result_type_id,
+                      uint32_t lhs_id, uint32_t rhs_id);
+
+// ── Convert: QuantizeToF16, SatConvert ─────────────────────────────
+std::unique_ptr<Instruction>
+make_quantize_to_f16(Module& module, uint32_t result_type_id,
+                     uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_sat_convert_sto_u(Module& module, uint32_t result_type_id,
+                       uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_sat_convert_uto_s(Module& module, uint32_t result_type_id,
+                       uint32_t operand_id);
+
+// ── CopyObject, Undef, Not ─────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_copy_object(Module& module, uint32_t result_type_id,
+                 uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_undef(Module& module, uint32_t result_type_id);
+std::unique_ptr<Instruction>
+make_not(Module& module, uint32_t result_type_id,
+         uint32_t operand_id);
+
+// ── Transpose, VectorTimesScalar, OuterProduct ─────────────────────
+std::unique_ptr<Instruction>
+make_transpose(Module& module, uint32_t result_type_id,
+               uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_vector_times_scalar(Module& module, uint32_t result_type_id,
+                         uint32_t vector_id,
+                         uint32_t scalar_id);
+std::unique_ptr<Instruction>
+make_outer_product(Module& module, uint32_t result_type_id,
+                   uint32_t lhs_id, uint32_t rhs_id);
+
+// ── Source / Debug ─────────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_source(Module& module, uint32_t result_type_id,
+            uint32_t string_id);
+std::unique_ptr<Instruction>
+make_name(Module& module, uint32_t target_id,
+          uint32_t string_id);
+std::unique_ptr<Instruction>
+make_string(Module& module, uint32_t string_id);
+std::unique_ptr<Instruction>
+make_line(Module& module, uint32_t result_type_id,
+          uint32_t line_id, uint32_t column_id);
+std::unique_ptr<Instruction>
+make_no_line(Module& module);
+std::unique_ptr<Instruction>
+make_extension(Module& module, uint32_t string_id);
+std::unique_ptr<Instruction>
+make_extinst_import(Module& module, uint32_t string_id);
+std::unique_ptr<Instruction>
+make_extinst(Module& module, uint32_t result_type_id,
+             uint32_t set_id, uint32_t instruction_id,
+             std::span<const uint32_t> operands);
+
+// ── TypeVoid ───────────────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_type_void(Module& module);
+
+// ── Decorations ────────────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_decoration(Module& module, uint32_t target_id,
+                spv::Decoration decoration);
+std::unique_ptr<Instruction>
+make_member_decoration(Module& module, uint32_t struct_id,
+                       uint32_t member_id, spv::Decoration decoration);
+std::unique_ptr<Instruction>
+make_decoration_id(Module& module, uint32_t target_id,
+                   spv::Decoration decoration,
+                   uint32_t id_operand);
+
+// ── NamedBarriers ──────────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_named_barrier_initialize(Module& module,
+                              uint32_t result_type_id,
+                              uint32_t barrier_id,
+                              uint32_t exec_scope_id,
+                              uint32_t local_size_id);
+std::unique_ptr<Instruction>
+make_memory_named_barrier(Module& module,
+                          uint32_t result_type_id,
+                          uint32_t barrier_id,
+                          uint32_t exec_scope_id,
+                          uint32_t memory_semantics_id);
+
+// ── IsValidReserveId ───────────────────────────────────────────────
+std::unique_ptr<Instruction>
+make_is_valid_reserve_id(Module& module,
+                         uint32_t result_type_id,
+                         uint32_t pipe_storage_id);
+
+// ── Function / FunctionParameter ───────────────────────────────────
+std::unique_ptr<Instruction>
+make_function(Module& module, uint32_t result_type_id,
+              uint32_t function_type_id,
+              uint32_t linkage_type_id);
+std::unique_ptr<Instruction>
+make_function_parameter(Module& module,
+                        uint32_t result_type_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP
