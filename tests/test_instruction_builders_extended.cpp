@@ -3447,3 +3447,22 @@ TEST(BuilderExt, MakeConvertImageToUNV)
     EXPECT_EQ(inst->opcode(), spv::Op::OpConvertImageToUNV);
     mod->insert(mod->end(), std::move(inst));
 }
+
+TEST(BuilderExt, MakeCooperativeVectorOuterProductAccumulateNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto va = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto vb = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto layout = spirv_rewriter::make_constant_int(*mod, 32u, 3u);
+    auto accum = spirv_rewriter::make_constant_int(*mod, 32u, 4u);
+    auto subnormal = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_cooperative_vector_outer_product_accumulate_nv(
+        *mod, int_type->result_id(), 100u, va->result_id(), vb->result_id(),
+        layout->result_id(), accum->result_id(), subnormal->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 8u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpCooperativeVectorOuterProductAccumulateNV);
+    mod->insert(mod->end(), std::move(inst));
+}

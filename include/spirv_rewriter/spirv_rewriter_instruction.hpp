@@ -6380,6 +6380,17 @@ make_convert_sampled_image_to_u_nv(Module& module, uint32_t result_type_id,
                                    uint32_t result_id,
                                    uint32_t sampled_image_id);
 
+// ── Extension: NV (TensorAddressing - type/create/set ops) ──────
+std::unique_ptr<Instruction>
+make_cooperative_vector_outer_product_accumulate_nv(Module& module,
+                                                    uint32_t result_type_id,
+                                                    uint32_t result_id,
+                                                    uint32_t vec_a_id,
+                                                    uint32_t vec_b_id,
+                                                    uint32_t layout_id,
+                                                    uint32_t accum_id,
+                                                    uint32_t subnormal_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP

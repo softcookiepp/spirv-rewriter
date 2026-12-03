@@ -11510,4 +11510,29 @@ make_convert_sampled_image_to_u_nv(Module& module, uint32_t result_type_id,
     return inst;
 }
 
+// ── Extension: NV (CooperativeVector - outer product accumulate) ─
+
+std::unique_ptr<Instruction>
+make_cooperative_vector_outer_product_accumulate_nv(Module& module,
+                                                    uint32_t result_type_id,
+                                                    uint32_t result_id,
+                                                    uint32_t vec_a_id,
+                                                    uint32_t vec_b_id,
+                                                    uint32_t layout_id,
+                                                    uint32_t accum_id,
+                                                    uint32_t subnormal_id)
+{
+    constexpr uint16_t wc = 8;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpCooperativeVectorOuterProductAccumulateNV);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = result_id;
+    inst->words()[4] = vec_a_id;
+    inst->words()[5] = vec_b_id;
+    inst->words()[6] = layout_id;
+    inst->words()[7] = accum_id;
+    return inst;
+}
+
 } // namespace spirv_rewriter
