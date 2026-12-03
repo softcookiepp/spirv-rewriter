@@ -6106,6 +6106,200 @@ make_type_vme_image_inTEL(Module& module, uint32_t result_id,
 std::unique_ptr<Instruction>
 make_pause_inTEL(Module& module, uint32_t clocks_id);
 
+// ── Extension: INTEL (Continued composites) ──────────────────────
+std::unique_ptr<Instruction>
+make_type_struct_continued_inTEL(Module& module, uint32_t type_id);
+std::unique_ptr<Instruction>
+make_constant_composite_continued_inTEL(Module& module, uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_spec_constant_composite_continued_inTEL(Module& module,
+                                             uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_composite_construct_continued_inTEL(Module& module, uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_alias_scope_decl_inTEL(Module& module, uint32_t result_id,
+                            uint32_t domain_id);
+std::unique_ptr<Instruction>
+make_alias_scope_list_decl_inTEL(Module& module, uint32_t result_id,
+                                 uint32_t scope1_id, uint32_t scope2_id);
+std::unique_ptr<Instruction>
+make_type_buffer_surface_inTEL(Module& module, uint32_t result_id,
+                               uint32_t access_qualifier_id);
+
+// ── Extension: INTEL (FME/BME Initialize) ────────────────────────
+std::unique_ptr<Instruction>
+make_fme_initialize_inTEL(Module& module, uint32_t result_type_id,
+                          uint32_t src_coord_id, uint32_t mv_id,
+                          uint32_t major_shapes_id, uint32_t minor_shapes_id,
+                          uint32_t direction_id, uint32_t pixel_res_id);
+std::unique_ptr<Instruction>
+make_bme_initialize_inTEL(Module& module, uint32_t result_type_id,
+                          uint32_t src_coord_id, uint32_t mv_id,
+                          uint32_t major_shapes_id, uint32_t minor_shapes_id,
+                          uint32_t direction_id, uint32_t pixel_res_id);
+
+// ── Extension: INTEL (SicConfigure) ──────────────────────────────
+std::unique_ptr<Instruction>
+make_sic_configure_skc_inTEL(Module& module, uint32_t result_type_id,
+                             uint32_t skip_blk_part_id,
+                             uint32_t skip_mv_mask_id, uint32_t mv_id,
+                             uint32_t bi_weight_id, uint32_t sad_adj_id,
+                             uint32_t payload_id);
+std::unique_ptr<Instruction>
+make_sic_configure_ipe_luma_inTEL(Module& module, uint32_t result_type_id,
+                                  uint32_t luma_part_mask_id,
+                                  uint32_t neighbour_avail_id,
+                                  uint32_t left_edge_id,
+                                  uint32_t ul_corner_id,
+                                  uint32_t upper_edge_id,
+                                  uint32_t ur_corner_id,
+                                  uint32_t payload_id);
+
+// ── Extension: INTEL (DualRef Streamin) ──────────────────────────
+std::unique_ptr<Instruction>
+make_ime_evaluate_with_dual_reference_streamin_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t src_id,
+    uint32_t fwd_id, uint32_t bwd_id, uint32_t payload_id,
+    uint32_t streamin_id);
+std::unique_ptr<Instruction>
+make_ime_evaluate_with_dual_reference_streaminout_inTEL(
+    Module& module, uint32_t result_type_id, uint32_t src_id,
+    uint32_t fwd_id, uint32_t bwd_id, uint32_t payload_id,
+    uint32_t streamin_id);
+
+// ── Extension: INTEL (ArbitraryFloat ALTERA) ─────────────────────
+std::unique_ptr<Instruction>
+make_arbitrary_float_log_inTEL(Module& module, uint32_t result_type_id,
+                               uint32_t a_id, uint32_t ma_id,
+                               uint32_t mresult_id, uint32_t subnormal_id,
+                               uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_log2_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t a_id, uint32_t ma_id,
+                                uint32_t mresult_id, uint32_t subnormal_id,
+                                uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_log10_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t a_id, uint32_t ma_id,
+                                 uint32_t mresult_id, uint32_t subnormal_id,
+                                 uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_log1p_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t a_id, uint32_t ma_id,
+                                 uint32_t mresult_id, uint32_t subnormal_id,
+                                 uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_exp_inTEL(Module& module, uint32_t result_type_id,
+                               uint32_t a_id, uint32_t ma_id,
+                               uint32_t mresult_id, uint32_t subnormal_id,
+                               uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_exp2_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t a_id, uint32_t ma_id,
+                                uint32_t mresult_id, uint32_t subnormal_id,
+                                uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_exp10_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t a_id, uint32_t ma_id,
+                                 uint32_t mresult_id, uint32_t subnormal_id,
+                                 uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_expm1_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t a_id, uint32_t ma_id,
+                                 uint32_t mresult_id, uint32_t subnormal_id,
+                                 uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_sin_inTEL(Module& module, uint32_t result_type_id,
+                               uint32_t a_id, uint32_t ma_id,
+                               uint32_t mresult_id, uint32_t subnormal_id,
+                               uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_cos_inTEL(Module& module, uint32_t result_type_id,
+                               uint32_t a_id, uint32_t ma_id,
+                               uint32_t mresult_id, uint32_t subnormal_id,
+                               uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_sincos_inTEL(Module& module, uint32_t result_type_id,
+                                  uint32_t a_id, uint32_t ma_id,
+                                  uint32_t mresult_id, uint32_t subnormal_id,
+                                  uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_sin_pi_inTEL(Module& module, uint32_t result_type_id,
+                                  uint32_t a_id, uint32_t ma_id,
+                                  uint32_t mresult_id, uint32_t subnormal_id,
+                                  uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_cos_pi_inTEL(Module& module, uint32_t result_type_id,
+                                  uint32_t a_id, uint32_t ma_id,
+                                  uint32_t mresult_id, uint32_t subnormal_id,
+                                  uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_asin_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t a_id, uint32_t ma_id,
+                                uint32_t mresult_id, uint32_t subnormal_id,
+                                uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_asin_pi_inTEL(Module& module, uint32_t result_type_id,
+                                   uint32_t a_id, uint32_t ma_id,
+                                   uint32_t mresult_id, uint32_t subnormal_id,
+                                   uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_acos_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t a_id, uint32_t m1_id,
+                                uint32_t mout_id,
+                                uint32_t enable_subnormals_id,
+                                uint32_t rounding_mode_id,
+                                uint32_t rounding_accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_atan_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t a_id, uint32_t ma_id,
+                                uint32_t mresult_id, uint32_t subnormal_id,
+                                uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_atan_pi_inTEL(Module& module, uint32_t result_type_id,
+                                   uint32_t a_id, uint32_t ma_id,
+                                   uint32_t mresult_id, uint32_t subnormal_id,
+                                   uint32_t rounding_id, uint32_t accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_acos_pi_inTEL(Module& module, uint32_t result_type_id,
+                                   uint32_t a_id, uint32_t m1_id,
+                                   uint32_t mout_id,
+                                   uint32_t enable_subnormals_id,
+                                   uint32_t rounding_mode_id,
+                                   uint32_t rounding_accuracy_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_atan2_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t a_id, uint32_t ma_id,
+                                 uint32_t b_id, uint32_t mb_id,
+                                 uint32_t mresult_id, uint32_t subnormal_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_pow_inTEL(Module& module, uint32_t result_type_id,
+                               uint32_t a_id, uint32_t ma_id,
+                               uint32_t b_id, uint32_t mb_id,
+                               uint32_t mresult_id, uint32_t subnormal_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_powr_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t a_id, uint32_t ma_id,
+                                uint32_t b_id, uint32_t mb_id,
+                                uint32_t mresult_id, uint32_t subnormal_id);
+std::unique_ptr<Instruction>
+make_arbitrary_float_pown_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t a_id, uint32_t ma_id,
+                                uint32_t b_id, uint32_t mb_id,
+                                uint32_t mresult_id, uint32_t subnormal_id);
+
+// ── Extension: INTEL (SicConfigureIpeLumaChroma) ─────────────────
+std::unique_ptr<Instruction>
+make_sic_configure_ipe_luma_chroma_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t luma_part_mask_id,
+                                         uint32_t neighbour_avail_id,
+                                         uint32_t left_edge_id,
+                                         uint32_t ul_corner_id,
+                                         uint32_t upper_edge_id,
+                                         uint32_t ur_corner_id,
+                                         uint32_t payload_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP

@@ -10851,4 +10851,390 @@ make_pause_inTEL(Module& module, uint32_t clocks_id)
     return inst;
 }
 
+// ── Extension: INTEL (Continued composite ops) ───────────────────
+
+std::unique_ptr<Instruction>
+make_type_struct_continued_inTEL(Module& module, uint32_t type_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeStructContinuedINTEL);
+    inst->words()[1] = type_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_constant_composite_continued_inTEL(Module& module, uint32_t operand_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+                         spv::Op::OpConstantCompositeContinuedINTEL);
+    inst->words()[1] = operand_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_spec_constant_composite_continued_inTEL(Module& module,
+                                             uint32_t operand_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpSpecConstantCompositeContinuedINTEL);
+    inst->words()[1] = operand_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_composite_construct_continued_inTEL(Module& module, uint32_t operand_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpCompositeConstructContinuedINTEL);
+    inst->words()[1] = operand_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_alias_scope_decl_inTEL(Module& module, uint32_t result_id,
+                            uint32_t domain_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpAliasScopeDeclINTEL);
+    inst->words()[1] = result_id;
+    inst->words()[2] = domain_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_alias_scope_list_decl_inTEL(Module& module, uint32_t result_id,
+                                 uint32_t scope1_id, uint32_t scope2_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpAliasScopeListDeclINTEL);
+    inst->words()[1] = result_id;
+    inst->words()[2] = scope1_id;
+    inst->words()[3] = scope2_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_type_buffer_surface_inTEL(Module& module, uint32_t result_id,
+                               uint32_t access_qualifier_id)
+{
+    constexpr uint16_t wc = 3;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpTypeBufferSurfaceINTEL);
+    inst->words()[1] = result_id;
+    inst->words()[2] = access_qualifier_id;
+    return inst;
+}
+
+// ── Extension: INTEL (FME/BME Initialize) ────────────────────────
+
+std::unique_ptr<Instruction>
+make_fme_initialize_inTEL(Module& module, uint32_t result_type_id,
+                          uint32_t src_coord_id, uint32_t mv_id,
+                          uint32_t major_shapes_id, uint32_t minor_shapes_id,
+                          uint32_t direction_id, uint32_t pixel_res_id)
+{
+    constexpr uint16_t wc = 9;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupAvcFmeInitializeINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = src_coord_id;
+    inst->words()[3] = mv_id;
+    inst->words()[4] = major_shapes_id;
+    inst->words()[5] = minor_shapes_id;
+    inst->words()[6] = direction_id;
+    inst->words()[7] = pixel_res_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_bme_initialize_inTEL(Module& module, uint32_t result_type_id,
+                          uint32_t src_coord_id, uint32_t mv_id,
+                          uint32_t major_shapes_id, uint32_t minor_shapes_id,
+                          uint32_t direction_id, uint32_t pixel_res_id)
+{
+    constexpr uint16_t wc = 10;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupAvcBmeInitializeINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = src_coord_id;
+    inst->words()[3] = mv_id;
+    inst->words()[4] = major_shapes_id;
+    inst->words()[5] = minor_shapes_id;
+    inst->words()[6] = direction_id;
+    inst->words()[7] = pixel_res_id;
+    return inst;
+}
+
+// ── Extension: INTEL (SicConfigureSkc + SicConfigureIpe) ─────────
+
+std::unique_ptr<Instruction>
+make_sic_configure_skc_inTEL(Module& module, uint32_t result_type_id,
+                             uint32_t skip_blk_part_id,
+                             uint32_t skip_mv_mask_id,
+                             uint32_t mv_id,
+                             uint32_t bi_weight_id,
+                             uint32_t sad_adj_id,
+                             uint32_t payload_id)
+{
+    constexpr uint16_t wc = 9;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupAvcSicConfigureSkcINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = skip_blk_part_id;
+    inst->words()[3] = skip_mv_mask_id;
+    inst->words()[4] = mv_id;
+    inst->words()[5] = bi_weight_id;
+    inst->words()[6] = sad_adj_id;
+    inst->words()[7] = payload_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_sic_configure_ipe_luma_inTEL(Module& module, uint32_t result_type_id,
+                                  uint32_t luma_part_mask_id,
+                                  uint32_t neighbour_avail_id,
+                                  uint32_t left_edge_id,
+                                  uint32_t ul_corner_id,
+                                  uint32_t upper_edge_id,
+                                  uint32_t ur_corner_id,
+                                  uint32_t payload_id)
+{
+    constexpr uint16_t wc = 10;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpSubgroupAvcSicConfigureIpeLumaINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = luma_part_mask_id;
+    inst->words()[3] = neighbour_avail_id;
+    inst->words()[4] = left_edge_id;
+    inst->words()[5] = ul_corner_id;
+    inst->words()[6] = upper_edge_id;
+    inst->words()[7] = ur_corner_id;
+    inst->words()[8] = payload_id;
+    return inst;
+}
+
+// ── Extension: INTEL (DualRef Streamin) ──────────────────────────
+
+std::unique_ptr<Instruction>
+make_ime_evaluate_with_dual_reference_streamin_inTEL(Module& module,
+                                                     uint32_t result_type_id,
+                                                     uint32_t src_id,
+                                                     uint32_t fwd_id,
+                                                     uint32_t bwd_id,
+                                                     uint32_t payload_id,
+                                                     uint32_t streamin_id)
+{
+    constexpr uint16_t wc = 8;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpSubgroupAvcImeEvaluateWithDualReferenceStreaminINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = src_id;
+    inst->words()[3] = fwd_id;
+    inst->words()[4] = bwd_id;
+    inst->words()[5] = payload_id;
+    inst->words()[6] = streamin_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_ime_evaluate_with_dual_reference_streaminout_inTEL(Module& module,
+                                                        uint32_t result_type_id,
+                                                        uint32_t src_id,
+                                                        uint32_t fwd_id,
+                                                        uint32_t bwd_id,
+                                                        uint32_t payload_id,
+                                                        uint32_t streamin_id)
+{
+    constexpr uint16_t wc = 8;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpSubgroupAvcImeEvaluateWithDualReferenceStreaminoutINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = src_id;
+    inst->words()[3] = fwd_id;
+    inst->words()[4] = bwd_id;
+    inst->words()[5] = payload_id;
+    inst->words()[6] = streamin_id;
+    return inst;
+}
+
+// ── Extension: INTEL (ArbitraryFloat - ALTERA) ───────────────────
+// Layout for most ops: [wc, result_type, result, A, Ma, Mresult, Subnormal, Rounding, Accuracy]
+// ACos variant: [wc, result_type, result, A, M1, Mout, EnableSubnormals, RoundingMode, RoundingAccuracy]
+// ATan2/Pow/PowR/PowN: [wc, result_type, result, A, Ma, B, Mb, Mresult, Subnormal]
+
+/**
+ * @brief Helper for 9-operand ArbitraryFloat ops: [wc, type, result, A, Ma, Mresult, subnormal, rounding, accuracy]
+ */
+static std::unique_ptr<Instruction>
+make_intel_arbitrary_float_9(Module& module, spv::Op opcode,
+                             uint32_t result_type_id, uint32_t a_id,
+                             uint32_t ma_id, uint32_t mresult_id,
+                             uint32_t subnormal_id, uint32_t rounding_id,
+                             uint32_t accuracy_id)
+{
+    constexpr uint16_t wc = 10;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = a_id;
+    inst->words()[3] = ma_id;
+    inst->words()[4] = mresult_id;
+    inst->words()[5] = subnormal_id;
+    inst->words()[6] = rounding_id;
+    inst->words()[7] = accuracy_id;
+    return inst;
+}
+
+/**
+ * @brief Helper for 8-operand ACos op: [wc, type, result, A, M1, Mout, EnableSubnormals, RoundingMode, RoundingAccuracy]
+ */
+static std::unique_ptr<Instruction>
+make_intel_acos(Module& module, spv::Op opcode,
+                uint32_t result_type_id, uint32_t a_id,
+                uint32_t m1_id, uint32_t mout_id,
+                uint32_t enable_subnormals_id, uint32_t rounding_mode_id,
+                uint32_t rounding_accuracy_id)
+{
+    constexpr uint16_t wc = 9;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = a_id;
+    inst->words()[3] = m1_id;
+    inst->words()[4] = mout_id;
+    inst->words()[5] = enable_subnormals_id;
+    inst->words()[6] = rounding_mode_id;
+    inst->words()[7] = rounding_accuracy_id;
+    return inst;
+}
+
+/**
+ * @brief Helper for 10-operand ATan2/Pow/PowR/PowN ops:
+ * [wc, type, result, A, Ma, B, Mb, Mresult, Subnormal]
+ */
+static std::unique_ptr<Instruction>
+make_intel_atan2_pow(Module& module, spv::Op opcode,
+                     uint32_t result_type_id, uint32_t a_id,
+                     uint32_t ma_id, uint32_t b_id,
+                     uint32_t mb_id, uint32_t mresult_id,
+                     uint32_t subnormal_id)
+{
+    constexpr uint16_t wc = 10;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = a_id;
+    inst->words()[3] = ma_id;
+    inst->words()[4] = b_id;
+    inst->words()[5] = mb_id;
+    inst->words()[6] = mresult_id;
+    inst->words()[7] = subnormal_id;
+    return inst;
+}
+
+#define INTEL_AF_9(name, opcode) \
+std::unique_ptr<Instruction> \
+make_##name(Module& module, uint32_t result_type_id, uint32_t a_id, \
+            uint32_t ma_id, uint32_t mresult_id, \
+            uint32_t subnormal_id, uint32_t rounding_id, \
+            uint32_t accuracy_id) \
+{ \
+    return make_intel_arbitrary_float_9(module, spv::Op::Op##opcode, \
+        result_type_id, a_id, ma_id, mresult_id, \
+        subnormal_id, rounding_id, accuracy_id); \
+}
+
+#define INTEL_AF_ACOS(name, opcode) \
+std::unique_ptr<Instruction> \
+make_##name(Module& module, uint32_t result_type_id, uint32_t a_id, \
+            uint32_t m1_id, uint32_t mout_id, \
+            uint32_t enable_subnormals_id, uint32_t rounding_mode_id, \
+            uint32_t rounding_accuracy_id) \
+{ \
+    return make_intel_acos(module, spv::Op::Op##opcode, \
+        result_type_id, a_id, m1_id, mout_id, \
+        enable_subnormals_id, rounding_mode_id, rounding_accuracy_id); \
+}
+
+#define INTEL_AF_10(name, opcode) \
+std::unique_ptr<Instruction> \
+make_##name(Module& module, uint32_t result_type_id, uint32_t a_id, \
+            uint32_t ma_id, uint32_t b_id, uint32_t mb_id, \
+            uint32_t mresult_id, uint32_t subnormal_id) \
+{ \
+    return make_intel_atan2_pow(module, spv::Op::Op##opcode, \
+        result_type_id, a_id, ma_id, b_id, mb_id, mresult_id, \
+        subnormal_id); \
+}
+
+INTEL_AF_9(arbitrary_float_log_inTEL, ArbitraryFloatLogINTEL)
+INTEL_AF_9(arbitrary_float_log2_inTEL, ArbitraryFloatLog2INTEL)
+INTEL_AF_9(arbitrary_float_log10_inTEL, ArbitraryFloatLog10INTEL)
+INTEL_AF_9(arbitrary_float_log1p_inTEL, ArbitraryFloatLog1pINTEL)
+INTEL_AF_9(arbitrary_float_exp_inTEL, ArbitraryFloatExpINTEL)
+INTEL_AF_9(arbitrary_float_exp2_inTEL, ArbitraryFloatExp2INTEL)
+INTEL_AF_9(arbitrary_float_exp10_inTEL, ArbitraryFloatExp10INTEL)
+INTEL_AF_9(arbitrary_float_expm1_inTEL, ArbitraryFloatExpm1INTEL)
+INTEL_AF_9(arbitrary_float_sin_inTEL, ArbitraryFloatSinINTEL)
+INTEL_AF_9(arbitrary_float_cos_inTEL, ArbitraryFloatCosINTEL)
+INTEL_AF_9(arbitrary_float_sincos_inTEL, ArbitraryFloatSinCosINTEL)
+INTEL_AF_9(arbitrary_float_sin_pi_inTEL, ArbitraryFloatSinPiINTEL)
+INTEL_AF_9(arbitrary_float_cos_pi_inTEL, ArbitraryFloatCosPiINTEL)
+INTEL_AF_9(arbitrary_float_asin_inTEL, ArbitraryFloatASinINTEL)
+INTEL_AF_9(arbitrary_float_asin_pi_inTEL, ArbitraryFloatASinPiINTEL)
+INTEL_AF_9(arbitrary_float_atan_inTEL, ArbitraryFloatATanINTEL)
+INTEL_AF_9(arbitrary_float_atan_pi_inTEL, ArbitraryFloatATanPiINTEL)
+
+INTEL_AF_ACOS(arbitrary_float_acos_inTEL, ArbitraryFloatACosINTEL)
+INTEL_AF_ACOS(arbitrary_float_acos_pi_inTEL, ArbitraryFloatACosPiINTEL)
+
+INTEL_AF_10(arbitrary_float_atan2_inTEL, ArbitraryFloatATan2INTEL)
+INTEL_AF_10(arbitrary_float_pow_inTEL, ArbitraryFloatPowINTEL)
+INTEL_AF_10(arbitrary_float_powr_inTEL, ArbitraryFloatPowRINTEL)
+INTEL_AF_10(arbitrary_float_pown_inTEL, ArbitraryFloatPowNINTEL)
+
+#undef INTEL_AF_9
+#undef INTEL_AF_ACOS
+#undef INTEL_AF_10
+
+// ── Extension: INTEL (SicConfigureIpeLumaChroma) ─────────────────
+
+std::unique_ptr<Instruction>
+make_sic_configure_ipe_luma_chroma_inTEL(Module& module,
+                                         uint32_t result_type_id,
+                                         uint32_t luma_part_mask_id,
+                                         uint32_t neighbour_avail_id,
+                                         uint32_t left_edge_id,
+                                         uint32_t ul_corner_id,
+                                         uint32_t upper_edge_id,
+                                         uint32_t ur_corner_id,
+                                         uint32_t payload_id)
+{
+    constexpr uint16_t wc = 12;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc,
+            spv::Op::OpSubgroupAvcSicConfigureIpeLumaChromaINTEL);
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = luma_part_mask_id;
+    inst->words()[3] = neighbour_avail_id;
+    inst->words()[4] = left_edge_id;
+    inst->words()[5] = ul_corner_id;
+    inst->words()[6] = upper_edge_id;
+    inst->words()[7] = ur_corner_id;
+    inst->words()[8] = payload_id;
+    return inst;
+}
+
 } // namespace spirv_rewriter
