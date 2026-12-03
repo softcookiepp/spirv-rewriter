@@ -5317,6 +5317,101 @@ make_ext_inst_with_forward_refs_khr(Module& module, uint32_t result_type_id,
 std::unique_ptr<Instruction>
 make_demote_to_helper_invocation_ext(Module& module);
 
+// ── Extension: INTEL (IntegerFunctions2) ───────────────────────────
+std::unique_ptr<Instruction>
+make_u_count_leading_zeros_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_u_count_trailing_zeros_inTEL(Module& module, uint32_t result_type_id,
+                                  uint32_t operand_id);
+std::unique_ptr<Instruction>
+make_i_add_sat_inTEL(Module& module, uint32_t result_type_id,
+                     uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_u_add_sat_inTEL(Module& module, uint32_t result_type_id,
+                     uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_i_sub_sat_inTEL(Module& module, uint32_t result_type_id,
+                     uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_u_sub_sat_inTEL(Module& module, uint32_t result_type_id,
+                     uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_i_average_inTEL(Module& module, uint32_t result_type_id,
+                     uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_u_average_inTEL(Module& module, uint32_t result_type_id,
+                     uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_i_average_rounded_inTEL(Module& module, uint32_t result_type_id,
+                             uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_u_average_rounded_inTEL(Module& module, uint32_t result_type_id,
+                             uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_abs_i_sub_inTEL(Module& module, uint32_t result_type_id,
+                     uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_abs_u_sub_inTEL(Module& module, uint32_t result_type_id,
+                     uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_i_mul_32x16_inTEL(Module& module, uint32_t result_type_id,
+                       uint32_t operand1_id, uint32_t operand2_id);
+std::unique_ptr<Instruction>
+make_u_mul_32x16_inTEL(Module& module, uint32_t result_type_id,
+                       uint32_t operand1_id, uint32_t operand2_id);
+
+// ── Extension: INTEL (BFloat16Conversion) ──────────────────────────
+std::unique_ptr<Instruction>
+make_convert_f_to_bf16_inTEL(Module& module, uint32_t result_type_id,
+                             uint32_t float_value_id);
+std::unique_ptr<Instruction>
+make_convert_bf16_to_f_inTEL(Module& module, uint32_t result_type_id,
+                             uint32_t bf16_value_id);
+
+// ── Extension: INTEL (FunctionPointers) ────────────────────────────
+std::unique_ptr<Instruction>
+make_constant_function_pointer_inTEL(Module& module, uint32_t result_type_id,
+                                     uint32_t function_id);
+std::unique_ptr<Instruction>
+make_function_pointer_call_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t function_id, uint32_t operand_id);
+
+// ── Extension: INTEL (MaskedGatherScatter) ─────────────────────────
+std::unique_ptr<Instruction>
+make_masked_gather_inTEL(Module& module, uint32_t result_type_id,
+                         uint32_t ptr_vector_id, uint32_t alignment_id,
+                         uint32_t mask_id, uint32_t fill_empty_id);
+std::unique_ptr<Instruction>
+make_masked_scatter_inTEL(Module& module, uint32_t input_vector_id,
+                          uint32_t ptr_vector_id, uint32_t alignment_id,
+                          uint32_t mask_id);
+
+// ── Extension: INTEL (VariableLengthArray) ─────────────────────────
+std::unique_ptr<Instruction>
+make_variable_length_array_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t length_id);
+std::unique_ptr<Instruction>
+make_save_memory_inTEL(Module& module, uint32_t ptr_id);
+std::unique_ptr<Instruction>
+make_restore_memory_inTEL(Module& module);
+
+// ── Extension: INTEL (SubgroupShuffle) ─────────────────────────────
+std::unique_ptr<Instruction>
+make_subgroup_shuffle_inTEL(Module& module, uint32_t result_type_id,
+                            uint32_t data_id, uint32_t invocation_id);
+std::unique_ptr<Instruction>
+make_subgroup_shuffle_down_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t current_id, uint32_t next_id,
+                                 uint32_t delta_id);
+std::unique_ptr<Instruction>
+make_subgroup_shuffle_up_inTEL(Module& module, uint32_t result_type_id,
+                               uint32_t previous_id, uint32_t current_id,
+                               uint32_t delta_id);
+std::unique_ptr<Instruction>
+make_subgroup_shuffle_xor_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t data_id, uint32_t value_id);
+
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_INSTRUCTION_HPP

@@ -9231,4 +9231,269 @@ make_demote_to_helper_invocation_ext(Module& module)
     return make_instruction(module, wc, spv::Op::OpDemoteToHelperInvocation);
 }
 
+// ── Extension: INTEL (IntegerFunctions2) ────────────────────────────
+// Binary ops: [wc, result_type, result, op1, op2]
+// Count ops (leading/trailing zeros): [wc, result_type, result, operand]
+
+/**
+ * @brief Helper for 4-operand INTEL integer ops (IAddSat, ISubSat, IAverage, etc.).
+ * Layout: [wc, result_type, result, operand1, operand2]
+ */
+static std::unique_ptr<Instruction>
+make_intel_int_binary(Module& module, spv::Op opcode,
+                      uint32_t result_type_id, uint32_t operand1_id,
+                      uint32_t operand2_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand1_id;
+    inst->words()[4] = operand2_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+/**
+ * @brief Helper for 3-operand INTEL count ops.
+ * Layout: [wc, result_type, result, operand]
+ */
+static std::unique_ptr<Instruction>
+make_intel_int_unary(Module& module, spv::Op opcode,
+                     uint32_t result_type_id, uint32_t operand_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, opcode);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_u_count_leading_zeros_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t operand_id)
+{
+    return make_intel_int_unary(module, spv::Op::OpUCountLeadingZerosINTEL,
+                                result_type_id, operand_id);
+}
+
+std::unique_ptr<Instruction>
+make_u_count_trailing_zeros_inTEL(Module& module, uint32_t result_type_id,
+                                  uint32_t operand_id)
+{
+    return make_intel_int_unary(module, spv::Op::OpUCountTrailingZerosINTEL,
+                                result_type_id, operand_id);
+}
+
+#define INTEL_INT_BINARY(name, opcode) \
+std::unique_ptr<Instruction> \
+make_ ## name(Module& module, uint32_t result_type_id, \
+              uint32_t operand1_id, uint32_t operand2_id) \
+{ \
+    return make_intel_int_binary(module, spv::Op::Op ## opcode, \
+        result_type_id, operand1_id, operand2_id); \
+}
+
+INTEL_INT_BINARY(i_add_sat_inTEL, IAddSatINTEL)
+INTEL_INT_BINARY(u_add_sat_inTEL, UAddSatINTEL)
+INTEL_INT_BINARY(i_sub_sat_inTEL, ISubSatINTEL)
+INTEL_INT_BINARY(u_sub_sat_inTEL, USubSatINTEL)
+INTEL_INT_BINARY(i_average_inTEL, IAverageINTEL)
+INTEL_INT_BINARY(u_average_inTEL, UAverageINTEL)
+INTEL_INT_BINARY(i_average_rounded_inTEL, IAverageRoundedINTEL)
+INTEL_INT_BINARY(u_average_rounded_inTEL, UAverageRoundedINTEL)
+INTEL_INT_BINARY(abs_i_sub_inTEL, AbsISubINTEL)
+INTEL_INT_BINARY(abs_u_sub_inTEL, AbsUSubINTEL)
+INTEL_INT_BINARY(i_mul_32x16_inTEL, IMul32x16INTEL)
+INTEL_INT_BINARY(u_mul_32x16_inTEL, UMul32x16INTEL)
+
+#undef INTEL_INT_BINARY
+
+// ── Extension: INTEL (BFloat16Conversion) ───────────────────────────
+
+std::unique_ptr<Instruction>
+make_convert_f_to_bf16_inTEL(Module& module, uint32_t result_type_id,
+                             uint32_t float_value_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertFToBF16INTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = float_value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_convert_bf16_to_f_inTEL(Module& module, uint32_t result_type_id,
+                             uint32_t bf16_value_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConvertBF16ToFINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = bf16_value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: INTEL (FunctionPointers) ─────────────────────────────
+
+std::unique_ptr<Instruction>
+make_constant_function_pointer_inTEL(Module& module, uint32_t result_type_id,
+                                     uint32_t function_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpConstantFunctionPointerINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = function_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_function_pointer_call_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t function_id, uint32_t operand_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpFunctionPointerCallINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = function_id;
+    inst->words()[4] = operand_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+// ── Extension: INTEL (MaskedGatherScatter) ──────────────────────────
+
+std::unique_ptr<Instruction>
+make_masked_gather_inTEL(Module& module, uint32_t result_type_id,
+                         uint32_t ptr_vector_id, uint32_t alignment_id,
+                         uint32_t mask_id, uint32_t fill_empty_id)
+{
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpMaskedGatherINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = ptr_vector_id;
+    inst->words()[4] = alignment_id;
+    inst->words()[5] = mask_id;
+    inst->words()[6] = fill_empty_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_masked_scatter_inTEL(Module& module, uint32_t input_vector_id,
+                          uint32_t ptr_vector_id, uint32_t alignment_id,
+                          uint32_t mask_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpMaskedScatterINTEL);
+    inst->words()[1] = input_vector_id;
+    inst->words()[2] = ptr_vector_id;
+    inst->words()[3] = alignment_id;
+    inst->words()[4] = mask_id;
+    return inst;
+}
+
+// ── Extension: INTEL (VariableLengthArray) ──────────────────────────
+
+std::unique_ptr<Instruction>
+make_variable_length_array_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t length_id)
+{
+    constexpr uint16_t wc = 4;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpVariableLengthArrayINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = length_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_save_memory_inTEL(Module& module, uint32_t ptr_id)
+{
+    constexpr uint16_t wc = 2;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSaveMemoryINTEL);
+    inst->words()[1] = ptr_id;
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_restore_memory_inTEL(Module& module)
+{
+    constexpr uint16_t wc = 1;
+    return make_instruction(module, wc, spv::Op::OpRestoreMemoryINTEL);
+}
+
+// ── Extension: INTEL (SubgroupShuffle) ──────────────────────────────
+
+std::unique_ptr<Instruction>
+make_subgroup_shuffle_inTEL(Module& module, uint32_t result_type_id,
+                            uint32_t data_id, uint32_t invocation_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupShuffleINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = data_id;
+    inst->words()[4] = invocation_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_shuffle_down_inTEL(Module& module, uint32_t result_type_id,
+                                 uint32_t current_id, uint32_t next_id,
+                                 uint32_t delta_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupShuffleDownINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = current_id;
+    inst->words()[4] = next_id;
+    inst->words()[5] = delta_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_shuffle_up_inTEL(Module& module, uint32_t result_type_id,
+                               uint32_t previous_id, uint32_t current_id,
+                               uint32_t delta_id)
+{
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupShuffleUpINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = previous_id;
+    inst->words()[4] = current_id;
+    inst->words()[5] = delta_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
+std::unique_ptr<Instruction>
+make_subgroup_shuffle_xor_inTEL(Module& module, uint32_t result_type_id,
+                                uint32_t data_id, uint32_t value_id)
+{
+    constexpr uint16_t wc = 5;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpSubgroupShuffleXorINTEL);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = data_id;
+    inst->words()[4] = value_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
+
 } // namespace spirv_rewriter
