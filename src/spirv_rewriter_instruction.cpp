@@ -29,6 +29,20 @@ namespace spirv_rewriter {
 
 // ── Helpers ────────────────────────────────────────────────────────
 
+// Forward declarations for file-local helpers used later in this file.
+static std::unique_ptr<Instruction>
+make_atomic_compare_exchange_impl(Module& module, spv::Op opcode,
+                                  uint32_t result_type_id, uint32_t target_id,
+                                  uint32_t equal_scope_id,
+                                  uint32_t unequal_scope_id,
+                                  uint32_t equal_semantics_id,
+                                  uint32_t unequal_semantics_id,
+                                  uint32_t value_id, uint32_t mask_id);
+static std::unique_ptr<Instruction>
+make_gnu_unary_op(Module& module, spv::Op opcode,
+                  uint32_t result_type_id, spv::GroupOperation group_op,
+                  uint32_t operand_id);
+
 std::unique_ptr<Instruction> make_instruction(Module& module,
     uint16_t word_count, spv::Op opcode)
 {
@@ -1970,16 +1984,25 @@ make_atomic_exchange(Module& module, uint32_t result_type_id,
     return inst;
 }
 
-std::unique_ptr<Instruction>
-make_atomic_compare_exchange(
-    Module& module, uint32_t result_type_id, uint32_t target_id,
-    uint32_t equal_scope_id, uint32_t unequal_scope_id,
-    uint32_t equal_semantics_id, uint32_t unequal_semantics_id,
-    uint32_t value_id, uint32_t mask_id)
+// ── Atomic compare_exchange helper ─────────────────────────────────
+// Consolidated helper for OpAtomicCompareExchange and
+// OpAtomicCompareExchangeWeak — both share identical layout:
+// [wc+opcode, result_id, result_type, target,
+//  equal_scope, unequal_scope, equal_semantics, unequal_semantics,
+//  value, mask]
+
+static std::unique_ptr<Instruction>
+make_atomic_compare_exchange_impl(Module& module, spv::Op opcode,
+                                  uint32_t result_type_id, uint32_t target_id,
+                                  uint32_t equal_scope_id,
+                                  uint32_t unequal_scope_id,
+                                  uint32_t equal_semantics_id,
+                                  uint32_t unequal_semantics_id,
+                                  uint32_t value_id, uint32_t mask_id)
 {
     constexpr uint16_t wc = 10;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicCompareExchange);
+        make_instruction(module, wc, opcode);
     inst->words()[2] = result_type_id;
     inst->words()[3] = target_id;
     inst->words()[4] = equal_scope_id;
@@ -1993,25 +2016,29 @@ make_atomic_compare_exchange(
 }
 
 std::unique_ptr<Instruction>
+make_atomic_compare_exchange(
+    Module& module, uint32_t result_type_id, uint32_t target_id,
+    uint32_t equal_scope_id, uint32_t unequal_scope_id,
+    uint32_t equal_semantics_id, uint32_t unequal_semantics_id,
+    uint32_t value_id, uint32_t mask_id)
+{
+    return make_atomic_compare_exchange_impl(module,
+        spv::Op::OpAtomicCompareExchange,
+        result_type_id, target_id, equal_scope_id, unequal_scope_id,
+        equal_semantics_id, unequal_semantics_id, value_id, mask_id);
+}
+
+std::unique_ptr<Instruction>
 make_atomic_compare_exchange_weak(
     Module& module, uint32_t result_type_id, uint32_t target_id,
     uint32_t equal_scope_id, uint32_t unequal_scope_id,
     uint32_t equal_semantics_id, uint32_t unequal_semantics_id,
     uint32_t value_id, uint32_t mask_id)
 {
-    constexpr uint16_t wc = 10;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpAtomicCompareExchangeWeak);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = target_id;
-    inst->words()[4] = equal_scope_id;
-    inst->words()[5] = unequal_scope_id;
-    inst->words()[6] = equal_semantics_id;
-    inst->words()[7] = unequal_semantics_id;
-    inst->words()[8] = value_id;
-    inst->words()[9] = mask_id;
-    inst->set_type_id(result_type_id);
-    return inst;
+    return make_atomic_compare_exchange_impl(module,
+        spv::Op::OpAtomicCompareExchangeWeak,
+        result_type_id, target_id, equal_scope_id, unequal_scope_id,
+        equal_semantics_id, unequal_semantics_id, value_id, mask_id);
 }
 
 std::unique_ptr<Instruction>
@@ -2236,12 +2263,8 @@ make_group_non_uniform_reduce(Module& module, uint32_t result_type_id,
                               spv::GroupOperation group_op,
                               uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc,
-        static_cast<spv::Op>(329));
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, static_cast<spv::Op>(329),
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
@@ -2249,12 +2272,8 @@ make_group_non_uniform_inclusive_scan(Module& module, uint32_t result_type_id,
                                       spv::GroupOperation group_op,
                                       uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc,
-        static_cast<spv::Op>(330));
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, static_cast<spv::Op>(330),
+        result_type_id, group_op, operand_id);
 }
 
 std::unique_ptr<Instruction>
@@ -2262,12 +2281,8 @@ make_group_non_uniform_exclusive_scan(Module& module, uint32_t result_type_id,
                                       spv::GroupOperation group_op,
                                       uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst = make_instruction(module, wc,
-        static_cast<spv::Op>(331));
-    inst->words()[2] = static_cast<uint32_t>(group_op);
-    inst->words()[3] = operand_id;
-    return inst;
+    return make_gnu_unary_op(module, static_cast<spv::Op>(331),
+        result_type_id, group_op, operand_id);
 }
 
 // ── Group Non-Uniform shuffle ──────────────────────────────────────
