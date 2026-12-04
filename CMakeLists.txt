@@ -45,6 +45,17 @@ if(SPIRV_REWRITER_BUILD_TESTS)
     add_subdirectory(${GOOGLETEST_DIR} ${CMAKE_BINARY_DIR}/third_party/googletest-build EXCLUDE_FROM_ALL)
 endif()
 
+# Tart: GPU runtime for validation tests (static lib, C++17)
+# Requires Vulkan + system glslang + SPIRV-Tools
+set(TART_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/tart)
+set(TART_ENABLE_SHADER_COMPILERS ON CACHE BOOL "" FORCE)
+set(TART_USE_SYSTEM_GLSLANG ON CACHE BOOL "" FORCE)
+set(TART_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+set(TART_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(TART_ENABLE_VALIDATION_LAYERS OFF CACHE BOOL "" FORCE)
+set(TART_ENABLE_PROFILING OFF CACHE BOOL "" FORCE)
+add_subdirectory(${TART_DIR} ${CMAKE_BINARY_DIR}/third_party/tart-build)
+
 # ── Library target ───────────────────────────────────────────────────────
 add_library(spirv-rewriter STATIC
     src/spirv_rewriter.cpp
@@ -87,16 +98,19 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         tests/test_instruction_builders_extended.cpp
         tests/test_capabilities.cpp
         tests/test_functions.cpp
+        tests/test_runtime_validation.cpp
     )
 
     target_link_libraries(test-spirv-rewriter
         PRIVATE
             spirv-rewriter
             GTest::gtest_main
+            tart
     )
 
     target_include_directories(test-spirv-rewriter PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${TART_DIR}/include
     )
 
     # Provide the SPIRV-Tools fuzzer corpus path as a preprocessor define.
