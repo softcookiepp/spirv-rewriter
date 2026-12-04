@@ -86,6 +86,7 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         tests/test_instruction_builders.cpp
         tests/test_instruction_builders_extended.cpp
         tests/test_capabilities.cpp
+        tests/test_functions.cpp
     )
 
     target_link_libraries(test-spirv-rewriter

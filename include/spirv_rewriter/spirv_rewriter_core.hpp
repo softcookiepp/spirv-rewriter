@@ -139,6 +139,58 @@ private:
     std::vector<Operand> operands_;
 };
 
+// ── Function / Block Abstractions ──────────────────────────────────────
+
+/**
+ * @brief Information about an OpFunction instruction.
+ */
+struct FunctionInfo {
+    /// Result ID of the OpFunction instruction.
+    uint32_t id = 0;
+
+    /// Type ID returned by the function (word[1] of OpFunction).
+    uint32_t return_type_id = 0;
+
+    /// OpTypeFunction result ID (word[2] of OpFunction).
+    uint32_t type_id = 0;
+
+    /// Function control flags (word[3] of OpFunction).
+    uint32_t function_control = 0;
+
+    /// Index into Module::instructions() of the OpFunction instruction.
+    size_t begin_instr = size_t(-1);
+
+    /// Index into Module::instructions() of the OpFunctionEnd instruction.
+    size_t end_instr = size_t(-1);
+
+    /// Result IDs of OpFunctionParameter instructions within the function.
+    std::vector<uint32_t> parameter_ids;
+};
+
+/**
+ * @brief A basic block within a function.
+ *
+ * A basic block starts at an OpLabel and extends to the next
+ * OpLabel or terminator (OpBranch, OpBranchConditional, OpReturn,
+ * OpReturnValue, OpSwitch, OpKill, OpUnreachable).
+ */
+struct BasicBlock {
+    /// Result ID of the OpLabel instruction (0 if unnamed).
+    uint32_t label_id = 0;
+
+    /// Index into Module::instructions() of the OpLabel instruction.
+    size_t label_instr = size_t(-1);
+
+    /// Index of the last instruction in the block.
+    size_t end_instr = size_t(-1);
+
+    /// Block IDs that can reach this block (predecessors).
+    std::vector<uint32_t> predecessors;
+
+    /// Block IDs reachable from this block (successors).
+    std::vector<uint32_t> successors;
+};
+
 // ── Module ───────────────────────────────────────────────────────────────
 
 /**
@@ -359,6 +411,33 @@ public:
      */
     void remap_id_references(Instruction& inst, uint32_t old_id,
                              uint32_t new_id) noexcept;
+
+    // ── Functions ────────────────────────────────────────────────────
+
+    /**
+     * @brief Find all functions in the module.
+     * @return Vector of FunctionInfo for each OpFunction...OpFunctionEnd pair.
+     */
+    std::vector<FunctionInfo> functions() const noexcept;
+
+    /**
+     * @brief Find the OpFunction instruction by result ID.
+     * @param id SPIR-V ID of the function.
+     * @return shared_ptr to the OpFunction instruction, or empty if not found.
+     */
+    std::shared_ptr<Instruction> find_function(uint32_t id) noexcept;
+
+    /**
+     * @brief Find the OpFunction instruction by result ID (const).
+     */
+    std::shared_ptr<const Instruction> find_function(uint32_t id) const noexcept;
+
+    /**
+     * @brief Find all basic blocks in a function.
+     * @param function_id SPIR-V ID of the OpFunction.
+     * @return Vector of BasicBlock for each block in the function.
+     */
+    std::vector<BasicBlock> blocks(uint32_t function_id) const noexcept;
 
     // ── Instruction mutation ─────────────────────────────────────
 

@@ -21,6 +21,7 @@
 // SOFTWARE.
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 
 #include "spirv_rewriter/spirv_rewriter.hpp"
@@ -699,6 +700,11 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
     // Use SpirvTools::Parse() with std::function callbacks
     spvtools::SpirvTools spirv(SPV_ENV_UNIVERSAL_1_6);
 
+    spv_diagnostic diagnostic = nullptr;
+    std::string diag_msg;
+    spirv.SetMessageConsumer([&diag_msg](spv_message_level_t, const char*,
+        const spv_position_t&, const char* msg) { diag_msg += msg; });
+
     const bool result = spirv.Parse(words_vec,
         // Header parser callback
         [&module](spv_endianness_t, const spv_parsed_header_t& hdr) -> spv_result_t {
@@ -748,7 +754,10 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
         });
 
     if (!result) {
-        throw std::runtime_error("Failed to parse SPIR-V");
+        std::string msg = diagnostic ? diagnostic->error :
+                          !diag_msg.empty() ? diag_msg : "Failed to parse SPIR-V";
+        if (diagnostic) spvDiagnosticDestroy(diagnostic);
+        throw std::runtime_error(msg);
     }
 
     return module;
@@ -932,6 +941,226 @@ void Module::replace_operand(Instruction& inst, const size_t operand_index,
 
     const uint32_t offset = ops[operand_index].offset;
     inst.mutable_words()[offset] = value;
+}
+
+// ── Functions ────────────────────────────────────────────────────────
+
+std::vector<FunctionInfo> Module::functions() const noexcept
+{
+    std::vector<FunctionInfo> result;
+
+    for (size_t i = 0; i < instructions_.size(); ++i) {
+        if (instructions_[i]->opcode() != spv::Op::OpFunction) continue;
+
+        const Instruction* inst = instructions_[i].get();
+        const auto& words = inst->words();
+        if (words.size() < 5) continue; // OpFunction needs wc=5 minimum
+
+        FunctionInfo fn;
+        fn.id = inst->result_id();
+        fn.return_type_id = words[1];
+        fn.type_id = words[4];
+        fn.function_control = words[3];
+        fn.begin_instr = i;
+
+        // Find matching OpFunctionEnd
+        size_t end_idx = size_t(-1);
+        for (size_t j = i + 1; j < instructions_.size(); ++j) {
+            if (instructions_[j]->opcode() == spv::Op::OpFunctionEnd) {
+                end_idx = j;
+                break;
+            }
+        }
+        if (end_idx == size_t(-1)) continue;
+        fn.end_instr = end_idx;
+
+        // Collect parameter IDs by scanning for OpFunctionParameter
+        for (size_t k = i + 1; k < end_idx; ++k) {
+            if (instructions_[k]->opcode() == spv::Op::OpFunctionParameter) {
+                const auto& param_words = instructions_[k]->words();
+                if (param_words.size() >= 3) {
+                    fn.parameter_ids.push_back(param_words[2]);
+                }
+            }
+        }
+
+        result.push_back(std::move(fn));
+    }
+
+    return result;
+}
+
+std::shared_ptr<Instruction> Module::find_function(uint32_t id) noexcept
+{
+    for (std::unique_ptr<Instruction>& inst : instructions_) {
+        if (inst->opcode() == spv::Op::OpFunction && inst->result_id() == id) {
+            return std::shared_ptr<Instruction>(inst.get(),
+                [](Instruction*) {});
+        }
+    }
+    return nullptr;
+}
+
+std::shared_ptr<const Instruction> Module::find_function(uint32_t id) const noexcept
+{
+    for (const std::unique_ptr<Instruction>& inst : instructions_) {
+        if (inst->opcode() == spv::Op::OpFunction && inst->result_id() == id) {
+            return std::shared_ptr<const Instruction>(inst.get(),
+                [](Instruction*) {});
+        }
+    }
+    return nullptr;
+}
+
+// ── Blocks ───────────────────────────────────────────────────────────
+
+namespace {
+
+// Set of terminator opcodes that end a basic block.
+constexpr std::array<spv::Op, 7> kBlockTerminators = {
+    spv::Op::OpBranch,
+    spv::Op::OpBranchConditional,
+    spv::Op::OpReturn,
+    spv::Op::OpReturnValue,
+    spv::Op::OpSwitch,
+    spv::Op::OpKill,
+    spv::Op::OpUnreachable
+};
+
+bool is_block_terminator(spv::Op op) noexcept
+{
+    for (spv::Op term : kBlockTerminators) {
+        if (op == term) return true;
+    }
+    return false;
+}
+
+} // namespace
+
+std::vector<BasicBlock> Module::blocks(uint32_t function_id) const noexcept
+{
+    // Find the function's begin and end indices.
+    const FunctionInfo* fn_info = nullptr;
+    for (const FunctionInfo& fn : functions()) {
+        if (fn.id == function_id) {
+            fn_info = &fn;
+            break;
+        }
+    }
+    if (!fn_info) return {};
+
+    std::vector<BasicBlock> result;
+    size_t start = fn_info->begin_instr + 1; // skip OpFunction
+    size_t end = fn_info->end_instr;         // OpFunctionEnd is excluded
+
+    // Scan for OpLabel instructions and build blocks.
+    size_t block_start = start;
+    uint32_t block_label_id = 0;
+
+    for (size_t i = start; i < end; ++i) {
+        spv::Op op = static_cast<spv::Op>(instructions_[i]->opcode());
+
+        if (op == spv::Op::OpLabel) {
+            // Finalize previous block if any.
+            if (block_start != i && block_label_id != 0) {
+                BasicBlock blk;
+                blk.label_id = block_label_id;
+                blk.label_instr = block_start - 1; // OpLabel is at block_start - 1
+                blk.end_instr = i - 1;
+                result.push_back(std::move(blk));
+            }
+
+            // Start new block.
+            block_start = i + 1;
+            block_label_id = instructions_[i]->result_id();
+        } else if (is_block_terminator(op)) {
+            // End current block.
+            if (block_label_id != 0) {
+                BasicBlock blk;
+                blk.label_id = block_label_id;
+                blk.label_instr = block_start - 1;
+                blk.end_instr = i;
+                result.push_back(std::move(blk));
+                block_label_id = 0;
+                block_start = i + 1;
+            }
+        }
+    }
+
+    // Finalize last block if any.
+    if (block_label_id != 0) {
+        BasicBlock blk;
+        blk.label_id = block_label_id;
+        blk.label_instr = block_start - 1;
+        blk.end_instr = end - 1;
+        result.push_back(std::move(blk));
+    }
+
+    // Build predecessor/successor edges.
+    for (size_t i = 0; i < result.size(); ++i) {
+        BasicBlock& blk = result[i];
+
+        // Scan instructions from blk.end_instr + 1 to find next OpLabel
+        // or terminator, and record successors/predecessors.
+        for (size_t j = blk.end_instr + 1; j < end; ++j) {
+            spv::Op op = static_cast<spv::Op>(instructions_[j]->opcode());
+            if (op == spv::Op::OpLabel) {
+                blk.successors.push_back(result[j - start].label_id);
+                if (static_cast<size_t>(j - start) < result.size()) {
+                    result[j - start].predecessors.push_back(blk.label_id);
+                }
+                break;
+            } else if (is_block_terminator(op)) {
+                // Record successor based on branch target.
+                const auto& words = instructions_[j]->words();
+                if (op == spv::Op::OpBranch) {
+                    // OpBranch <label> — wc=2
+                    if (words.size() >= 2) {
+                        blk.successors.push_back(words[1]);
+                        for (BasicBlock& other : result) {
+                            if (other.label_id == words[1]) {
+                                other.predecessors.push_back(blk.label_id);
+                            }
+                        }
+                    }
+                } else if (op == spv::Op::OpBranchConditional) {
+                    // OpBranchConditional <cond> <true_label> <false_label> — wc=4
+                    if (words.size() >= 4) {
+                        blk.successors.push_back(words[2]);
+                        blk.successors.push_back(words[3]);
+                        for (BasicBlock& other : result) {
+                            if (other.label_id == words[2] || other.label_id == words[3]) {
+                                other.predecessors.push_back(blk.label_id);
+                            }
+                        }
+                    }
+                } else if (op == spv::Op::OpReturn || op == spv::Op::OpReturnValue) {
+                    // No successors (function exit).
+                } else if (op == spv::Op::OpSwitch) {
+                    // OpSwitch <selector> <default_label> [case <val> <label> ...] — wc >= 4
+                    if (words.size() >= 4) {
+                        blk.successors.push_back(words[2]);
+                        for (size_t w = 4; w + 1 < words.size(); w += 2) {
+                            blk.successors.push_back(words[w + 1]);
+                        }
+                        for (BasicBlock& other : result) {
+                            for (size_t w = 2; w + 1 < words.size(); w += 2) {
+                                if (other.label_id == words[w + 1]) {
+                                    other.predecessors.push_back(blk.label_id);
+                                }
+                            }
+                            if (other.label_id == words[2]) {
+                                other.predecessors.push_back(blk.label_id);
+                            }
+                        }
+                    }
+                }
+                // OpKill, OpUnreachable, OpLaunchKernel have no successors.
+            }
+        }
+    }
+
+    return result;
 }
 
 // ── find_all ──────────────────────────────────────────────────────────

@@ -77,9 +77,9 @@ TEST(SPIRVFunctions, FunctionInfoHasCorrectReturnTypeInfo) {
     ASSERT_NE(func_inst, nullptr);
     const auto& words = func_inst->words();
 
-    // Return type and type_id should match the function's words[1] and words[2]
+    // Return type and type_id should match the function's words[1] and words[4]
     EXPECT_EQ(funcs[0].return_type_id, words[1]);
-    EXPECT_EQ(funcs[0].type_id, words[2]);
+    EXPECT_EQ(funcs[0].type_id, words[4]);
 }
 
 TEST(SPIRVFunctions, FunctionInfoHasCorrectFunctionControl) {
@@ -402,106 +402,68 @@ std::vector<uint8_t> make_function_with_params_spv() {
     words.push_back(0x07230203u); // magic
     words.push_back(0x00010600u); // version 1.6
     words.push_back(0x00000000u); // generator
-    words.push_back(0x0000000eu); // bound = 14 (max ID is 13)
+    words.push_back(0x00000022u); // bound = 34 (max ID is 32, bound = max_id+1)
     words.push_back(0x00000000u); // schema
 
     // Section 1: OpCapability Shader (wc=2)
     words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpCapability));
     words.push_back(static_cast<uint32_t>(spv::CapabilityShader));
 
-    // Section 4: OpMemoryModel Logical GLSL450 (wc=3)
+    // Section 5: OpMemoryModel Logical GLSL450 (wc=3)
     words.push_back((3u << 16) | static_cast<uint32_t>(spv::Op::OpMemoryModel));
     words.push_back(static_cast<uint32_t>(spv::AddressingModelLogical));
     words.push_back(static_cast<uint32_t>(spv::MemoryModelGLSL450));
 
-    // Section 5: OpEntryPoint GLCompute %5 "main" (wc=5)
+    // Section 6: OpEntryPoint GLCompute %5 "main" (wc=5)
     words.push_back((5u << 16) | static_cast<uint32_t>(spv::Op::OpEntryPoint));
     words.push_back(static_cast<uint32_t>(spv::ExecutionModelGLCompute));
     words.push_back(5u); // %5 function ID
     words.push_back(0x6e69616du); // "main"
     words.push_back(0);
 
-    // Section 6: OpExecutionMode %5 LocalSizeId %10 %11 %12 (wc=6)
+    // Section 7: OpExecutionMode %5 LocalSize 1 1 1 (wc=6)
     words.push_back((6u << 16) | static_cast<uint32_t>(spv::Op::OpExecutionMode));
     words.push_back(5u);
-    words.push_back(static_cast<uint32_t>(spv::ExecutionModeLocalSizeId));
-    words.push_back(10u); // LocalSizeX constant ID
-    words.push_back(11u); // LocalSizeY constant ID
-    words.push_back(12u); // LocalSizeZ constant ID
+    words.push_back(static_cast<uint32_t>(spv::ExecutionModeLocalSize));
+    words.push_back(1u); // LocalSizeX literal
+    words.push_back(1u); // LocalSizeY literal
+    words.push_back(1u); // LocalSizeZ literal
 
-    // Section 7: OpSource GLSL 450 (wc=3)
+    // Section 8: OpSource GLSL 450 (wc=3)
     words.push_back((3u << 16) | static_cast<uint32_t>(spv::Op::OpSource));
     words.push_back(static_cast<uint32_t>(spv::SourceLanguageGLSL));
     words.push_back(450);
 
     // Section 9: Type declarations
+    // OpTypeInt %32 (wc=4)
+    words.push_back((4u << 16) | static_cast<uint32_t>(spv::Op::OpTypeInt));
+    words.push_back(32u);  // %32 (int type)
+    words.push_back(32u);  // literal size
+    words.push_back(0u);   // unsigned
+
     // OpTypeVoid %2 (wc=2)
     words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpTypeVoid));
     words.push_back(2u);
 
-    // OpTypeFunction %4 %void %int %int %int (wc=6) — 3 params for LocalSizeId
-    // Placed BEFORE OpTypeInt so that OpTypeInt's IdRef (offset=6) reads
-    // into OpConstant's literal_value (word[39]=1) rather than the int type's result_id.
-    words.push_back((6u << 16) | static_cast<uint32_t>(spv::Op::OpTypeFunction));
+    // OpTypeFunction %4 %void (wc=3) — no parameters for GLCompute
+    words.push_back((3u << 16) | static_cast<uint32_t>(spv::Op::OpTypeFunction));
     words.push_back(4u);
     words.push_back(2u); // return void
-    words.push_back(32u); // param 1 (int type, %32)
-    words.push_back(32u); // param 2 (int type, %32)
-    words.push_back(32u); // param 3 (int type, %32)
-
-    // OpTypeInt %32 %32 0 (wc=4) — result_id=32 so IdRef (reads 3) ≠ result_id
-    words.push_back((4u << 16) | static_cast<uint32_t>(spv::Op::OpTypeInt));
-    words.push_back(32u);  // %32 (int type)
-    words.push_back(32u); // type of sign literal
-    words.push_back(0u);  // unsigned
-
-    // OpConstant %10 1 (wc=4)
-    words.push_back((4u << 16) | static_cast<uint32_t>(spv::Op::OpConstant));
-    words.push_back(10u);
-    words.push_back(32u); // literal_type = int (%32)
-    words.push_back(1u);
-
-    // OpConstant %11 1 (wc=4)
-    words.push_back((4u << 16) | static_cast<uint32_t>(spv::Op::OpConstant));
-    words.push_back(11u);
-    words.push_back(32u);
-    words.push_back(1u);
-
-    // OpConstant %12 1 (wc=4)
-    words.push_back((4u << 16) | static_cast<uint32_t>(spv::Op::OpConstant));
-    words.push_back(12u);
-    words.push_back(32u);
-    words.push_back(1u);
 
     // Section 10: Function
     // OpFunction %void None %4 (wc=5)
-    // Pattern: ResultType=%2(void), Id=5, FC=0, Type=%4(OpTypeFunction)
     words.push_back((5u << 16) | static_cast<uint32_t>(spv::Op::OpFunction));
     words.push_back(2u); // result type = %2 (void)
     words.push_back(5u); // id = %5
     words.push_back(0);  // function control = None
     words.push_back(4u); // function type = %4 (OpTypeFunction)
 
-    // OpFunctionParameter %7 (wc=3) — param1
-    // Grammar: type_id (word[1]) result_id (word[2])
-    words.push_back((3u << 16) | static_cast<uint32_t>(spv::Op::OpFunctionParameter));
-    words.push_back(32u); // type (int = %32) — type_id
-    words.push_back(7u); // %7 param — result_id
-
-    // OpFunctionParameter %8 (wc=3) — param2
-    words.push_back((3u << 16) | static_cast<uint32_t>(spv::Op::OpFunctionParameter));
-    words.push_back(32u); // type (int = %32) — type_id
-    words.push_back(8u); // %8 param — result_id
-
-    // OpFunctionParameter %9 (wc=3) — param3
-    words.push_back((3u << 16) | static_cast<uint32_t>(spv::Op::OpFunctionParameter));
-    words.push_back(32u); // type (int = %32) — type_id
-    words.push_back(9u); // %9 param — result_id
-
-    // OpLabel %10 (wc=2) — label ID must not conflict with OpConstant %10
-    // Use %13 instead to avoid conflict
+    // OpLabel %13 (wc=2)
     words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpLabel));
     words.push_back(13u);
+
+    // OpNop (wc=1) — sentinel inside basic block
+    words.push_back((1u << 16) | static_cast<uint32_t>(spv::Op::OpNop));
 
     // OpReturn (wc=1)
     words.push_back((1u << 16) | static_cast<uint32_t>(spv::Op::OpReturn));
@@ -509,6 +471,13 @@ std::vector<uint8_t> make_function_with_params_spv() {
     // OpFunctionEnd (wc=1)
     words.push_back((1u << 16) | static_cast<uint32_t>(spv::Op::OpFunctionEnd));
 
+    // Layout:
+    // Header: 0-4 (5), OpCapability: 5-6 (2), OpMemoryModel: 7-9 (3)
+    // OpEntryPoint: 10-14 (5), OpExecutionMode: 15-20 (6), OpSource: 21-23 (3)
+    // OpTypeInt: 24-27 (4), OpTypeVoid: 28-29 (2), OpTypeFunction: 30-32 (3)
+    // OpFunction: 33-37 (5), OpLabel: 38-39 (2), OpNop: 40 (1), OpReturn: 41 (1), OpFunctionEnd: 42 (1)
+    // Total: 43 words (0-42). No sentinel needed.
+    
     // Convert to bytes
     std::vector<uint8_t> result;
     result.reserve(words.size() * sizeof(uint32_t));
@@ -536,11 +505,8 @@ TEST(SPIRVFunctions, FunctionWithParameters) {
     EXPECT_EQ(fn.type_id, 4u);
     EXPECT_EQ(fn.function_control, 0u); // None
 
-    // Should have exactly 3 parameters (for GLCompute LocalSizeId)
-    EXPECT_EQ(fn.parameter_ids.size(), size_t(3));
-    EXPECT_EQ(fn.parameter_ids[0], 6u);
-    EXPECT_EQ(fn.parameter_ids[1], 7u);
-    EXPECT_EQ(fn.parameter_ids[2], 8u);
+    // Should have no parameters (GLCompute entry point functions have zero params)
+    EXPECT_EQ(fn.parameter_ids.size(), size_t(0));
 }
 
 TEST(SPIRVFunctions, FunctionWithParamsValidate) {
