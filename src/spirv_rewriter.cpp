@@ -21,7 +21,6 @@
 // SOFTWARE.
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 
 #include "spirv_rewriter/spirv_rewriter.hpp"
@@ -1016,42 +1015,103 @@ std::shared_ptr<const Instruction> Module::find_function(uint32_t id) const noex
 
 namespace {
 
-// Set of terminator opcodes that end a basic block.
-constexpr std::array<spv::Op, 7> kBlockTerminators = {
-    spv::Op::OpBranch,
-    spv::Op::OpBranchConditional,
-    spv::Op::OpReturn,
-    spv::Op::OpReturnValue,
-    spv::Op::OpSwitch,
-    spv::Op::OpKill,
-    spv::Op::OpUnreachable
-};
-
-bool is_block_terminator(spv::Op op) noexcept
+static bool is_block_terminator(spv::Op op) noexcept
 {
-    for (spv::Op term : kBlockTerminators) {
-        if (op == term) return true;
+    switch (op) {
+        case spv::Op::OpBranch:
+        case spv::Op::OpBranchConditional:
+        case spv::Op::OpReturn:
+        case spv::Op::OpReturnValue:
+        case spv::Op::OpSwitch:
+        case spv::Op::OpKill:
+        case spv::Op::OpUnreachable:
+            return true;
+        default:
+            return false;
     }
-    return false;
+}
+
+// Process a terminator instruction, adding predecessor edges to the
+// given blocks. The caller is responsible for adding successor IDs.
+static void add_predecessor_edges(spv::Op op,
+                                  const std::span<const uint32_t>& words,
+                                  uint32_t source_label,
+                                  std::vector<BasicBlock>& blocks) noexcept
+{
+    switch (op) {
+        case spv::Op::OpBranch:
+            if (words.size() >= 2) {
+                for (BasicBlock& blk : blocks) {
+                    if (blk.label_id == words[1]) {
+                        blk.predecessors.push_back(source_label);
+                        break;
+                    }
+                }
+            }
+            break;
+        case spv::Op::OpBranchConditional:
+            if (words.size() >= 4) {
+                for (BasicBlock& blk : blocks) {
+                    if (blk.label_id == words[2] || blk.label_id == words[3]) {
+                        blk.predecessors.push_back(source_label);
+                        break;
+                    }
+                }
+            }
+            break;
+        case spv::Op::OpSwitch:
+            if (words.size() >= 4) {
+                for (BasicBlock& blk : blocks) {
+                    for (size_t w = 2; w + 1 < words.size(); w += 2) {
+                        if (blk.label_id == words[w + 1]) {
+                            blk.predecessors.push_back(source_label);
+                            break;
+                        }
+                    }
+                    if (blk.label_id == words[2]) {
+                        blk.predecessors.push_back(source_label);
+                        break;
+                    }
+                }
+            }
+            break;
+        default:
+            // OpReturn, OpReturnValue, OpKill, OpUnreachable — no
+            // explicit successors.
+            break;
+    }
 }
 
 } // namespace
 
 std::vector<BasicBlock> Module::blocks(uint32_t function_id) const noexcept
 {
-    // Find the function's begin and end indices.
-    const FunctionInfo* fn_info = nullptr;
-    for (const FunctionInfo& fn : functions()) {
-        if (fn.id == function_id) {
-            fn_info = &fn;
+    std::shared_ptr<const Instruction> fn_inst = find_function(function_id);
+    if (!fn_inst) return {};
+
+    // Find this instruction's index to get begin_instr.
+    size_t begin_instr = size_t(-1);
+    for (size_t i = 0; i < instructions_.size(); ++i) {
+        if (instructions_[i].get() == fn_inst.get()) {
+            begin_instr = i;
             break;
         }
     }
-    if (!fn_info) return {};
+    if (begin_instr == size_t(-1)) return {};
+
+    // Find matching OpFunctionEnd.
+    size_t end_instr = size_t(-1);
+    for (size_t i = begin_instr + 1; i < instructions_.size(); ++i) {
+        if (instructions_[i]->opcode() == spv::Op::OpFunctionEnd) {
+            end_instr = i;
+            break;
+        }
+    }
+    if (end_instr == size_t(-1)) return {};
 
     std::vector<BasicBlock> result;
-    size_t start = fn_info->begin_instr + 1; // skip OpFunction
-    size_t end = fn_info->end_instr;         // OpFunctionEnd is excluded
+    size_t start = begin_instr + 1; // skip OpFunction
+    size_t end = end_instr;         // OpFunctionEnd excluded
 
     // Scan for OpLabel instructions and build blocks.
     size_t block_start = start;
@@ -1065,16 +1125,13 @@ std::vector<BasicBlock> Module::blocks(uint32_t function_id) const noexcept
             if (block_start != i && block_label_id != 0) {
                 BasicBlock blk;
                 blk.label_id = block_label_id;
-                blk.label_instr = block_start - 1; // OpLabel is at block_start - 1
+                blk.label_instr = block_start - 1;
                 blk.end_instr = i - 1;
                 result.push_back(std::move(blk));
             }
-
-            // Start new block.
             block_start = i + 1;
             block_label_id = instructions_[i]->result_id();
         } else if (is_block_terminator(op)) {
-            // End current block.
             if (block_label_id != 0) {
                 BasicBlock blk;
                 blk.label_id = block_label_id;
@@ -1096,71 +1153,58 @@ std::vector<BasicBlock> Module::blocks(uint32_t function_id) const noexcept
         result.push_back(std::move(blk));
     }
 
+    // Helper lambda: extract successor IDs from a terminator.
+    auto extract_successors = [](spv::Op op,
+                                  const std::span<const uint32_t>& words,
+                                  std::vector<uint32_t>& out) {
+        switch (op) {
+            case spv::Op::OpBranch:
+                if (words.size() >= 2) out.push_back(words[1]);
+                break;
+            case spv::Op::OpBranchConditional:
+                if (words.size() >= 4) {
+                    out.push_back(words[2]);
+                    out.push_back(words[3]);
+                }
+                break;
+            case spv::Op::OpSwitch:
+                if (words.size() >= 4) {
+                    out.push_back(words[2]);
+                    for (size_t w = 4; w + 1 < words.size(); w += 2)
+                        out.push_back(words[w + 1]);
+                }
+                break;
+            default:
+                break; // no explicit successors
+        }
+    };
+
     // Build predecessor/successor edges.
     for (size_t i = 0; i < result.size(); ++i) {
         BasicBlock& blk = result[i];
 
-        // 1. Process the terminator at blk.end_instr for explicit
-        // successors.
+        // 1. Process the block's own terminator for explicit successors.
         {
             spv::Op term_op = static_cast<spv::Op>(
                 instructions_[blk.end_instr]->opcode());
             const auto& words = instructions_[blk.end_instr]->words();
-            if (term_op == spv::Op::OpBranch) {
-                if (words.size() >= 2) {
-                    blk.successors.push_back(words[1]);
-                    for (BasicBlock& other : result) {
-                        if (other.label_id == words[1]) {
-                            other.predecessors.push_back(blk.label_id);
-                            break;
-                        }
-                    }
-                }
-            } else if (term_op == spv::Op::OpBranchConditional) {
-                if (words.size() >= 4) {
-                    blk.successors.push_back(words[2]);
-                    blk.successors.push_back(words[3]);
-                    for (BasicBlock& other : result) {
-                        if (other.label_id == words[2] ||
-                            other.label_id == words[3]) {
-                            other.predecessors.push_back(blk.label_id);
-                            break;
-                        }
-                    }
-                }
-            } else if (term_op == spv::Op::OpSwitch) {
-                if (words.size() >= 4) {
-                    blk.successors.push_back(words[2]);
-                    for (size_t w = 4; w + 1 < words.size(); w += 2) {
-                        blk.successors.push_back(words[w + 1]);
-                    }
-                    for (BasicBlock& other : result) {
-                        for (size_t w = 2; w + 1 < words.size(); w += 2) {
-                            if (other.label_id == words[w + 1]) {
-                                other.predecessors.push_back(blk.label_id);
-                                break;
-                            }
-                        }
-                        if (other.label_id == words[2]) {
-                            other.predecessors.push_back(blk.label_id);
-                            break;
-                        }
-                    }
-                }
-            }
-            // OpReturn, OpReturnValue, OpKill, OpUnreachable → no
-            // explicit successors.
+            std::vector<uint32_t> succs;
+            extract_successors(term_op, words, succs);
+            blk.successors.insert(blk.successors.end(),
+                                  succs.begin(), succs.end());
+            add_predecessor_edges(term_op, words, blk.label_id, result);
         }
 
-        // 2. Scan from blk.end_instr + 1 for an implicit successor
-        // via the next OpLabel (only if not already a successor).
+        // 2. Scan from blk.end_instr + 1 for implicit successor via next
+        // OpLabel, and additional terminators.
         for (size_t j = blk.end_instr + 1; j < end; ++j) {
             spv::Op op = static_cast<spv::Op>(
                 instructions_[j]->opcode());
+
             if (op == spv::Op::OpLabel) {
                 uint32_t target_id = instructions_[j]->result_id();
-                // Only add if not already a successor (avoid duplicates
-                // when the terminator already targets this block).
+                // Avoid duplicating successors already added from the
+                // explicit terminator.
                 bool already_present = false;
                 for (uint32_t succ : blk.successors) {
                     if (succ == target_id) {
@@ -1179,50 +1223,9 @@ std::vector<BasicBlock> Module::blocks(uint32_t function_id) const noexcept
                 }
                 break;
             } else if (is_block_terminator(op)) {
-                // Another terminator before next OpLabel — process it too.
                 const auto& words = instructions_[j]->words();
-                if (op == spv::Op::OpBranch) {
-                    if (words.size() >= 2) {
-                        blk.successors.push_back(words[1]);
-                        for (BasicBlock& other : result) {
-                            if (other.label_id == words[1]) {
-                                other.predecessors.push_back(blk.label_id);
-                                break;
-                            }
-                        }
-                    }
-                } else if (op == spv::Op::OpBranchConditional) {
-                    if (words.size() >= 4) {
-                        blk.successors.push_back(words[2]);
-                        blk.successors.push_back(words[3]);
-                        for (BasicBlock& other : result) {
-                            if (other.label_id == words[2] ||
-                                other.label_id == words[3]) {
-                                other.predecessors.push_back(blk.label_id);
-                                break;
-                            }
-                        }
-                    }
-                } else if (op == spv::Op::OpSwitch) {
-                    if (words.size() >= 4) {
-                        blk.successors.push_back(words[2]);
-                        for (size_t w = 4; w + 1 < words.size(); w += 2) {
-                            blk.successors.push_back(words[w + 1]);
-                        }
-                        for (BasicBlock& other : result) {
-                            for (size_t w = 2; w + 1 < words.size(); w += 2) {
-                                if (other.label_id == words[w + 1]) {
-                                    other.predecessors.push_back(blk.label_id);
-                                    break;
-                                }
-                            }
-                            if (other.label_id == words[2]) {
-                                other.predecessors.push_back(blk.label_id);
-                                break;
-                            }
-                        }
-                    }
-                }
+                extract_successors(op, words, blk.successors);
+                add_predecessor_edges(op, words, blk.label_id, result);
             }
         }
     }
