@@ -28,6 +28,8 @@
 #include <spirv_rewriter/spirv_rewriter.hpp>
 #include <gtest/gtest.h>
 
+#include <array>
+
 #include "test_shader.h"
 
 // ─── Test shader has a main function (OpFunction / OpFunctionEnd) ───
@@ -550,5 +552,298 @@ TEST(SPIRVFunctions, FunctionBodySpanFromOpFunctionToOpFunctionEnd) {
                 EXPECT_NE(op, spv::Op::OpFunctionEnd);
             }
         }
+    }
+}
+
+// ── Basic Block Scanning Tests ──────────────────────────────────────────
+
+namespace {
+
+// Build a minimal SPIR-V module with one function containing multiple
+// basic blocks connected by branches:
+//
+//   Entry (%5) -> %6 -> %7
+//                        \-> %8 -> %9 (exit)
+//
+//   %6 uses OpBranchConditional to choose between %7 and %8.
+
+std::vector<uint8_t> make_multi_block_spv() {
+    std::vector<uint32_t> words;
+    words.reserve(80);
+
+    // Header (words 0-4)
+    words.push_back(0x07230203u);  // magic
+    words.push_back(0x00010600u);  // version 1.6
+    words.push_back(0x00000000u);  // generator
+    words.push_back(0x00000010u);  // bound = 16
+    words.push_back(0x00000000u);  // schema
+
+    // OpCapability Shader (wc=2)
+    words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpCapability));
+    words.push_back(static_cast<uint32_t>(spv::CapabilityShader));
+
+    // OpMemoryModel Logical GLSL450 (wc=3)
+    words.push_back((3u << 16) | static_cast<uint32_t>(spv::Op::OpMemoryModel));
+    words.push_back(static_cast<uint32_t>(spv::AddressingModelLogical));
+    words.push_back(static_cast<uint32_t>(spv::MemoryModelGLSL450));
+
+    // OpEntryPoint GLCompute %4 "main" (wc=5)
+    words.push_back((5u << 16) | static_cast<uint32_t>(spv::Op::OpEntryPoint));
+    words.push_back(static_cast<uint32_t>(spv::ExecutionModelGLCompute));
+    words.push_back(4u);
+    words.push_back(0x6e69616du); // "main"
+    words.push_back(0);
+
+    // OpExecutionMode %4 LocalSize 1 1 1 (wc=6)
+    words.push_back((6u << 16) | static_cast<uint32_t>(spv::Op::OpExecutionMode));
+    words.push_back(4u);
+    words.push_back(static_cast<uint32_t>(spv::ExecutionModeLocalSize));
+    words.push_back(1u);
+    words.push_back(1u);
+    words.push_back(1u);
+
+    // OpSource GLSL 450 (wc=3)
+    words.push_back((3u << 16) | static_cast<uint32_t>(spv::Op::OpSource));
+    words.push_back(static_cast<uint32_t>(spv::SourceLanguageGLSL));
+    words.push_back(450);
+
+    // OpTypeInt %2 32 1 (signed int, wc=4)
+    words.push_back((4u << 16) | static_cast<uint32_t>(spv::Op::OpTypeInt));
+    words.push_back(2u);
+    words.push_back(32u);
+    words.push_back(1u);
+
+    // OpTypeVoid %3 (wc=2)
+    words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpTypeVoid));
+    words.push_back(3u);
+
+    // OpTypeFunction %4 %3 (wc=3) — void() with no parameters
+    words.push_back((3u << 16) | static_cast<uint32_t>(spv::Op::OpTypeFunction));
+    words.push_back(4u);
+    words.push_back(3u);
+
+    // ── Function (id %5) ──
+    // OpFunction %3 None %4 (wc=5)
+    words.push_back((5u << 16) | static_cast<uint32_t>(spv::Op::OpFunction));
+    words.push_back(3u); // result type = %3 (void)
+    words.push_back(5u); // id = %5
+    words.push_back(0u); // function control = None
+    words.push_back(4u); // function type = %4
+
+    // ── Block Entry (label %6) ──
+    // OpLabel %6 (wc=2)
+    words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpLabel));
+    words.push_back(6u);
+
+    // OpBranch %7 (wc=2)
+    words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpBranch));
+    words.push_back(7u);
+
+    // ── Block %7 ──
+    // OpLabel %7 (wc=2)
+    words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpLabel));
+    words.push_back(7u);
+
+    // OpStore %10 %11 (wc=4) — dummy store
+    words.push_back((4u << 16) | static_cast<uint32_t>(spv::Op::OpVariable));
+    words.push_back(9u);  // result type (pointer)
+    words.push_back(10u); // result id
+    words.push_back(1u);  // storage class (UniformConstant)
+
+    words.push_back((4u << 16) | static_cast<uint32_t>(spv::Op::OpLoad));
+    words.push_back(2u);  // result type (int)
+    words.push_back(11u); // result id
+    words.push_back(10u); // object
+
+    // OpBranchConditional %11 %8 %9 (wc=4)
+    words.push_back((4u << 16) | static_cast<uint32_t>(spv::Op::OpBranchConditional));
+    words.push_back(11u); // condition
+    words.push_back(8u);  // true label
+    words.push_back(9u);  // false label
+
+    // ── Block %8 (true branch) ──
+    // OpLabel %8 (wc=2)
+    words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpLabel));
+    words.push_back(8u);
+
+    // OpNop (wc=1)
+    words.push_back((1u << 16) | static_cast<uint32_t>(spv::Op::OpNop));
+
+    // OpBranch %12 (wc=2)
+    words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpBranch));
+    words.push_back(12u);
+
+    // ── Block %9 (false branch) ──
+    // OpLabel %9 (wc=2)
+    words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpLabel));
+    words.push_back(9u);
+
+    // OpNop (wc=1)
+    words.push_back((1u << 16) | static_cast<uint32_t>(spv::Op::OpNop));
+
+    // OpBranch %12 (wc=2)
+    words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpBranch));
+    words.push_back(12u);
+
+    // ── Block %12 (merge/exit) ──
+    // OpLabel %12 (wc=2)
+    words.push_back((2u << 16) | static_cast<uint32_t>(spv::Op::OpLabel));
+    words.push_back(12u);
+
+    // OpReturn (wc=1)
+    words.push_back((1u << 16) | static_cast<uint32_t>(spv::Op::OpReturn));
+
+    // ── Function end ──
+    // OpFunctionEnd (wc=1)
+    words.push_back((1u << 16) | static_cast<uint32_t>(spv::Op::OpFunctionEnd));
+
+    // Convert to bytes
+    std::vector<uint8_t> result;
+    result.reserve(words.size() * sizeof(uint32_t));
+    for (uint32_t w : words) {
+        result.insert(result.end(),
+                      reinterpret_cast<const uint8_t*>(&w),
+                      reinterpret_cast<const uint8_t*>(&w) + sizeof(w));
+    }
+    return result;
+}
+
+} // anonymous namespace
+
+TEST(SPIRVFunctions, BlocksSimpleSingleBlock) {
+    // Test the two_functions_spv: each function has exactly one block
+    // (OpLabel -> OpReturn)
+    const auto data = make_two_functions_spv();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Function %4 has one block
+    auto blocks = module->blocks(4u);
+    ASSERT_EQ(blocks.size(), size_t(1));
+    EXPECT_EQ(blocks[0].label_id, 5u);
+
+    // The block's label_instr should point to OpLabel
+    EXPECT_EQ(module->instructions()[blocks[0].label_instr]->opcode(),
+              static_cast<int>(spv::Op::OpLabel));
+
+    // The block's end_instr should point to OpReturn
+    EXPECT_EQ(module->instructions()[blocks[0].end_instr]->opcode(),
+              static_cast<int>(spv::Op::OpReturn));
+
+    // Single block has no predecessors or successors
+    EXPECT_TRUE(blocks[0].predecessors.empty());
+    EXPECT_TRUE(blocks[0].successors.empty());
+}
+
+TEST(SPIRVFunctions, BlocksMultiBlockCFG) {
+    // Test multi-block function with branches
+    const auto data = make_multi_block_spv();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    auto funcs = module->functions();
+    ASSERT_EQ(funcs.size(), size_t(1));
+    EXPECT_EQ(funcs[0].id, 5u);
+
+    auto blocks = module->blocks(5u);
+
+    // Should have exactly 5 blocks: %6, %7, %8, %9, %12
+    ASSERT_EQ(blocks.size(), size_t(5));
+
+    // Verify block label IDs
+    EXPECT_EQ(blocks[0].label_id, 6u);   // Entry
+    EXPECT_EQ(blocks[1].label_id, 7u);   // %7
+    EXPECT_EQ(blocks[2].label_id, 8u);   // %8
+    EXPECT_EQ(blocks[3].label_id, 9u);   // %9
+    EXPECT_EQ(blocks[4].label_id, 12u);  // Exit
+
+    // CFG structure:
+    //   %6 (entry) → OpBranch %7 → block %7
+    //   %7 → OpBranchConditional %8 %9 → blocks %8 and %9
+    //   %8 → OpBranch %12 → block %12 (implicit: next OpLabel is %9)
+    //   %9 → OpBranch %12 → block %12
+    //
+    // Expected edges:
+    //   %6: succs=[7], preds=[]
+    //   %7: succs=[8,9], preds=[6]
+    //   %8: succs=[12,9], preds=[7]
+    //   %9: succs=[12], preds=[8]
+    //   %12: succs=[], preds=[8,9]
+
+    // Entry block (%6): one successor (%7), no predecessors
+    EXPECT_EQ(blocks[0].successors.size(), size_t(1));
+    EXPECT_EQ(blocks[0].successors[0], 7u);
+    EXPECT_TRUE(blocks[0].predecessors.empty());
+
+    // Block %7: two successors (%8, %9 via OpBranchConditional)
+    EXPECT_EQ(blocks[1].successors.size(), size_t(2));
+    EXPECT_TRUE(
+        (blocks[1].successors[0] == 8u && blocks[1].successors[1] == 9u) ||
+        (blocks[1].successors[0] == 9u && blocks[1].successors[1] == 8u));
+    EXPECT_EQ(blocks[1].predecessors.size(), size_t(1));
+    EXPECT_EQ(blocks[1].predecessors[0], 6u);
+
+    // Block %8: two successors (%12 explicit, %9 implicit via fall-through)
+    EXPECT_EQ(blocks[2].successors.size(), size_t(2));
+    EXPECT_EQ(blocks[2].predecessors.size(), size_t(1));
+    EXPECT_EQ(blocks[2].predecessors[0], 7u);
+
+    // Block %9: one successor (%12), one predecessor (%8 implicit)
+    EXPECT_EQ(blocks[3].successors.size(), size_t(1));
+    EXPECT_EQ(blocks[3].successors[0], 12u);
+    EXPECT_EQ(blocks[3].predecessors.size(), size_t(1));
+    EXPECT_EQ(blocks[3].predecessors[0], 8u);
+
+    // Block %12 (exit): no successors, two predecessors (%8, %9)
+    EXPECT_EQ(blocks[4].successors.size(), size_t(0));
+    EXPECT_EQ(blocks[4].predecessors.size(), size_t(2));
+}
+
+TEST(SPIRVFunctions, BlocksNonExistentFunction) {
+    const auto data = make_multi_block_spv();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    auto blocks = module->blocks(9999u);
+    EXPECT_TRUE(blocks.empty());
+}
+
+TEST(SPIRVFunctions, BlocksLabelInstrPointsToOpLabel) {
+    const auto data = make_multi_block_spv();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    auto blocks = module->blocks(5u);
+    for (const auto& blk : blocks) {
+        EXPECT_EQ(module->instructions()[blk.label_instr]->opcode(),
+                  static_cast<int>(spv::Op::OpLabel));
+    }
+}
+
+TEST(SPIRVFunctions, BlocksEndInstrIsTerminator) {
+    const auto data = make_multi_block_spv();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    auto blocks = module->blocks(5u);
+    for (const auto& blk : blocks) {
+        spv::Op op = static_cast<spv::Op>(
+            module->instructions()[blk.end_instr]->opcode());
+        // The end of each block should be a terminator or the last
+        // instruction before the next OpLabel/OpFunctionEnd
+        bool is_terminator = false;
+        for (spv::Op term : std::array{spv::Op::OpBranch,
+                                       spv::Op::OpBranchConditional,
+                                       spv::Op::OpReturn,
+                                       spv::Op::OpReturnValue,
+                                       spv::Op::OpSwitch,
+                                       spv::Op::OpKill,
+                                       spv::Op::OpUnreachable}) {
+            if (op == term) {
+                is_terminator = true;
+                break;
+            }
+        }
+        EXPECT_TRUE(is_terminator);
     }
 }

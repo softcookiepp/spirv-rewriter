@@ -1100,44 +1100,110 @@ std::vector<BasicBlock> Module::blocks(uint32_t function_id) const noexcept
     for (size_t i = 0; i < result.size(); ++i) {
         BasicBlock& blk = result[i];
 
-        // Scan instructions from blk.end_instr + 1 to find next OpLabel
-        // or terminator, and record successors/predecessors.
+        // 1. Process the terminator at blk.end_instr for explicit
+        // successors.
+        {
+            spv::Op term_op = static_cast<spv::Op>(
+                instructions_[blk.end_instr]->opcode());
+            const auto& words = instructions_[blk.end_instr]->words();
+            if (term_op == spv::Op::OpBranch) {
+                if (words.size() >= 2) {
+                    blk.successors.push_back(words[1]);
+                    for (BasicBlock& other : result) {
+                        if (other.label_id == words[1]) {
+                            other.predecessors.push_back(blk.label_id);
+                            break;
+                        }
+                    }
+                }
+            } else if (term_op == spv::Op::OpBranchConditional) {
+                if (words.size() >= 4) {
+                    blk.successors.push_back(words[2]);
+                    blk.successors.push_back(words[3]);
+                    for (BasicBlock& other : result) {
+                        if (other.label_id == words[2] ||
+                            other.label_id == words[3]) {
+                            other.predecessors.push_back(blk.label_id);
+                            break;
+                        }
+                    }
+                }
+            } else if (term_op == spv::Op::OpSwitch) {
+                if (words.size() >= 4) {
+                    blk.successors.push_back(words[2]);
+                    for (size_t w = 4; w + 1 < words.size(); w += 2) {
+                        blk.successors.push_back(words[w + 1]);
+                    }
+                    for (BasicBlock& other : result) {
+                        for (size_t w = 2; w + 1 < words.size(); w += 2) {
+                            if (other.label_id == words[w + 1]) {
+                                other.predecessors.push_back(blk.label_id);
+                                break;
+                            }
+                        }
+                        if (other.label_id == words[2]) {
+                            other.predecessors.push_back(blk.label_id);
+                            break;
+                        }
+                    }
+                }
+            }
+            // OpReturn, OpReturnValue, OpKill, OpUnreachable → no
+            // explicit successors.
+        }
+
+        // 2. Scan from blk.end_instr + 1 for an implicit successor
+        // via the next OpLabel (only if not already a successor).
         for (size_t j = blk.end_instr + 1; j < end; ++j) {
-            spv::Op op = static_cast<spv::Op>(instructions_[j]->opcode());
+            spv::Op op = static_cast<spv::Op>(
+                instructions_[j]->opcode());
             if (op == spv::Op::OpLabel) {
-                blk.successors.push_back(result[j - start].label_id);
-                if (static_cast<size_t>(j - start) < result.size()) {
-                    result[j - start].predecessors.push_back(blk.label_id);
+                uint32_t target_id = instructions_[j]->result_id();
+                // Only add if not already a successor (avoid duplicates
+                // when the terminator already targets this block).
+                bool already_present = false;
+                for (uint32_t succ : blk.successors) {
+                    if (succ == target_id) {
+                        already_present = true;
+                        break;
+                    }
+                }
+                if (!already_present) {
+                    blk.successors.push_back(target_id);
+                    for (BasicBlock& other : result) {
+                        if (other.label_id == target_id) {
+                            other.predecessors.push_back(blk.label_id);
+                            break;
+                        }
+                    }
                 }
                 break;
             } else if (is_block_terminator(op)) {
-                // Record successor based on branch target.
+                // Another terminator before next OpLabel — process it too.
                 const auto& words = instructions_[j]->words();
                 if (op == spv::Op::OpBranch) {
-                    // OpBranch <label> — wc=2
                     if (words.size() >= 2) {
                         blk.successors.push_back(words[1]);
                         for (BasicBlock& other : result) {
                             if (other.label_id == words[1]) {
                                 other.predecessors.push_back(blk.label_id);
+                                break;
                             }
                         }
                     }
                 } else if (op == spv::Op::OpBranchConditional) {
-                    // OpBranchConditional <cond> <true_label> <false_label> — wc=4
                     if (words.size() >= 4) {
                         blk.successors.push_back(words[2]);
                         blk.successors.push_back(words[3]);
                         for (BasicBlock& other : result) {
-                            if (other.label_id == words[2] || other.label_id == words[3]) {
+                            if (other.label_id == words[2] ||
+                                other.label_id == words[3]) {
                                 other.predecessors.push_back(blk.label_id);
+                                break;
                             }
                         }
                     }
-                } else if (op == spv::Op::OpReturn || op == spv::Op::OpReturnValue) {
-                    // No successors (function exit).
                 } else if (op == spv::Op::OpSwitch) {
-                    // OpSwitch <selector> <default_label> [case <val> <label> ...] — wc >= 4
                     if (words.size() >= 4) {
                         blk.successors.push_back(words[2]);
                         for (size_t w = 4; w + 1 < words.size(); w += 2) {
@@ -1147,15 +1213,16 @@ std::vector<BasicBlock> Module::blocks(uint32_t function_id) const noexcept
                             for (size_t w = 2; w + 1 < words.size(); w += 2) {
                                 if (other.label_id == words[w + 1]) {
                                     other.predecessors.push_back(blk.label_id);
+                                    break;
                                 }
                             }
                             if (other.label_id == words[2]) {
                                 other.predecessors.push_back(blk.label_id);
+                                break;
                             }
                         }
                     }
                 }
-                // OpKill, OpUnreachable, OpLaunchKernel have no successors.
             }
         }
     }
