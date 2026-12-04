@@ -3541,3 +3541,392 @@ TEST(BuilderExt, MakeTensorViewSetClipNV)
     EXPECT_EQ(inst->opcode(), spv::Op::OpTensorViewSetClipNV);
     mod->insert(mod->end(), std::move(inst));
 }
+
+// ── KHR Ray Query Getters ──────────────────────────────────────────
+
+TEST(BuilderExt, MakeRayQueryGetRayTMinKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_ray_query_get_ray_t_min_khr(
+        *mod, int_type->result_id(), rq->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetRayTMinKHR);
+    EXPECT_EQ(inst->words()[2], int_type->result_id());
+    EXPECT_EQ(inst->words()[3], rq->result_id());
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetRayFlagsKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_ray_query_get_ray_flags_khr(
+        *mod, int_type->result_id(), rq->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetRayFlagsKHR);
+    EXPECT_EQ(inst->words()[2], int_type->result_id());
+    EXPECT_EQ(inst->words()[3], rq->result_id());
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetWorldRayDirectionKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto vec3 = spirv_rewriter::make_type_vector(
+        *mod, spirv_rewriter::make_type_float(*mod, 32)->result_id(), 3);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_ray_query_get_world_ray_direction_khr(
+        *mod, vec3->result_id(), rq->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetWorldRayDirectionKHR);
+    EXPECT_EQ(inst->words()[2], vec3->result_id());
+    EXPECT_EQ(inst->words()[3], rq->result_id());
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetWorldRayOriginKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto vec3 = spirv_rewriter::make_type_vector(
+        *mod, spirv_rewriter::make_type_float(*mod, 32)->result_id(), 3);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_ray_query_get_world_ray_origin_khr(
+        *mod, vec3->result_id(), rq->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetWorldRayOriginKHR);
+    EXPECT_EQ(inst->words()[2], vec3->result_id());
+    EXPECT_EQ(inst->words()[3], rq->result_id());
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionTKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto float_type = spirv_rewriter::make_type_float(*mod, 32);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_t_khr(
+        *mod, float_type->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionTKHR);
+    EXPECT_EQ(inst->words()[2], float_type->result_id());
+    EXPECT_EQ(inst->words()[3], rq->result_id());
+    EXPECT_EQ(inst->words()[4], inter->result_id());
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionInstanceIdKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_instance_id_khr(
+        *mod, int_type->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionInstanceIdKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionInstanceCustomIndexKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_instance_custom_index_khr(
+        *mod, int_type->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(),
+              spv::Op::OpRayQueryGetIntersectionInstanceCustomIndexKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionBarycentricsKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto vec2 = spirv_rewriter::make_type_vector(
+        *mod, spirv_rewriter::make_type_float(*mod, 32)->result_id(), 2);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_barycentrics_khr(
+        *mod, vec2->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionBarycentricsKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionFrontFaceKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto bool_type = spirv_rewriter::make_type_bool(*mod);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_front_face_khr(
+        *mod, bool_type->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionFrontFaceKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionObjectToWorldKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto mat4 = spirv_rewriter::make_type_matrix(
+        *mod, spirv_rewriter::make_type_float(*mod, 32)->result_id(), 4);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_object_to_world_khr(
+        *mod, mat4->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionObjectToWorldKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionWorldToObjectKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto mat4 = spirv_rewriter::make_type_matrix(
+        *mod, spirv_rewriter::make_type_float(*mod, 32)->result_id(), 4);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_world_to_object_khr(
+        *mod, mat4->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionWorldToObjectKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionCandidateAABBOpaqueKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto bool_type = spirv_rewriter::make_type_bool(*mod);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_candidate_aabb_opaque_khr(
+        *mod, bool_type->result_id(), rq->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->opcode(),
+              spv::Op::OpRayQueryGetIntersectionCandidateAABBOpaqueKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionTriangleVertexPositionsKHR)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto vec3 = spirv_rewriter::make_type_vector(
+        *mod, spirv_rewriter::make_type_float(*mod, 32)->result_id(), 3);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_triangle_vertex_positions_khr(
+        *mod, vec3->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(),
+              spv::Op::OpRayQueryGetIntersectionTriangleVertexPositionsKHR);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+// ── AMDX At-Level Getters ──────────────────────────────────────────
+
+TEST(BuilderExt, MakeGetInstanceCustomIndexAtLevelAMDX)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto level = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_get_instance_custom_index_at_level_amdx(
+        *mod, int_type->result_id(), level->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpGetInstanceCustomIndexAtLevelAMDX);
+    EXPECT_EQ(inst->words()[2], int_type->result_id());
+    EXPECT_EQ(inst->words()[3], level->result_id());
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeGetInstanceIdAtLevelAMDX)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto level = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_get_instance_id_at_level_amdx(
+        *mod, int_type->result_id(), level->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpGetInstanceIdAtLevelAMDX);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeGetWorldToObjectAtLevelAMDX)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto mat4 = spirv_rewriter::make_type_matrix(
+        *mod, spirv_rewriter::make_type_float(*mod, 32)->result_id(), 4);
+    auto level = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_get_world_to_object_at_level_amdx(
+        *mod, mat4->result_id(), level->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 4u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpGetWorldToObjectAtLevelAMDX);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionInstanceLevelAMDX)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto level = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_instance_level_amdx(
+        *mod, int_type->result_id(), rq->result_id(), inter->result_id(),
+        level->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionInstanceLevelAMDX);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionInstanceIdAtLevelAMDX)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto int_type = spirv_rewriter::make_type_int(*mod, 32u, 0u);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto level = spirv_rewriter::make_constant_int(*mod, 32u, 0u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_instance_id_at_level_amdx(
+        *mod, int_type->result_id(), rq->result_id(), inter->result_id(),
+        level->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(),
+              spv::Op::OpRayQueryGetIntersectionInstanceIdAtLevelAMDX);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+// ── NV Ray Query & HitObject Getters ───────────────────────────────
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionSpherePositionNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto vec3 = spirv_rewriter::make_type_vector(
+        *mod, spirv_rewriter::make_type_float(*mod, 32)->result_id(), 3);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_sphere_position_nv(
+        *mod, vec3->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionSpherePositionNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionSphereRadiusNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto float_type = spirv_rewriter::make_type_float(*mod, 32);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_sphere_radius_nv(
+        *mod, float_type->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionSphereRadiusNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionLSSPositionsNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto vec3 = spirv_rewriter::make_type_vector(
+        *mod, spirv_rewriter::make_type_float(*mod, 32)->result_id(), 3);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_lss_positions_nv(
+        *mod, vec3->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionLSSPositionsNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryGetIntersectionLSSRadiiNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto vec2 = spirv_rewriter::make_type_vector(
+        *mod, spirv_rewriter::make_type_float(*mod, 32)->result_id(), 2);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_get_intersection_lss_radii_nv(
+        *mod, vec2->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryGetIntersectionLSSRadiiNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryIsSphereHitNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto bool_type = spirv_rewriter::make_type_bool(*mod);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_is_sphere_hit_nv(
+        *mod, bool_type->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryIsSphereHitNV);
+    mod->insert(mod->end(), std::move(inst));
+}
+
+TEST(BuilderExt, MakeRayQueryIsLSSHitNV)
+{
+    auto mod = load_test_module();
+    ASSERT_NE(mod, nullptr);
+    auto bool_type = spirv_rewriter::make_type_bool(*mod);
+    auto rq = spirv_rewriter::make_constant_int(*mod, 32u, 1u);
+    auto inter = spirv_rewriter::make_constant_int(*mod, 32u, 2u);
+    auto inst = spirv_rewriter::make_ray_query_is_lss_hit_nv(
+        *mod, bool_type->result_id(), rq->result_id(), inter->result_id());
+    ASSERT_NE(inst, nullptr);
+    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->opcode(), spv::Op::OpRayQueryIsLSSHitNV);
+    mod->insert(mod->end(), std::move(inst));
+}
