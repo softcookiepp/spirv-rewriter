@@ -1,0 +1,10 @@
+#version 450
+layout(set=0, binding=0) buffer InputA { vec4 vec_a[]; };
+layout(set=0, binding=1) buffer InputB { vec4 vec_b[]; };
+layout(set=0, binding=2) buffer OutputResult { float result[]; };
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    // GLSL dot(a, b) → SPIR-V OpDot(a, b) = a.x*b.x + a.y*b.y + a.z*b.z + a.w*b.w
+    result[idx] = dot(vec_a[idx], vec_b[idx]);
+}

@@ -1,0 +1,11 @@
+#version 450
+layout(set=0, binding=0) buffer InputA { vec4 vec_a[]; };
+layout(set=0, binding=1) buffer InputB { vec4 vec_b[]; };
+layout(set=0, binding=2) buffer OutputResult { mat4 result[]; };
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    // GLSL outerProduct(a, b) → SPIR-V OpOuterProduct(a, b) = outerProduct(a, b)
+    // Result is a 4x4 matrix where element[i][j] = a[i] * b[j]
+    result[idx] = outerProduct(vec_a[idx], vec_b[idx]);
+}

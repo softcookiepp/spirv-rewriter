@@ -1,0 +1,11 @@
+#version 450
+layout(set=0, binding=0) buffer InputVec { bvec4 vec[]; };
+layout(set=0, binding=1) buffer OutputResult { uint result[]; };
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    // all(bvec4) → SPIR-V OpAll
+    // Result is 1 (true) if all components are true, 0 (false) otherwise
+    uint all_result = uint(all(vec[idx]));
+    result[idx] = all_result;
+}

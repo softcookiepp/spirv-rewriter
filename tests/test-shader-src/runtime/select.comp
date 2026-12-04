@@ -1,0 +1,11 @@
+#version 450
+layout(set=0, binding=0) buffer InputTrue { float true_val[]; };
+layout(set=0, binding=1) buffer InputFalse { float false_val[]; };
+layout(set=0, binding=2) buffer InputCond { bool cond[]; };
+layout(set=0, binding=3) buffer OutputResult { float result[]; };
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    // GLSL mix(a, b, c) with bool c → SPIR-V OpSelect(c ? a : b)
+    result[idx] = mix(true_val[idx], false_val[idx], cond[idx]);
+}

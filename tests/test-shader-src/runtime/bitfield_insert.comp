@@ -1,0 +1,11 @@
+#version 450
+layout(set=0, binding=0) buffer InputBase { int base[]; };
+layout(set=0, binding=1) buffer InputInsert { int insert[]; };
+layout(set=0, binding=2) buffer InputOffset { int offset[]; };
+layout(set=0, binding=3) buffer InputCount { int count[]; };
+layout(set=0, binding=4) buffer OutputResult { int result[]; };
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    result[idx] = bitfieldInsert(base[idx], insert[idx], offset[idx], count[idx]);
+}

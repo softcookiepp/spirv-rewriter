@@ -1,0 +1,10 @@
+#version 450
+layout(set=0, binding=0) buffer InputMatrix { mat4 matrix[]; };
+layout(set=0, binding=1) buffer InputVector { vec4 vector[]; };
+layout(set=0, binding=2) buffer OutputResult { vec4 result[]; };
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    // GLSL matrix * vector → SPIR-V OpMatrixTimesVector
+    result[idx] = matrix[idx] * vector[idx];
+}
