@@ -71,6 +71,10 @@ target_link_libraries(spirv-rewriter
 
 target_compile_features(spirv-rewriter PUBLIC cxx_std_20)
 
+# ── Tools ────────────────────────────────────────────────────────────────
+
+add_subdirectory(tools/shader-inliner)
+
 # ── Tests ────────────────────────────────────────────────────────────────
 if(SPIRV_REWRITER_BUILD_TESTS)
     enable_testing()
