@@ -254,6 +254,160 @@ TEST(CapabilityTest, AddMissingCapabilities_NoMissing)
     EXPECT_EQ(added, 0u);
 }
 
+TEST(CapabilityTest, AddMissingCapabilities_AddsMissing)
+{
+    // Module has Shader declared, but OpImageRead requires ImageBasic too
+    Module module(0x00010500, 0, 1);
+
+    auto cap_inst = make_capability(module, spv::Capability::CapabilityShader);
+    module.insert(module.begin(), std::move(cap_inst));
+
+    // Add OpImageRead (requires Shader + ImageBasic)
+    auto img_read = make_instruction(module, 7, spv::Op::OpImageRead);
+    img_read->words()[2] = 1;  // result type
+    img_read->words()[3] = 2;  // image
+    img_read->words()[4] = 3;  // coords
+    img_read->words()[5] = 0;  // sampler
+    img_read->words()[6] = 0;  // mask
+    img_read->words()[7] = 0;  // sampling mode
+    module.insert(module.end(), std::move(img_read));
+
+    auto analysis = AnalyzeCapabilities(module);
+    ASSERT_TRUE(analysis.missing.count(spv::Capability::CapabilityImageBasic) > 0);
+
+    size_t added = AddMissingCapabilities(module, analysis);
+    EXPECT_EQ(added, 1u);
+
+    // ImageBasic capability should now be present
+    auto caps = module.find_all(spv::Op::OpCapability);
+    ASSERT_EQ(caps.size(), 2u);
+    bool found_image_basic = false;
+    for (const auto& cap : caps) {
+        if (static_cast<spv::Capability>(cap->words()[2]) ==
+            spv::Capability::CapabilityImageBasic) {
+            found_image_basic = true;
+        }
+    }
+    EXPECT_TRUE(found_image_basic);
+}
+
+TEST(CapabilityTest, AddMissingCapabilities_Multiple)
+{
+    // Module with only Shader declared; need GroupNonUniform and
+    // GenericPointer added
+    Module module(0x00010500, 0, 1);
+
+    auto cap = make_capability(module, spv::Capability::CapabilityShader);
+    module.insert(module.begin(), std::move(cap));
+
+    // Add OpGroupNonUniformShuffle (requires Shader + GroupNonUniform)
+    auto shuffle = make_instruction(module, 5, spv::Op::OpGroupNonUniformShuffle);
+    shuffle->words()[2] = 1;  // result type
+    shuffle->words()[3] = 2;  // group
+    shuffle->words()[4] = 3;  // id
+    module.insert(module.end(), std::move(shuffle));
+
+    // Add OpGenericCastToPtr (requires Shader + GenericPointer)
+    auto cast = make_instruction(module, 5, spv::Op::OpGenericCastToPtr);
+    cast->words()[2] = 4;  // result type
+    cast->words()[3] = 5;  // object
+    cast->words()[4] = 0;  // control
+    module.insert(module.end(), std::move(cast));
+
+    auto analysis = AnalyzeCapabilities(module);
+    EXPECT_TRUE(analysis.missing.count(spv::Capability::CapabilityGroupNonUniform) > 0);
+    EXPECT_TRUE(analysis.missing.count(spv::Capability::CapabilityGenericPointer) > 0);
+    EXPECT_EQ(analysis.missing.size(), size_t(2));
+
+    size_t added = AddMissingCapabilities(module, analysis);
+    EXPECT_EQ(added, 2u);
+
+    // Should have 3 capabilities now: Shader + 2 added
+    auto caps = module.find_all(spv::Op::OpCapability);
+    ASSERT_EQ(caps.size(), 3u);
+}
+
+TEST(CapabilityTest, AddMissingCapabilities_PreservesOrder)
+{
+    // Added capabilities should be inserted at the beginning of the module
+    Module module(0x00010500, 0, 5);
+
+    // Add Shader capability
+    auto shader_cap = make_capability(module, spv::Capability::CapabilityShader);
+    module.insert(module.begin(), std::move(shader_cap));
+
+    // Add a non-capability instruction
+    auto func_call = make_instruction(module, 6, spv::Op::OpFunctionCall);
+    func_call->words()[2] = 1;  // result type
+    func_call->words()[3] = 2;  // function
+    module.insert(module.end(), std::move(func_call));
+
+    // Add Matrix capability (unused but present)
+    auto matrix_cap = make_capability(module, spv::Capability::CapabilityMatrix);
+    module.insert(module.begin(), std::move(matrix_cap));
+
+    // Add an OpImageRead (requires ImageBasic)
+    auto img_read = make_instruction(module, 7, spv::Op::OpImageRead);
+    img_read->words()[2] = 3;
+    img_read->words()[3] = 4;
+    img_read->words()[4] = 5;
+    img_read->words()[5] = 0;
+    img_read->words()[6] = 0;
+    img_read->words()[7] = 0;
+    module.insert(module.end(), std::move(img_read));
+
+    auto analysis = AnalyzeCapabilities(module);
+    EXPECT_TRUE(analysis.missing.count(spv::Capability::CapabilityImageBasic) > 0);
+
+    size_t added = AddMissingCapabilities(module, analysis);
+    EXPECT_EQ(added, 1u);
+
+    // First instruction should be the newly added ImageBasic capability
+    const auto& insts = module.instructions();
+    ASSERT_GT(insts.size(), 0u);
+    EXPECT_EQ(insts[0]->opcode(), static_cast<int>(spv::Op::OpCapability));
+    EXPECT_EQ(static_cast<spv::Capability>(insts[0]->words()[2]),
+              spv::Capability::CapabilityImageBasic);
+}
+
+TEST(CapabilityTest, AddMissingCapabilities_AfterRemoveUnused)
+{
+    // Remove unused then add missing — common cleanup sequence
+    Module module(0x00010500, 0, 5);
+
+    // Add Shader (required), Matrix (unused), ImageBasic (will be required)
+    auto shader_cap = make_capability(module, spv::Capability::CapabilityShader);
+    module.insert(module.begin(), std::move(shader_cap));
+    auto matrix_cap = make_capability(module, spv::Capability::CapabilityMatrix);
+    module.insert(module.begin(), std::move(matrix_cap));
+    auto img_cap = make_capability(module, spv::Capability::CapabilityImageBasic);
+    module.insert(module.begin(), std::move(img_cap));
+
+    // Add OpImageRead (requires Shader + ImageBasic)
+    auto img_read = make_instruction(module, 7, spv::Op::OpImageRead);
+    img_read->words()[2] = 1;
+    img_read->words()[3] = 2;
+    img_read->words()[4] = 3;
+    img_read->words()[5] = 0;
+    img_read->words()[6] = 0;
+    img_read->words()[7] = 0;
+    module.insert(module.end(), std::move(img_read));
+
+    auto analysis = AnalyzeCapabilities(module);
+    EXPECT_EQ(analysis.unused.size(), 1u);  // Matrix
+    EXPECT_EQ(analysis.missing.size(), 0u);
+
+    // Remove unused
+    size_t removed = RemoveUnusedCapabilities(module, analysis);
+    EXPECT_EQ(removed, 1u);
+
+    // Add missing (should find none since ImageBasic was already there)
+    auto analysis2 = AnalyzeCapabilities(module);
+    EXPECT_TRUE(analysis2.missing.empty());
+    size_t added = AddMissingCapabilities(module, analysis2);
+    EXPECT_EQ(added, 0u);
+}
+
 // ── CapabilityName tests ────────────────────────────────────────────
 
 TEST(CapabilityTest, CapabilityName_ReturnsKnownNames)
