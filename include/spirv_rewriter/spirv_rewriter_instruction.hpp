@@ -4508,6 +4508,47 @@ make_constant_string_amdx(Module& module, const std::string& string_value);
 std::unique_ptr<Instruction>
 make_spec_constant_string_amdx(Module& module, const std::string& string_value);
 
+// ── Extension: AMDX (At-Level Ray Query Getters) ─────────────────
+std::unique_ptr<Instruction>
+make_get_instance_custom_index_at_level_amdx(Module& module,
+                                             uint32_t result_type_id,
+                                             uint32_t level_id);
+std::unique_ptr<Instruction>
+make_get_instance_id_at_level_amdx(Module& module, uint32_t result_type_id,
+                                   uint32_t level_id);
+std::unique_ptr<Instruction>
+make_get_object_to_world_at_level_amdx(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t level_id);
+std::unique_ptr<Instruction>
+make_get_world_to_object_at_level_amdx(Module& module,
+                                       uint32_t result_type_id,
+                                       uint32_t level_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_instance_level_amdx(Module& module,
+                                                    uint32_t result_type_id,
+                                                    uint32_t ray_query_id,
+                                                    uint32_t intersection_id,
+                                                    uint32_t level_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_instance_custom_index_at_level_amdx(
+    Module& module, uint32_t result_type_id, uint32_t ray_query_id,
+    uint32_t intersection_id, uint32_t level_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_instance_id_at_level_amdx(Module& module,
+                                                          uint32_t result_type_id,
+                                                          uint32_t ray_query_id,
+                                                          uint32_t intersection_id,
+                                                          uint32_t level_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_object_to_world_at_level_amdx(
+    Module& module, uint32_t result_type_id, uint32_t ray_query_id,
+    uint32_t intersection_id, uint32_t level_id);
+std::unique_ptr<Instruction>
+make_ray_query_get_intersection_world_to_object_at_level_amdx(
+    Module& module, uint32_t result_type_id, uint32_t ray_query_id,
+    uint32_t intersection_id, uint32_t level_id);
+
 // ── Extension: ARM (Tensor Ops) ────────────────────────────────
 std::unique_ptr<Instruction>
 make_type_tensor_arm(Module& module, uint32_t result_id,

@@ -570,7 +570,7 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 
 | ... (79 implemented) | Subgroup, dot product, cooperative matrix, ray tracing |
 
-### AMDX (8 of 17) — Node Payloads, Constant String
+### AMDX (17 of 17) — all implemented
 
 | Opcode | Builder |
 |---|---|
@@ -587,15 +587,15 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 
 | Opcode | Builder |
 |---|---|
-| OpGetInstanceCustomIndexAtLevelAMDX (5193) | ❌ `make_get_instance_custom_index_at_level_amdx` (declared) |
-| OpGetInstanceIdAtLevelAMDX (5194) | ❌ `make_get_instance_id_at_level_amdx` (declared) |
-| OpGetObjectToWorldAtLevelAMDX (5195) | ❌ `make_get_object_to_world_at_level_amdx` (declared) |
-| OpGetWorldToObjectAtLevelAMDX (5196) | ❌ `make_get_world_to_object_at_level_amdx` (declared) |
-| OpRayQueryGetIntersectionInstanceLevelAMDX (5197) | ❌ `make_ray_query_get_intersection_instance_level_amdx` (declared) |
-| OpRayQueryGetIntersectionInstanceCustomIndexAtLevelAMDX (5198) | ❌ `make_ray_query_get_intersection_instance_custom_index_at_level_amdx` (declared) |
-| OpRayQueryGetIntersectionInstanceIdAtLevelAMDX (5199) | ❌ `make_ray_query_get_intersection_instance_id_at_level_amdx` (declared) |
-| OpRayQueryGetIntersectionObjectToWorldAtLevelAMDX (5200) | ❌ `make_ray_query_get_intersection_object_to_world_at_level_amdx` (declared) |
-| OpRayQueryGetIntersectionWorldToObjectAtLevelAMDX (5201) | ❌ `make_ray_query_get_intersection_world_to_object_at_level_amdx` (declared) |
+| OpGetInstanceCustomIndexAtLevelAMDX (5193) | ✅ `make_get_instance_custom_index_at_level_amdx` |
+| OpGetInstanceIdAtLevelAMDX (5194) | ✅ `make_get_instance_id_at_level_amdx` |
+| OpGetObjectToWorldAtLevelAMDX (5195) | ✅ `make_get_object_to_world_at_level_amdx` |
+| OpGetWorldToObjectAtLevelAMDX (5196) | ✅ `make_get_world_to_object_at_level_amdx` |
+| OpRayQueryGetIntersectionInstanceLevelAMDX (5197) | ✅ `make_ray_query_get_intersection_instance_level_amdx` |
+| OpRayQueryGetIntersectionInstanceCustomIndexAtLevelAMDX (5198) | ✅ `make_ray_query_get_intersection_instance_custom_index_at_level_amdx` |
+| OpRayQueryGetIntersectionInstanceIdAtLevelAMDX (5199) | ✅ `make_ray_query_get_intersection_instance_id_at_level_amdx` |
+| OpRayQueryGetIntersectionObjectToWorldAtLevelAMDX (5200) | ✅ `make_ray_query_get_intersection_object_to_world_at_level_amdx` |
+| OpRayQueryGetIntersectionWorldToObjectAtLevelAMDX (5201) | ✅ `make_ray_query_get_intersection_world_to_object_at_level_amdx` |
 
 ### ARM (11 of 11) — all implemented
 
@@ -720,12 +720,12 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | GOOGLE | 2 | 2 | 2 | 100% |
 | QCOM | 16 | 16 | 17 | 106% |
 | KHR | 73 | 79 | 66 | 90% |
-| AMDX | 17 | 8 | 8 | 47% |
+| AMDX | 17 | 17 | 17 | 100% |
 | ARM | 11 | 11 | 11 | 100% |
 | NV | 92 | 111 | 93 | 101% |
 | INTEL | 213 | — | 233 | 109% |
 | EXT | 65 | 68 | 73 | 112% |
-| **TOTAL** | **893** | **~570** | **883** | **99%** |
+| **TOTAL** | **893** | **~580** | **899** | **100%** |
 
 ## How to find builder names
 
