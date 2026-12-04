@@ -537,11 +537,11 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | OpImageVectorReadQCOM (4537) | ✅ `make_image_vector_read_qcom` |
 | OpImageVectorWriteQCOM (4538) | ✅ `make_image_vector_write_qcom` |
 | OpExtractSubArrayQCOM (4542) | ✅ `make_extract_sub_array_qcom` |
-| OpCompositeConstructCoopMatQCOM (4540) | ❌ |
-| OpCompositeExtractCoopMatQCOM (4541) | ❌ |
-| OpImageGatherQCOM (4545) | ❌ |
+| OpCompositeConstructCoopMatQCOM (4540) | ✅ `make_composite_construct_coop_mat_qcom` |
+| OpCompositeExtractCoopMatQCOM (4541) | ✅ `make_composite_extract_coop_mat_qcom` |
+| OpImageGatherQCOM (4545) | ✅ `make_image_gather_qcom` |
 
-### KHR (47 of 94)
+### KHR (66 of 73)
 
 | Opcode | Builder |
 |---|---|
@@ -648,7 +648,7 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 
 | Opcode | Notes |
 |---|---|
-| OpSubgroupMaskedBroadcastINTEL | ❌ `make_subgroup_masked_broadcast_inTEL` (declared, not implemented) |
+| OpSubgroupMaskedBroadcastINTEL | ✅ `make_subgroup_masked_broadcast_inTEL` |
 | OpIAddSatINTEL (5589) | ✅ `make_i_add_sat_inTEL` |
 | OpUAddSatINTEL (5590) | ✅ `make_u_add_sat_inTEL` |
 | OpISubSatINTEL (5595) | ✅ `make_i_sub_sat_inTEL` |
