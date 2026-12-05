@@ -152,7 +152,7 @@ make_type_vector(Module& module, uint32_t component_type_id,
                  uint32_t component_count)
 {
     return make_two_operand_type(module, 5, spv::Op::OpTypeVector,
-                                 component_type_id, component_count, false);
+                                 component_type_id, component_count, true);
 }
 
 std::unique_ptr<Instruction>

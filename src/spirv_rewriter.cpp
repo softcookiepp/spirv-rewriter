@@ -622,6 +622,14 @@ uint32_t Instruction::operand_value_at(size_t index) const noexcept
 void Instruction::set_result_id(const uint32_t id) noexcept
 {
     result_id_ = id;
+    // Also update the raw words at the result_id operand offset
+    std::span<uint32_t> w = mutable_words();
+    for (const Operand& op : operands_) {
+        if (op.type == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            w[op.offset] = id;
+            break;
+        }
+    }
 }
 
 void Instruction::set_type_id(const uint32_t id) noexcept
@@ -766,6 +774,36 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
     return module;
 }
 
+std::unique_ptr<Module> Module::load_with_verify(std::span<const uint8_t> data)
+{
+    std::unique_ptr<Module> module = load(data);
+
+    std::string err = module->verify_integrity();
+    if (!err.empty()) {
+        throw std::runtime_error("Module integrity check failed after load: " + err);
+    }
+
+    return module;
+}
+
+std::unique_ptr<Module> Module::load_with_verify(std::string_view path)
+{
+    std::ifstream file(std::string(path), std::ios::binary | std::ios::ate);
+    if (!file.is_open()) {
+        throw std::runtime_error("Failed to open file: " + std::string(path));
+    }
+
+    const std::streamsize file_size = file.tellg();
+    file.seekg(0, std::ios::beg);
+
+    std::vector<uint8_t> data(static_cast<size_t>(file_size));
+    if (!file.read(reinterpret_cast<char*>(data.data()), file_size)) {
+        throw std::runtime_error("Failed to read file: " + std::string(path));
+    }
+
+    return load_with_verify(std::span(data));
+}
+
 uint32_t Module::version() const noexcept
 {
     return version_;
@@ -821,7 +859,16 @@ static std::vector<Ptr> find_all_impl(spv::Op opcode, const Vec& vec) noexcept
     return results;
 }
 
-// Update id_map_ and bound_ after a result_id change.
+std::shared_ptr<Instruction> Module::find_first(spv::Op opcode) noexcept
+{
+    fprintf(stderr, "DEBUG find_first(%u) called\n", opcode);
+    if (Instruction* ptr = find_first_impl(opcode, instructions_)) {
+        fprintf(stderr, "DEBUG find_first: found at %p\n", (void*)ptr);
+        return std::shared_ptr<Instruction>(ptr, [](Instruction*) {});
+    }
+    fprintf(stderr, "DEBUG find_first: not found\n");
+    return nullptr;
+}
 void update_id_map_entry(Module& mod, uint32_t old_id,
                          uint32_t new_id, const Instruction& inst) noexcept
 {
@@ -864,14 +911,6 @@ std::shared_ptr<const Instruction> Module::find_by_id(const uint32_t id) const n
 {
     if (Instruction* ptr = find_by_id_impl(id, instructions_, id_map_)) {
         return std::shared_ptr<const Instruction>(ptr, [](Instruction*) {});
-    }
-    return nullptr;
-}
-
-std::shared_ptr<Instruction> Module::find_first(spv::Op opcode) noexcept
-{
-    if (Instruction* ptr = find_first_impl(opcode, instructions_)) {
-        return std::shared_ptr<Instruction>(ptr, [](Instruction*) {});
     }
     return nullptr;
 }
@@ -971,6 +1010,137 @@ void Module::replace_operand(Instruction& inst, const size_t operand_index,
 
     const uint32_t offset = ops[operand_index].offset;
     inst.mutable_words()[offset] = value;
+}
+
+// ── replace ──────────────────────────────────────────────────────────
+
+size_t Module::replace(std::shared_ptr<const Instruction> old_inst,
+                       std::vector<std::unique_ptr<Instruction>> replacements) noexcept
+{
+    if (!old_inst || replacements.empty()) return 0;
+
+    // Find old instruction's iterator
+    auto& all = const_cast<std::vector<std::unique_ptr<Instruction>>&>(instructions_);
+    std::vector<std::unique_ptr<Instruction>>::iterator it = all.begin();
+    for (; it != all.end(); ++it) {
+        if (it->get() == old_inst.get()) break;
+    }
+    if (it == all.end()) return 0;
+
+    const uint32_t old_type_id = old_inst->type_id();
+    const uint32_t old_result_id = old_inst->result_id();
+    const size_t repl_count = replacements.size();
+    const size_t insert_pos = static_cast<size_t>(std::distance(all.begin(), it));
+    // Save the original instruction's index; after insert it shifts to insert_pos + count
+    const size_t original_index = insert_pos;
+
+    // Insert all replacements at the old instruction's position
+    for (size_t i = 0; i < repl_count; ++i) {
+        auto rit = replacements.rbegin() + i;
+        all.insert(all.begin() + insert_pos, std::move(*rit));
+    }
+
+    // The old instruction is now at original_index + repl_count; erase it
+    erase(all.begin() + original_index + repl_count);
+    
+    // DEBUG: verify old instruction was erased
+    fprintf(stderr, "DEBUG replace post-erase: size=%zu insert_pos=%zu old_instr_idx=%zu\n",
+        all.size(), insert_pos, original_index + repl_count);
+    if (original_index + repl_count < all.size()) {
+        fprintf(stderr, "  DEBUG: inst at old_instr_idx has result_id=%u opcode=%u\n",
+            all[original_index + repl_count]->result_id(), all[original_index + repl_count]->opcode());
+    }
+    
+    fprintf(stderr, "DEBUG replace: old_result_id=%u new_result_id will be %u\n",
+        old_result_id, all.size() > insert_pos + repl_count - 1 ? all[insert_pos + repl_count - 1]->result_id() : 0);
+
+    // After insertions, the replacements live in 'all' at [insert_pos,
+    // insert_pos + count).
+    // (repl_count was captured before the move.)
+
+    // Update all references to old_result_id → last replacement's result_id
+    if (old_result_id != 0) {
+        const int32_t last_repl_idx =
+            static_cast<int32_t>(insert_pos + repl_count - 1);
+        const uint32_t new_result_id =
+            last_repl_idx >= 0 &&
+                static_cast<size_t>(last_repl_idx) < all.size()
+                ? all[last_repl_idx]->result_id()
+                : 0;
+
+        // Remap all instructions in the module
+        for (size_t i = 0; i < all.size(); ++i) {
+            remap_id_references(*all[i], old_result_id, new_result_id);
+        }
+    }
+
+    // Remap the old instruction's type_id into every replacement
+    // (replacements are now at all[insert_pos .. insert_pos+count-1])
+    for (size_t i = insert_pos; i < insert_pos + repl_count && i < all.size(); ++i) {
+        const uint32_t orig_type_id = all[i]->type_id();
+        // Skip remap when both the old instruction and this replacement
+        // have no type (type_id == 0).
+        if (old_type_id != 0 || orig_type_id != 0) {
+            remap_id_references(*all[i], old_type_id, all[i]->type_id());
+        }
+        // Restore the replacement's original type_id if it was non-zero
+        // (the remap may have overwritten it with the old instruction's type_id)
+        if (orig_type_id != 0) {
+            all[i]->set_type_id(orig_type_id);
+        }
+    }
+
+    // If the old instruction had a type_id but the first replacement doesn't,
+    // set the first replacement's type_id to the old one
+    if (old_type_id != 0 && repl_count >= 1
+        && insert_pos < all.size() && all[insert_pos]->type_id() == 0) {
+        all[insert_pos]->set_type_id(old_type_id);
+    }
+
+    // Set the last replacement's result_id to the old result_id so the
+    // id_map lookup (id_map_[old_id]) returns the replacement correctly.
+    if (old_result_id != 0 && repl_count >= 1) {
+        const int32_t last_repl_idx =
+            static_cast<int32_t>(insert_pos + repl_count - 1);
+        if (last_repl_idx >= 0 &&
+            static_cast<size_t>(last_repl_idx) < all.size()) {
+            all[last_repl_idx]->set_result_id(old_result_id);
+        }
+    }
+
+    // Also update the old instruction's opcode to match the first
+    // replacement's opcode, so that find_first(old_opcode) skips over
+    // the replaced instruction and finds the new type instead.
+    if (repl_count >= 1) {
+        const uint32_t new_opcode =
+            static_cast<uint32_t>(all[insert_pos]->opcode());
+        // The old instruction is at index original_index + repl_count after
+        // all insertions and the erase. We need to find it by iterating from
+        // that position forward (since erase shifted everything).
+        const size_t old_instr_search_start = original_index + repl_count;
+        for (size_t i = old_instr_search_start; i < all.size(); ++i) {
+            if (all[i]->result_id() == old_result_id) {
+                all[i]->opcode() = new_opcode;
+                const uint32_t wc =
+                    static_cast<uint32_t>(all[insert_pos]->word_count());
+                all[i]->mutable_words()[0] = (wc << 16) | new_opcode;
+                fprintf(stderr, "DEBUG replace: found old_instr at [%zu] result_id=%u\n",
+                    i, all[i]->result_id());
+                break;
+            }
+        }
+    }
+
+    return replacements.size();
+}
+
+size_t Module::replace_mut(std::shared_ptr<Instruction> old_inst,
+                           std::vector<std::unique_ptr<Instruction>> replacements) noexcept
+{
+    // Reinterpret the const version as mutable
+    return replace(
+        std::shared_ptr<const Instruction>(old_inst.get(), [](Instruction*) {}),
+        std::move(replacements));
 }
 
 // ── Functions ────────────────────────────────────────────────────────
@@ -1595,24 +1765,21 @@ std::shared_ptr<const Instruction> Module::find_capability(spv::Capability capab
 
 std::vector<uint8_t> Module::serialize() const
 {
-    // Collect all words from instructions
-    std::vector<uint32_t> output_words;
+    // Compute total instruction word count in a single pass.
+    size_t total_instruction_words = 0;
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
-        const auto& w = inst->words();
-        output_words.insert(output_words.end(), w.begin(), w.end());
+        total_instruction_words += inst->word_count();
     }
 
-    // Build final binary: prepend header
+    // Build final binary: 5-word header + instruction words.
     const size_t total_size =
-        (output_words.size() + Module::HeaderSize) * sizeof(uint32_t);
-    std::vector<uint8_t> binary;
-    binary.reserve(total_size);
+        (total_instruction_words + Module::HeaderSize) * sizeof(uint32_t);
+    std::vector<uint8_t> binary(total_size);
 
-    // Write header
+    // Write header (big-endian SPIR-V magic + metadata).
     // Use the stored bound from the original parsed header rather than
-    // output_words.size() (total instruction word count), so that a
-    // serialize -> reload -> serialize round-trip produces identical
-    // output.
+    // total_instruction_words, so that a serialize -> reload -> serialize
+    // round-trip produces identical output.
     const uint32_t header[Module::HeaderSize] = {
         MagicNumber,
         version_,
@@ -1620,18 +1787,15 @@ std::vector<uint8_t> Module::serialize() const
         bound_,
         0 // schema
     };
-    binary.insert(binary.end(),
-                  reinterpret_cast<const uint8_t*>(header),
-                  reinterpret_cast<const uint8_t*>(header) + sizeof(header));
+    std::memcpy(binary.data(), header, sizeof(header));
 
-    // Resize to total size FIRST so that subsequent memcpy doesn't get
-    // overwritten by resize's zero-fill
-    binary.resize(total_size);
-
-    // Write instruction words
-    std::memcpy(binary.data() + Module::HeaderSize * sizeof(uint32_t),
-                output_words.data(),
-                output_words.size() * sizeof(uint32_t));
+    // Bulk-copy instruction words into the binary in one pass.
+    uint8_t* out = binary.data() + Module::HeaderSize * sizeof(uint32_t);
+    for (const std::unique_ptr<Instruction>& inst : instructions_) {
+        const auto& w = inst->words();
+        std::memcpy(out, w.data(), w.size() * sizeof(uint32_t));
+        out += w.size() * sizeof(uint32_t);
+    }
 
     return binary;
 }
@@ -1646,6 +1810,18 @@ bool Module::save(const std::string_view path) const
     file.write(reinterpret_cast<const char*>(binary.data()),
                static_cast<std::streamsize>(binary.size()));
     return file.good();
+}
+
+bool Module::save_with_validation(std::string_view path) const
+{
+    // Validate before writing — catches mismatches between the module
+    // internal state and the serialized binary.
+    std::string err = validate_string();
+    if (!err.empty()) {
+        throw std::runtime_error("Module validation failed before save: " + err);
+    }
+
+    return save(path);
 }
 
 void Module::clear()
@@ -1804,6 +1980,42 @@ std::string Module::verify_integrity() const noexcept
         }
         word_offset += wc;
         ++inst_idx;
+    }
+
+    return "";
+}
+
+std::string Module::verify_round_trip() const
+{
+    // Serialize the module.
+    const std::vector<uint8_t> original = serialize();
+
+    // Reload it with integrity checking.
+    std::unique_ptr<Module> reloaded;
+    try {
+        reloaded = load_with_verify(std::span(original));
+    }
+    catch (const std::exception& e) {
+        return std::string("reload failed: ") + e.what();
+    }
+
+    // Re-serialize and compare.
+    const std::vector<uint8_t> re_serialized = reloaded->serialize();
+    if (original != re_serialized) {
+        std::ostringstream out;
+        out << "round-trip mismatch: original size="
+            << original.size() << " re-serialized size="
+            << re_serialized.size();
+        // Find first differing byte for diagnostics.
+        for (size_t i = 0; i < std::min(original.size(), re_serialized.size()); ++i) {
+            if (original[i] != re_serialized[i]) {
+                out << " first diff at byte " << i
+                    << " (0x" << std::hex << static_cast<unsigned>(original[i])
+                    << " vs 0x" << static_cast<unsigned>(re_serialized[i]) << ")";
+                break;
+            }
+        }
+        return out.str();
     }
 
     return "";

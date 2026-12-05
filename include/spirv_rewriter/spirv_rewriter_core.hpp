@@ -230,6 +230,25 @@ public:
      */
     static std::unique_ptr<Module> load(std::span<const uint8_t> data);
 
+    /**
+     * @brief Load a SPIR-V module from memory and verify integrity.
+     *
+     * Like load(std::span) but calls verify_integrity() after parsing
+     * and throws std::runtime_error if the internal state is inconsistent.
+     * @param data Pointer to SPIR-V binary data.
+     * @return Module on success, std::string error on failure.
+     */
+    static std::unique_ptr<Module> load_with_verify(std::span<const uint8_t> data);
+
+    /**
+     * @brief Load a SPIR-V module from a file and verify integrity.
+     *
+     * Like load(path) but calls verify_integrity() after parsing.
+     * @param path Path to the .spv file.
+     * @return Module on success, std::string error on failure.
+     */
+    static std::unique_ptr<Module> load_with_verify(std::string_view path);
+
     // ── Module metadata ──────────────────────────────────────────
 
     /// SPIR-V version of this module.
@@ -465,6 +484,37 @@ public:
     void replace_operand(Instruction& inst, size_t operand_index,
                          uint32_t value) noexcept;
 
+    /**
+     * @brief Replace an instruction with one or more new instructions.
+     *
+     * Inserts all replacement instructions before @p old_inst, updates the
+     * ID map (all references to old_inst's result_id now point to the last
+     * replacement), and remaps the old_inst's type_id and operand IDs in
+     * every replacement. Then removes old_inst.
+     *
+     * The caller is responsible for assigning result IDs to replacements
+     * via find_next_id() or make_* functions before calling this method.
+     *
+     * @param old_inst Instruction to replace (borrowed access).
+     * @param replacements New instructions to insert.
+     * @return Number of replacement instructions inserted.
+     */
+    size_t replace(std::shared_ptr<const Instruction> old_inst,
+                   std::vector<std::unique_ptr<Instruction>> replacements) noexcept;
+
+    /**
+     * @brief Overload of replace() that takes a mutable instruction.
+     *
+     * Same semantics as replace(), but returns mutable shared_ptrs to
+     * the replacement instructions so the caller can modify them further.
+     *
+     * @param old_inst Instruction to replace.
+     * @param replacements New instructions to insert.
+     * @return Number of replacement instructions inserted.
+     */
+    size_t replace_mut(std::shared_ptr<Instruction> old_inst,
+                       std::vector<std::unique_ptr<Instruction>> replacements) noexcept;
+
     // ── Decoration management ─────────────────────────────────────
 
     /**
@@ -539,6 +589,16 @@ public:
      */
     bool save(std::string_view path) const;
 
+    /**
+     * @brief Save the module to a file with validation.
+     *
+     * Serializes the module, validates the binary, writes to file if valid.
+     * Throws std::runtime_error if the serialized binary fails validation.
+     * @param path Output file path.
+     * @return true on success.
+     */
+    bool save_with_validation(std::string_view path) const;
+
     // ── Validation ───────────────────────────────────────────────
 
     /**
@@ -569,6 +629,16 @@ public:
      * @return Error message if inconsistent; empty if all good.
      */
     std::string verify_integrity() const noexcept;
+
+    /**
+     * @brief Verify that serialize -> load -> serialize produces identical output.
+     *
+     * Serializes the module, reloads it via load_with_verify(), re-serializes
+     * the reloaded module, and compares the two byte sequences. Useful for
+     * regression testing of serialization/deserialization after mutations.
+     * @return Empty string on success; descriptive error on mismatch.
+     */
+    std::string verify_round_trip() const;
 
     // ── Friends ──────────────────────────────────────────────────
     friend class PassManager;
