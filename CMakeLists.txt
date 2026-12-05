@@ -68,7 +68,6 @@ add_library(spirv-rewriter STATIC
     src/spirv_rewriter_instruction.cpp
     src/spirv_rewriter_entry_point.cpp
     src/spirv_rewriter_capabilities.cpp
-    src/spirv_rewriter_decomposition.cpp
 )
 add_library(spirv_rewriter::spirv-rewriter ALIAS spirv-rewriter)
 
@@ -105,7 +104,6 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         tests/test_capabilities.cpp
         tests/test_functions.cpp
         tests/test_runtime_validation.cpp
-        tests/test_decomposition.cpp
     )
 
     target_link_libraries(test-spirv-rewriter

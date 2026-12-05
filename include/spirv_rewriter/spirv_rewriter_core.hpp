@@ -677,23 +677,6 @@ inline void debug_print(const char* format, ...) noexcept
     (void)format;
 }
 
-/**
- * @brief Conditional debug-print helper: emits @p format only when @p cond is true.
- *
- * Usage:  debug_print_if(!ptr, "failed to allocate\n");
- */
-inline void debug_print_if(bool cond, const char* format, ...) noexcept
-{
-    if (!cond) return;
-#ifdef SPIRV_REWRITER_DEBUG
-    va_list args;
-    va_start(args, format);
-    std::vfprintf(stderr, format, args);
-    va_end(args);
-#endif
-    (void)format;
-}
-
 } // namespace spirv_rewriter
 
 #endif // SPIRV_REWRITER_CORE_HPP

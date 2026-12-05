@@ -25,10 +25,7 @@
  * @brief Minimal GPU runtime helper wrapping Tart for runtime validation tests.
  *
  * This header provides a lightweight wrapper around the Tart GPGPU framework
- * to execute SPIR-V compute shaders from raw binary bytes. It is designed
- * specifically for validating operator decompositions: the same input data is
- * run against the original and decomposed SPIR-V, and GPU outputs are
- * compared for bit-exact equivalence.
+ * to execute SPIR-V compute shaders from raw binary bytes.
  *
  * Usage:
  *   @code
@@ -377,9 +374,8 @@ inline ShaderResult RunShader(const ShaderInputs& inputs)
 /**
  * @brief Run two shaders and compare their outputs for equality.
  *
- * This is the primary validation function for operator decomposition:
- * run the original and the decomposed shader with the same inputs,
- * then check that their outputs match.
+ * Convenience function for running a pair of shaders with identical inputs
+ * and comparing their outputs.
  *
  * @param original_inputs Original shader inputs.
  * @param decomp_inputs Decomposed shader inputs (SPIRV should differ, buffers same).

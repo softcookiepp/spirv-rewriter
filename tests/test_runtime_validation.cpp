@@ -22,12 +22,12 @@
 
 /**
  * @file test_runtime_validation.cpp
- * @brief Runtime GPU validation tests for operator decomposition.
+ * @brief Runtime GPU validation tests using Tart.
  *
  * These tests execute SPIR-V shaders on GPU via Tart and compare results
- * against CPU-expected values. This provides a stronger oracle than
+ * against expected values. This provides a stronger oracle than
  * constant-evaluation alone: if the GPU produces correct results, the
- * decomposition is semantically valid.
+ * shader is semantically valid.
  *
  * Tests are skipped when no GPU is available.
  */
@@ -202,13 +202,8 @@ TEST(RuntimeValidation, CompareOriginalAndDecomposed)
         }));
 }
 
-// ─── Operator decomposition runtime validation ───────────────────────
-
 /**
  * @brief Test that adding two vectors on GPU matches CPU computation.
- *
- * This is a simple end-to-end test: compile a GLSL add shader,
- * decompose (identity), run both on GPU, verify results.
  */
 TEST(RuntimeValidation, VectorAddE2E)
 {
