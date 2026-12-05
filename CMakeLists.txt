@@ -12,6 +12,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # ── Options ──────────────────────────────────────────────────────────────
 option(SPIRV_REWRITER_BUILD_TESTS "Build tests" ON)
+option(SPIRV_REWRITER_DEBUG "Enable verbose debug output" OFF)
+
+if(SPIRV_REWRITER_DEBUG)
+    add_compile_definitions(SPIRV_REWRITER_DEBUG)
+endif()
 
 # ── Dependencies (submodules in third_party/) ────────────────────────────
 
