@@ -760,10 +760,8 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
         throw std::runtime_error(msg);
     }
 
-#ifdef SPIRV_REWRITER_DEBUG
-    fprintf(stderr, "DEBUG LOAD: after parsing, id_map size=%zu, bound=%u\n",
+    debug_print("DEBUG LOAD: after parsing, id_map size=%zu, bound=%u\n",
         module->id_map_.size(), module->bound_);
-#endif
 
     return module;
 }
@@ -1833,9 +1831,7 @@ bool is_descriptor_storage_class(uint32_t sc) noexcept
 
 uint32_t find_next_id(Module& module) noexcept
 {
-#ifdef SPIRV_REWRITER_DEBUG
-    fprintf(stderr, "FIND_NEXT: bound_=%u, id_map_.size()=%zu\n", module.bound_, module.id_map_.size());
-#endif
+    debug_print("FIND_NEXT: bound_=%u, id_map_.size()=%zu\n", module.bound_, module.id_map_.size());
     // Scan from 1 (skip 0, used by instructions without result IDs)
     // to find the lowest unused ID.
     // We can't start from bound_ because the module's bound (from the
@@ -1846,9 +1842,7 @@ uint32_t find_next_id(Module& module) noexcept
         if (module.id_map_[id] == -1) {
             module.id_map_[id] = 0; // Mark as allocated (insert will set real pos)
             module.bound_ = id + 1;
-#ifdef SPIRV_REWRITER_DEBUG
-            fprintf(stderr, "FIND_NEXT: found unused id=%u\n", id);
-#endif
+            debug_print("FIND_NEXT: found unused id=%u\n", id);
             return id;
         }
     }
@@ -1856,9 +1850,7 @@ uint32_t find_next_id(Module& module) noexcept
     uint32_t id = module.id_map_.size();
     module.id_map_.resize(id + 1, -1);
     module.id_map_[id] = 0; // Mark as allocated
-#ifdef SPIRV_REWRITER_DEBUG
-    fprintf(stderr, "FIND_NEXT: extending map, new id=%u\n", id);
-#endif
+    debug_print("FIND_NEXT: extending map, new id=%u\n", id);
     module.bound_ = id + 1;
     return id;
 }
