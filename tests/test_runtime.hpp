@@ -55,6 +55,7 @@
 #define SPIRV_REWRITER_TEST_RUNTIME_HPP
 
 #include <tart/tart.hpp>
+#include <spirv_rewriter/spirv_rewriter_core.hpp>
 #include <stdexcept>
 #include <cstring>
 #include <optional>
@@ -311,14 +312,30 @@ inline ShaderResult RunShader(const ShaderInputs& inputs)
             return result;
         }
 
-        // Step 2: Load shader module
+        // Step 2: Validate SPIR-V structurally before loading on GPU
+        {
+            const size_t word_count = spv_words.size();
+            std::vector<uint8_t> binary(word_count * sizeof(uint32_t));
+            std::memcpy(binary.data(), spv_words.data(), binary.size());
+
+            auto val_module = spirv_rewriter::Module::load(
+                std::span(reinterpret_cast<const uint8_t*>(spv_words.data()),
+                          binary.size()));
+            if (!val_module || !val_module->validate())
+            {
+                result.error = "SPIR-V validation failed before GPU execution";
+                return result;
+            }
+        }
+
+        // Step 4: Load shader module
         auto shader = device->loadShader(spv_words, "test_shader");
 
-        // Step 3: Create pipeline
+        // Step 5: Create pipeline
         auto pipeline = device->createPipeline(
             shader, inputs.entry_point, {}, PadPushConstants(inputs.push_constants));
 
-        // Step 4: Allocate and populate GPU buffers
+        // Step 6: Allocate and populate GPU buffers
         std::vector<tart::buffer_ptr> gpu_buffers;
         gpu_buffers.reserve(inputs.buffers.size());
 
@@ -329,14 +346,14 @@ inline ShaderResult RunShader(const ShaderInputs& inputs)
             gpu_buffers.push_back(gpu_buf);
         }
 
-        // Step 5: Dispatch
+        // Step 7: Dispatch
         device->enqueuePipeline(pipeline,
                                 {inputs.workgroup[0], inputs.workgroup[1], inputs.workgroup[2]},
                                 gpu_buffers,
                                 inputs.push_constants);
         device->sync();
 
-        // Step 6: Read back outputs
+        // Step 8: Read back outputs
         result.raw_outputs.resize(gpu_buffers.size());
         for (size_t i = 0; i < gpu_buffers.size(); ++i)
         {

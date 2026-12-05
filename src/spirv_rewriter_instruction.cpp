@@ -4021,12 +4021,13 @@ std::unique_ptr<Instruction>
 make_line(Module& module, uint32_t result_type_id,
           uint32_t line_id, uint32_t column_id)
 {
-    constexpr uint16_t wc = 5;
+    constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpLine);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = line_id;
-    inst->words()[4] = column_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = line_id;
+    inst->words()[3] = column_id;
+    inst->set_result_id(0);
     return inst;
 }
 

@@ -518,8 +518,8 @@ TEST(SPIRVModule, RemapIdReferences) {
     // Remap ID 10 -> 99 in the variable itself
     module->remap_id_references(*var, 10u, 99u);
 
-    // The variable's words[1] should now be 99
-    EXPECT_EQ(var->words()[1], 99u);
+    // The variable's result_id (words[2]) should now be 99
+    EXPECT_EQ(var->words()[2], 99u);
 
     // Should be findable by new ID
     auto found = module->find_by_id(99u);

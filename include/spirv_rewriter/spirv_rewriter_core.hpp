@@ -249,6 +249,9 @@ public:
     /// All instructions in module order.
     const std::vector<std::unique_ptr<Instruction>>& instructions() const noexcept;
 
+    /// Access the ID map (for testing/debugging).
+    const std::vector<int32_t>& id_map() const noexcept { return id_map_; }
+
     /// Find instruction by result ID. Returns empty shared_ptr if not found.
     std::shared_ptr<const Instruction> find_by_id(uint32_t id) const noexcept;
     std::shared_ptr<Instruction> find_by_id(uint32_t id) noexcept;

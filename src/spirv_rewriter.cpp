@@ -721,14 +721,15 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
             std::memcpy(inst->words_.data(), parsed.words,
                         word_count * sizeof(uint32_t));
 
-            // Track IDs for lookup
+            // Track IDs for lookup (extend map if needed)
             if (parsed.result_id != 0) {
                 const int32_t idx =
                     static_cast<int32_t>(module->instructions_.size());
-                if (static_cast<uint32_t>(parsed.result_id) <
+                if (static_cast<uint32_t>(parsed.result_id) >=
                     module->id_map_.size()) {
-                    module->id_map_[parsed.result_id] = idx;
+                    module->id_map_.resize(parsed.result_id + 1, -1);
                 }
+                module->id_map_[parsed.result_id] = idx;
             }
 
             // Collect operands
@@ -758,6 +759,9 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
         if (diagnostic) spvDiagnosticDestroy(diagnostic);
         throw std::runtime_error(msg);
     }
+
+    fprintf(stderr, "DEBUG LOAD: after parsing, id_map size=%zu, bound=%u\n",
+        module->id_map_.size(), module->bound_);
 
     return module;
 }
@@ -831,10 +835,16 @@ void update_id_map_entry(Module& mod, uint32_t old_id,
     }
 
     // Record the instruction's position in the module.
+    // Only overwrite if the new_id is currently unclaimed — this prevents
+    // overwriting the id_map entry of a newly-inserted instruction when we
+    // remap an old instruction to an ID that the new one already owns.
     auto it = std::find_if(mod.instructions_.cbegin(), mod.instructions_.cend(),
                            [&inst](const auto& p) { return p.get() == &inst; });
     if (it != mod.instructions_.cend()) {
-        mod.id_map_[new_id] = static_cast<int32_t>(std::distance(mod.instructions_.cbegin(), it));
+        int32_t pos = static_cast<int32_t>(std::distance(mod.instructions_.cbegin(), it));
+        if (mod.id_map_[new_id] == -1) {
+            mod.id_map_[new_id] = pos;
+        }
     }
 
     if (new_id >= mod.bound_) {
@@ -894,14 +904,33 @@ std::vector<std::unique_ptr<Instruction>>::iterator
 Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
                 std::unique_ptr<Instruction> inst)
 {
+    const int32_t insert_pos = static_cast<int32_t>(
+        std::distance(instructions_.begin(), where));
+
+    fprintf(stderr, "INSERT: pos=%d, inst->result_id=%u, id_map_.size()=%zu, bound_=%u\n",
+        insert_pos, inst->result_id(), id_map_.size(), bound_);
+
+    // Shift all id_map entries for instructions at or after the insertion point
+    for (int32_t& entry : id_map_) {
+        if (entry >= insert_pos) {
+            ++entry;
+        }
+    }
+
     // Update id_map for inserted instruction
     if (inst->result_id() < id_map_.size()) {
-        id_map_[inst->result_id()] =
-            static_cast<int32_t>(std::distance(instructions_.begin(), where));
+        id_map_[inst->result_id()] = insert_pos;
+    }
+
+    // Ensure id_map has room for the new instruction's result_id
+    if (inst->result_id() + 1 > id_map_.size()) {
+        id_map_.resize(inst->result_id() + 1, -1);
+        id_map_[inst->result_id()] = insert_pos;
     }
     if (inst->result_id() >= bound_) {
         bound_ = inst->result_id() + 1;
     }
+
     return instructions_.insert(where, std::move(inst));
 }
 
@@ -1379,27 +1408,41 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
 {
     if (old_id == new_id) return;
 
+    std::span<uint32_t> w = inst.mutable_words();
+
+    // Find the offsets for ResultId and TypeId from the operand list
+    // (they vary by opcode: e.g. OpBitFieldInsert has TypeId at offset 1
+    //  and ResultId at offset 2, unlike most ops where it's reversed)
+    uint32_t result_id_offset = 0;
+    uint32_t type_id_offset = 0;
+    for (const auto& op : inst.operands_) {
+        if (op.type == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            result_id_offset = op.offset;
+        }
+        else if (op.type == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
+            type_id_offset = op.offset;
+        }
+    }
+
     // Update id_map_ for old -> new result_id change
+    // Use cached fields (not raw words) because they're always kept in sync
+    // by set_result_id() / set_type_id(), which are called during construction
+    // and during each remap step. Raw words can get out of sync if a previous
+    // remap updated a word at a different offset than the cached field tracks.
     if (inst.result_id_ == old_id) {
         update_id_map_entry(*this, old_id, new_id, inst);
     }
 
-    std::span<uint32_t> w = inst.mutable_words();
-
-    // Update cached result_id and raw words
+    // Update cached result_id and raw words at the correct offset
     if (inst.result_id_ == old_id) {
         inst.set_result_id(new_id);
-        if (w.size() > 1) {
-            w[1] = new_id;
-        }
+        w[result_id_offset] = new_id;
     }
 
-    // Update cached type_id
+    // Update cached type_id - check cached field, not raw word
     if (inst.type_id_ == old_id) {
         inst.set_type_id(new_id);
-        if (w.size() > 2) {
-            w[2] = new_id;
-        }
+        w[type_id_offset] = new_id;
     }
 
     // Update all operand words
@@ -1786,13 +1829,26 @@ bool is_descriptor_storage_class(uint32_t sc) noexcept
 
 uint32_t find_next_id(Module& module) noexcept
 {
-    uint32_t id = module.bound_;
-    while (id < module.id_map_.size() && module.id_map_[id] >= 0) {
-        ++id;
+    fprintf(stderr, "FIND_NEXT: bound_=%u, id_map_.size()=%zu\n", module.bound_, module.id_map_.size());
+    // Scan from 1 (skip 0, used by instructions without result IDs)
+    // to find the lowest unused ID.
+    // We can't start from bound_ because the module's bound (from the
+    // SPIR-V header) may be smaller than the actual maximum result_id
+    // present in the instruction stream, leaving gaps between bound
+    // and the highest used ID.
+    for (uint32_t id = 1; id < module.id_map_.size(); ++id) {
+        if (module.id_map_[id] == -1) {
+            module.id_map_[id] = 0; // Mark as allocated (insert will set real pos)
+            module.bound_ = id + 1;
+            fprintf(stderr, "FIND_NEXT: found unused id=%u\n", id);
+            return id;
+        }
     }
-    if (id >= module.id_map_.size()) {
-        module.id_map_.resize(id + 1, -1);
-    }
+    // No unused ID found within current map — extend it
+    uint32_t id = module.id_map_.size();
+    module.id_map_.resize(id + 1, -1);
+    module.id_map_[id] = 0; // Mark as allocated
+    fprintf(stderr, "FIND_NEXT: extending map, new id=%u\n", id);
     module.bound_ = id + 1;
     return id;
 }

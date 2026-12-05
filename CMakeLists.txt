@@ -63,6 +63,7 @@ add_library(spirv-rewriter STATIC
     src/spirv_rewriter_instruction.cpp
     src/spirv_rewriter_entry_point.cpp
     src/spirv_rewriter_capabilities.cpp
+    src/spirv_rewriter_decomposition.cpp
 )
 add_library(spirv_rewriter::spirv-rewriter ALIAS spirv-rewriter)
 
@@ -99,6 +100,7 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         tests/test_capabilities.cpp
         tests/test_functions.cpp
         tests/test_runtime_validation.cpp
+        tests/test_decomposition.cpp
     )
 
     target_link_libraries(test-spirv-rewriter
@@ -110,6 +112,7 @@ if(SPIRV_REWRITER_BUILD_TESTS)
 
     target_include_directories(test-spirv-rewriter PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests
         ${TART_DIR}/include
     )
 
@@ -133,3 +136,7 @@ install(EXPORT spirv-rewriter-targets
     NAMESPACE spirv_rewriter::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/spirv-rewriter
 )
+
+add_executable(check_id21 tests/check_id21.cpp)
+target_link_libraries(check_id21 PRIVATE spirv-rewriter)
+target_include_directories(check_id21 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
