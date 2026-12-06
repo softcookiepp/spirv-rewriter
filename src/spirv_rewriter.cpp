@@ -638,6 +638,28 @@ void Instruction::set_type_id(const uint32_t id) noexcept
     type_id_ = id;
 }
 
+void Instruction::refresh_id_fields() noexcept
+{
+    uint32_t new_id = 0;
+    uint32_t new_type_id = 0;
+    for (const auto& op : operands_) {
+        if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            if (op.offset < words_.size()) {
+                new_id = words_[op.offset];
+            }
+        }
+        else if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
+            if (op.offset < words_.size()) {
+                new_type_id = words_[op.offset];
+            }
+        }
+    }
+    result_id_ = new_id;
+    type_id_ = new_type_id;
+}
+
 void Instruction::resize(const uint16_t new_word_count)
 {
     const size_t old_size = words_.size();
@@ -863,8 +885,26 @@ template<typename Vec>
 static Instruction* find_by_id_impl(uint32_t id, const Vec& vec) noexcept
 {
     for (const std::unique_ptr<Instruction>& inst : vec) {
+        // Primary check: cached result_id_.
         if (inst->result_id() == id) {
             return inst.get();
+        }
+        // Robust fallback: scan raw words at the RESULT_ID operand offset
+        // (from SPIRV-Tools operands_). This catches instructions whose
+        // cached result_id_ is stale after a raw-word mutator.
+        const auto& ops = inst->operands();
+        uint32_t rid_offset = 0;
+        for (const auto& op : ops) {
+            if (op.type == static_cast<uint32_t>(
+                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+                rid_offset = op.offset;
+                break;
+            }
+        }
+        if (rid_offset > 0 && rid_offset < inst->words().size()) {
+            if (inst->words()[rid_offset] == id) {
+                return inst.get();
+            }
         }
     }
     return nullptr;
@@ -1077,13 +1117,26 @@ void Module::modify_instruction(
         inst.resize(new_wc);
     }
 
-    // Update bound if result ID or type ID changed.
-    // Read from raw words because the mutator operates on the word buffer
-    // directly (e.g. w[1] = new_id).  The cached fields (result_id_ /
-    // type_id_) are kept in sync by set_result_id() / set_type_id(), but
-    // a raw-word mutator doesn't call those helpers.
-    const uint32_t new_id = inst.words().size() > 1 ? inst.words()[1] : 0;
-    const uint32_t new_type_id = inst.words().size() > 2 ? inst.words()[2] : 0;
+    // Update bound and sync cached fields by scanning the operands list
+    // for the authoritative RESULT_ID and TYPE_ID offsets. This is robust
+    // against opcodes where result_id/type_id are not at words[1]/words[2]
+    // (e.g. OpVariable: ResultType ResultId StorageClass).
+    uint32_t new_id = 0;
+    uint32_t new_type_id = 0;
+    for (const auto& op : inst.operands()) {
+        if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            if (op.offset < inst.words().size()) {
+                new_id = inst.words()[op.offset];
+            }
+        }
+        else if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
+            if (op.offset < inst.words().size()) {
+                new_type_id = inst.words()[op.offset];
+            }
+        }
+    }
 
     // Sync cached fields with raw words so linear scans see updated values.
     if (inst.result_id_ != new_id) {
@@ -1428,15 +1481,20 @@ static std::vector<Ptr> find_all_referencing_impl(
 {
     std::vector<Ptr> results;
     for (const std::unique_ptr<Instruction>& inst : vec) {
-        // Check cached fields and raw words (cached fields may be out of
-        // sync after remap_id_references).  words[1] holds result_id and
-        // words[2] holds type_id for the vast majority of instructions.
+        // Check cached fields (fast path).
         bool found = inst->result_id() == id || inst->type_id() == id;
-        if (!found && inst->words().size() > 1 && inst->words()[1] == id) {
-            found = true;
-        }
-        if (!found && inst->words().size() > 2 && inst->words()[2] == id) {
-            found = true;
+        // Robust fallback: scan raw words at RESULT_ID / TYPE_ID offsets
+        // from the SPIRV-Tools operand list (cached fields may be stale).
+        if (!found) {
+            for (const auto& op : inst->operands()) {
+                if (op.offset < inst->words().size()) {
+                    uint32_t val = inst->words()[op.offset];
+                    if (val == id) {
+                        found = true;
+                        break;
+                    }
+                }
+            }
         }
         if (found) {
             results.push_back(Ptr(inst.get(),
@@ -1461,9 +1519,26 @@ static std::vector<Ptr> find_all_referencing_impl(
 bool Module::erase_by_id(const uint32_t id) noexcept
 {
     for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
+        // Check cached result_id_ first for fast path.
         if ((*it)->result_id() == id) {
             erase(it);
             return true;
+        }
+        // Robust fallback: scan raw words at RESULT_ID offset.
+        const auto& ops = (*it)->operands();
+        uint32_t rid_offset = 0;
+        for (const auto& op : ops) {
+            if (op.type == static_cast<uint32_t>(
+                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+                rid_offset = op.offset;
+                break;
+            }
+        }
+        if (rid_offset > 0 && rid_offset < (*it)->words().size()) {
+            if ((*it)->words()[rid_offset] == id) {
+                erase(it);
+                return true;
+            }
         }
     }
     return false;
@@ -1543,8 +1618,19 @@ Module::create_instruction(const std::span<const uint32_t> words)
     std::memcpy(inst->words_.data(), words.data(), word_count * sizeof(uint32_t));
 
     inst->opcode_ = static_cast<uint32_t>(opcode_val);
-    inst->result_id_ = (word_count > 1) ? words[1] : 0u;
-    inst->type_id_ = (word_count > 2) ? words[2] : 0u;
+
+    // Set result_id and type_id from the raw words. For the vast majority
+    // of SPIR-V opcodes the layout is [opcode+count, type_id, result_id,
+    // ...], but some (OpVariable, OpFunctionParameter) swap type/result.
+    // The `operands_` list has the authoritative offset, so callers that
+    // need precise ID extraction should use find_by_id (which also scans
+    // the raw words) or set_result_id()/set_type_id() after construction.
+    if (word_count > 1) {
+        inst->result_id_ = words[1];
+    }
+    if (word_count > 2) {
+        inst->type_id_ = words[2];
+    }
 
     return inst;
 }

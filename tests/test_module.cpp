@@ -156,7 +156,7 @@ TEST(SPIRVModule, ModifyInstructionChangesId) {
     EXPECT_GT(old_id, 0u);
 
     module->modify_instruction(*var, [&](std::span<uint32_t> w) {
-        w[1] = 99; // Change result ID to 99
+        w[2] = 99; // Change result ID to 99 (OpVariable: words[2] = ResultId)
     });
 
     // Should find by new ID

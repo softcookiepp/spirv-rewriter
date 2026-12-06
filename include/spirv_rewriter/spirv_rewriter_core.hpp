@@ -88,6 +88,11 @@ public:
     /// Set the type ID.
     void set_type_id(uint32_t id) noexcept;
 
+    /// Re-sync cached result_id_ / type_id_ from raw words using the
+    /// SPIRV-Tools operands_ list. Call this after any raw-word mutation
+    /// that does not go through set_result_id() / set_type_id().
+    void refresh_id_fields() noexcept;
+
     /// Raw SPIR-V words for this instruction.
     std::span<const uint32_t> words() const noexcept;
 
