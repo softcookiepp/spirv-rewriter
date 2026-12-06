@@ -689,6 +689,23 @@ static bool find_id_in_operands(const Instruction& inst, uint32_t id) noexcept
     return false;
 }
 
+// Return the value stored at this instruction's RESULT_ID operand offset,
+// or 0 if the operand is missing. Used as a compact fallback for ID lookups
+// when the cached result_id_ may be stale after a raw-word mutator.
+static uint32_t get_result_id_from_operands(const Instruction& inst) noexcept
+{
+    for (const auto& op : inst.operands()) {
+        if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            if (op.offset < inst.words().size()) {
+                return inst.words()[op.offset];
+            }
+            break;
+        }
+    }
+    return 0;
+}
+
 Module::Module(const uint32_t version, const uint32_t generator,
                const uint32_t bound)
     : version_(version), generator_(generator), bound_(bound)
@@ -903,20 +920,9 @@ static Instruction* find_by_id_impl(uint32_t id, const Vec& vec) noexcept
         if (inst->result_id() == id) {
             return inst.get();
         }
-        // Robust fallback: scan raw words at RESULT_ID offset.
-        const auto& ops = inst->operands();
-        uint32_t rid_offset = 0;
-        for (const auto& op : ops) {
-            if (op.type == static_cast<uint32_t>(
-                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-                rid_offset = op.offset;
-                break;
-            }
-        }
-        if (rid_offset > 0 && rid_offset < inst->words().size()) {
-            if (inst->words()[rid_offset] == id) {
-                return inst.get();
-            }
+        // Robust fallback: check raw RESULT_ID operand value.
+        if (get_result_id_from_operands(*inst) == id) {
+            return inst.get();
         }
     }
     return nullptr;
@@ -1268,21 +1274,10 @@ std::shared_ptr<Instruction> Module::find_function(uint32_t id) noexcept
             return std::shared_ptr<Instruction>(inst.get(),
                 [](Instruction*) {});
         }
-        // Robust fallback: scan raw words at RESULT_ID offset.
-        const auto& ops = inst->operands();
-        uint32_t rid_offset = 0;
-        for (const auto& op : ops) {
-            if (op.type == static_cast<uint32_t>(
-                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-                rid_offset = op.offset;
-                break;
-            }
-        }
-        if (rid_offset > 0 && rid_offset < inst->words().size()) {
-            if (inst->words()[rid_offset] == id) {
-                return std::shared_ptr<Instruction>(inst.get(),
-                    [](Instruction*) {});
-            }
+        // Robust fallback: check raw RESULT_ID operand value.
+        if (get_result_id_from_operands(*inst) == id) {
+            return std::shared_ptr<Instruction>(inst.get(),
+                [](Instruction*) {});
         }
     }
     return nullptr;
@@ -1297,21 +1292,10 @@ std::shared_ptr<const Instruction> Module::find_function(uint32_t id) const noex
             return std::shared_ptr<const Instruction>(inst.get(),
                 [](Instruction*) {});
         }
-        // Robust fallback: scan raw words at RESULT_ID offset.
-        const auto& ops = inst->operands();
-        uint32_t rid_offset = 0;
-        for (const auto& op : ops) {
-            if (op.type == static_cast<uint32_t>(
-                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-                rid_offset = op.offset;
-                break;
-            }
-        }
-        if (rid_offset > 0 && rid_offset < inst->words().size()) {
-            if (inst->words()[rid_offset] == id) {
-                return std::shared_ptr<const Instruction>(inst.get(),
-                    [](Instruction*) {});
-            }
+        // Robust fallback: check raw RESULT_ID operand value.
+        if (get_result_id_from_operands(*inst) == id) {
+            return std::shared_ptr<const Instruction>(inst.get(),
+                [](Instruction*) {});
         }
     }
     return nullptr;
@@ -1631,21 +1615,10 @@ bool Module::erase_by_id(const uint32_t id) noexcept
             erase(it);
             return true;
         }
-        // Robust fallback: scan raw words at RESULT_ID offset.
-        const auto& ops = (*it)->operands();
-        uint32_t rid_offset = 0;
-        for (const auto& op : ops) {
-            if (op.type == static_cast<uint32_t>(
-                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-                rid_offset = op.offset;
-                break;
-            }
-        }
-        if (rid_offset > 0 && rid_offset < (*it)->words().size()) {
-            if ((*it)->words()[rid_offset] == id) {
-                erase(it);
-                return true;
-            }
+        // Robust fallback: check raw RESULT_ID operand value.
+        if (get_result_id_from_operands(*(*it)) == id) {
+            erase(it);
+            return true;
         }
     }
     return false;
