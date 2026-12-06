@@ -656,8 +656,6 @@ Module::Module(const uint32_t version, const uint32_t generator,
                const uint32_t bound)
     : version_(version), generator_(generator), bound_(bound)
 {
-    // Reserve room in id_map_ (will be resized as we parse)
-    id_map_.resize(bound, -1);
 }
 
 std::unique_ptr<Module> Module::load(const std::string_view path)
@@ -747,9 +745,7 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
     const bool result = spirv.Parse(words_vec,
         // Header parser callback
         [&module](spv_endianness_t, const spv_parsed_header_t& hdr) -> spv_result_t {
-            // Header parser updates the module's bound and id_map
             module->bound_ = hdr.bound;
-            module->id_map_.resize(hdr.bound + 1, -1);
             return SPV_SUCCESS;
         },
         // Instruction parser callback
@@ -760,17 +756,6 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
             // Copy words
             std::memcpy(inst->words_.data(), parsed.words,
                         word_count * sizeof(uint32_t));
-
-            // Track IDs for lookup (extend map if needed)
-            if (parsed.result_id != 0) {
-                const int32_t idx =
-                    static_cast<int32_t>(module->instructions_.size());
-                if (static_cast<uint32_t>(parsed.result_id) >=
-                    module->id_map_.size()) {
-                    module->id_map_.resize(parsed.result_id + 1, -1);
-                }
-                module->id_map_[parsed.result_id] = idx;
-            }
 
             // Collect operands
             inst->opcode_ = parsed.opcode;
@@ -866,11 +851,12 @@ static Instruction* find_first_impl(spv::Op opcode, const Vec& vec) noexcept
 }
 
 template<typename Vec>
-static Instruction* find_by_id_impl(uint32_t id, const Vec& vec,
-                                     const std::vector<int32_t>& id_map) noexcept
+static Instruction* find_by_id_impl(uint32_t id, const Vec& vec) noexcept
 {
-    if (id < id_map.size() && id_map[id] >= 0) {
-        return vec[id_map[id]].get();
+    for (const std::unique_ptr<Instruction>& inst : vec) {
+        if (inst->result_id() == id) {
+            return inst.get();
+        }
     }
     return nullptr;
 }
@@ -895,39 +881,10 @@ std::shared_ptr<Instruction> Module::find_first(spv::Op opcode) noexcept
     }
     return nullptr;
 }
-void update_id_map_entry(Module& mod, uint32_t old_id,
-                         uint32_t new_id, const Instruction& inst) noexcept
-{
-    if (old_id < static_cast<uint32_t>(mod.id_map_.size()) && mod.id_map_[old_id] >= 0) {
-        mod.id_map_[old_id] = -1;
-    }
-
-    // Ensure the ID map is large enough for the new ID.
-    if (new_id >= mod.id_map_.size()) {
-        mod.id_map_.resize(new_id + 1, -1);
-    }
-
-    // Record the instruction's position in the module.
-    // Only overwrite if the new_id is currently unclaimed — this prevents
-    // overwriting the id_map entry of a newly-inserted instruction when we
-    // remap an old instruction to an ID that the new one already owns.
-    auto it = std::find_if(mod.instructions_.cbegin(), mod.instructions_.cend(),
-                           [&inst](const auto& p) { return p.get() == &inst; });
-    if (it != mod.instructions_.cend()) {
-        int32_t pos = static_cast<int32_t>(std::distance(mod.instructions_.cbegin(), it));
-        if (mod.id_map_[new_id] == -1) {
-            mod.id_map_[new_id] = pos;
-        }
-    }
-
-    if (new_id >= mod.bound_) {
-        mod.bound_ = new_id + 1;
-    }
-}
 
 std::shared_ptr<Instruction> Module::find_by_id(const uint32_t id) noexcept
 {
-    if (Instruction* ptr = find_by_id_impl(id, instructions_, id_map_)) {
+    if (Instruction* ptr = find_by_id_impl(id, instructions_)) {
         return std::shared_ptr<Instruction>(ptr, [](Instruction*) {});
     }
     return nullptr;
@@ -935,7 +892,7 @@ std::shared_ptr<Instruction> Module::find_by_id(const uint32_t id) noexcept
 
 std::shared_ptr<const Instruction> Module::find_by_id(const uint32_t id) const noexcept
 {
-    if (Instruction* ptr = find_by_id_impl(id, instructions_, id_map_)) {
+    if (Instruction* ptr = find_by_id_impl(id, instructions_)) {
         return std::shared_ptr<const Instruction>(ptr, [](Instruction*) {});
     }
     return nullptr;
@@ -953,15 +910,6 @@ std::vector<std::unique_ptr<Instruction>>::iterator
 Module::erase(
     std::vector<std::unique_ptr<Instruction>>::iterator it) noexcept
 {
-    // Invalidate id_map entries for this instruction
-    const int32_t idx =
-        static_cast<int32_t>(std::distance(instructions_.begin(), it));
-    if (idx >= 0 && static_cast<uint32_t>(idx) < id_map_.size()) {
-        const std::unique_ptr<Instruction>& inst = *it;
-        if (inst->result_id() < id_map_.size()) {
-            id_map_[inst->result_id()] = -1;
-        }
-    }
     return instructions_.erase(it);
 }
 
@@ -975,36 +923,41 @@ Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
     // Guard against an iterator from a different vector (negative distance).
     if (insert_pos < 0) return instructions_.end();
 
-#ifdef SPIRV_REWRITER_DEBUG
-    fprintf(stderr, "INSERT: pos=%d, inst->result_id=%u, id_map_.size()=%zu, bound_=%u\n",
-        insert_pos, inst->result_id(), id_map_.size(), bound_);
-#endif
-
-    // Shift all id_map entries for instructions at or after the insertion point.
-    // Only scan up to bound_ because entries beyond it are guaranteed to be -1.
-    const uint32_t scan_limit = bound_ > static_cast<uint32_t>(insert_pos)
-        ? bound_ : static_cast<uint32_t>(insert_pos) + 1;
-    for (uint32_t i = 0; i < scan_limit; ++i) {
-        if (id_map_[i] >= insert_pos) {
-            ++id_map_[i];
-        }
-    }
-
-    // Update id_map for inserted instruction
-    if (inst->result_id() < id_map_.size()) {
-        id_map_[inst->result_id()] = insert_pos;
-    }
-
-    // Ensure id_map has room for the new instruction's result_id
-    if (inst->result_id() + 1 > id_map_.size()) {
-        id_map_.resize(inst->result_id() + 1, -1);
-        id_map_[inst->result_id()] = insert_pos;
-    }
     if (inst->result_id() >= bound_) {
         bound_ = inst->result_id() + 1;
     }
 
     return instructions_.insert(where, std::move(inst));
+}
+
+std::shared_ptr<Instruction> Module::replace(
+    std::vector<std::unique_ptr<Instruction>>::iterator it,
+    std::unique_ptr<Instruction> new_inst,
+    uint32_t old_id, uint32_t new_id) noexcept
+{
+    // Insert before the iterator (old instruction shifts down by 1).
+    insert(it, std::move(new_inst));
+
+    // Update bound_ for the new instruction's ID.
+    if (new_id >= bound_) {
+        bound_ = new_id + 1;
+    }
+
+    // Remap all references from old_id to new_id across all instructions
+    // except the new one (at it). The new instruction already has result_id
+    // = new_id, so we don't want to remap it.
+    if (old_id != 0 && old_id != new_id) {
+        Instruction* skip = it->get();
+        for (auto& instr : instructions_) {
+            if (instr.get() == skip) continue;
+            remap_id_references(*instr, old_id, new_id);
+        }
+        // Now erase the old instruction (at it+1 after insert).
+        erase(std::next(it));
+    }
+
+    // Return shared_ptr to the newly inserted instruction.
+    return std::shared_ptr<Instruction>(it->get(), [](Instruction*) {});
 }
 
 void Module::modify_instruction(
@@ -1024,21 +977,29 @@ void Module::modify_instruction(
         inst.resize(new_wc);
     }
 
-    // Update ID map if result ID or type ID changed.
+    // Update bound if result ID or type ID changed.
     // Read from raw words because the mutator operates on the word buffer
     // directly (e.g. w[1] = new_id).  The cached fields (result_id_ /
     // type_id_) are kept in sync by set_result_id() / set_type_id(), but
     // a raw-word mutator doesn't call those helpers.
     const uint32_t new_id = inst.words().size() > 1 ? inst.words()[1] : 0;
     const uint32_t new_type_id = inst.words().size() > 2 ? inst.words()[2] : 0;
-    if (new_id != old_id) {
-        update_id_map_entry(*this, old_id, new_id, inst);
+
+    // Sync cached fields with raw words so linear scans see updated values.
+    if (inst.result_id_ != new_id) {
+        inst.result_id_ = new_id;
     }
-    // Only update type_id entry if it differs from the old result_id.
-    // Otherwise the second call can re-set id_map_[old_id] to the same
-    // position after the first call cleared it (when new_type_id == old_id).
+    if (inst.type_id_ != new_type_id) {
+        inst.type_id_ = new_type_id;
+    }
+
+    if (new_id >= bound_) {
+        bound_ = new_id + 1;
+    }
     if (new_type_id != old_type_id && new_type_id != old_id) {
-        update_id_map_entry(*this, old_type_id, new_type_id, inst);
+        if (new_type_id >= bound_) {
+            bound_ = new_type_id + 1;
+        }
     }
 }
 
@@ -1399,16 +1360,9 @@ static std::vector<Ptr> find_all_referencing_impl(
 
 bool Module::erase_by_id(const uint32_t id) noexcept
 {
-    if (id < id_map_.size() && id_map_[id] >= 0) {
-        const int32_t idx = id_map_[id];
-        if (static_cast<uint32_t>(idx) < instructions_.size()) {
-            // Verify the instruction at this index actually has the expected
-            // result_id (id_map_ entries may be stale after insertions)
-            if (instructions_[idx]->result_id() != id) {
-                id_map_[id] = -1;
-                return false;
-            }
-            erase(instructions_.begin() + idx);
+    for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
+        if ((*it)->result_id() == id) {
+            erase(it);
             return true;
         }
     }
@@ -1518,19 +1472,13 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
         }
     }
 
-    // Update id_map_ for old -> new result_id change
-    // Use cached fields (not raw words) because they're always kept in sync
-    // by set_result_id() / set_type_id(), which are called during construction
-    // and during each remap step. Raw words can get out of sync if a previous
-    // remap updated a word at a different offset than the cached field tracks.
-    if (inst.result_id_ == old_id) {
-        update_id_map_entry(*this, old_id, new_id, inst);
-    }
-
     // Update cached result_id and raw words at the correct offset
     if (inst.result_id_ == old_id) {
         inst.set_result_id(new_id);
         w[result_id_offset] = new_id;
+        if (new_id >= bound_) {
+            bound_ = new_id + 1;
+        }
     }
 
     // Update cached type_id - check cached field, not raw word
@@ -1733,7 +1681,6 @@ bool Module::save_with_validation(std::string_view path) const
 void Module::clear()
 {
     instructions_.clear();
-    id_map_.clear();
     bound_ = 0;
 }
 
@@ -1834,34 +1781,17 @@ std::string Module::verify_integrity() const noexcept
         }
     }
 
-    // 2. Check id_map_ entries point to valid instructions with correct result_id
-    for (uint32_t id = 0; id < static_cast<uint32_t>(id_map_.size()); ++id) {
-        int32_t entry = id_map_[id];
-        if (entry >= 0 && static_cast<size_t>(entry) < instructions_.size()) {
-            const Instruction* inst = instructions_[entry].get();
-            if (inst->result_id() != id) {
-                std::ostringstream err;
-                err << "id_map_[" << id << "]=" << entry
-                    << " but instruction at index " << entry
-                    << " has result_id=" << inst->result_id();
-                return err.str();
-            }
+    // 2. Check bound_ >= all known IDs
+    for (const std::unique_ptr<Instruction>& inst : instructions_) {
+        if (inst->result_id() >= bound_) {
+            std::ostringstream err;
+            err << "bound_=" << bound_
+                << " but instruction has result_id=" << inst->result_id();
+            return err.str();
         }
     }
 
-    // 3. Check bound_ >= all known IDs
-    for (uint32_t id = 0; id < static_cast<uint32_t>(id_map_.size()); ++id) {
-        int32_t entry = id_map_[id];
-        if (entry >= 0 && static_cast<size_t>(entry) < instructions_.size()) {
-            if (id >= bound_) {
-                std::ostringstream err;
-                err << "bound_=" << bound_ << " but id_map_ references id=" << id;
-                return err.str();
-            }
-        }
-    }
-
-    // 4. Check that serialized binary has consistent word counts
+    // 3. Check that serialized binary has consistent word counts
     std::vector<uint32_t> output_words;
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
         output_words.insert(output_words.end(), inst->words().begin(),
@@ -1949,29 +1879,33 @@ bool is_descriptor_storage_class(uint32_t sc) noexcept
 
 uint32_t find_next_id(Module& module) noexcept
 {
-    debug_print("FIND_NEXT: bound_=%u, id_map_.size()=%zu\n", module.bound_, module.id_map_.size());
+    debug_print("FIND_NEXT: bound_=%u\n", module.bound_);
+
+    // Collect all used IDs into a small set.
+    // Use a raw bool array for IDs up to bound_ to avoid heap allocations.
+    const uint32_t scan_limit = module.bound_;
+    std::vector<bool> used(scan_limit, false);
+    for (const std::unique_ptr<Instruction>& inst : module.instructions_) {
+        const uint32_t rid = inst->result_id();
+        if (rid > 0 && rid < scan_limit) {
+            used[rid] = true;
+        }
+    }
+
     // Scan from 1 (skip 0, used by instructions without result IDs)
     // to find the lowest unused ID.
-    // Search up to bound_ since entries beyond it are guaranteed to be -1.
-    // We can't start from bound_ because the module's bound (from the
-    // SPIR-V header) may be smaller than the actual maximum result_id
-    // present in the instruction stream, leaving gaps between bound
-    // and the highest used ID.
-    const uint32_t scan_limit = module.bound_;
-    for (uint32_t id = 1; id < scan_limit && id < static_cast<uint32_t>(module.id_map_.size()); ++id) {
-        if (module.id_map_[id] == -1) {
-            module.id_map_[id] = 0; // Mark as allocated (insert will set real pos)
+    for (uint32_t id = 1; id < scan_limit; ++id) {
+        if (!used[id]) {
             module.bound_ = id + 1;
             debug_print("FIND_NEXT: found unused id=%u\n", id);
             return id;
         }
     }
-    // No unused ID found within current map — extend it
-    uint32_t id = module.id_map_.size();
-    module.id_map_.resize(id + 1, -1);
-    module.id_map_[id] = 0; // Mark as allocated
-    debug_print("FIND_NEXT: extending map, new id=%u\n", id);
+
+    // No unused ID found — extend bound_
+    uint32_t id = scan_limit;
     module.bound_ = id + 1;
+    debug_print("FIND_NEXT: extending bound, new id=%u\n", id);
     return id;
 }
 

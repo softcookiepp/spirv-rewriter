@@ -530,6 +530,130 @@ TEST(SPIRVModule, RemapIdReferences) {
     EXPECT_EQ(module->find_by_id(10u), nullptr);
 }
 
+// ─── replace ───────────────────────────────────────────────────────────
+
+TEST(SPIRVModule, ReplaceInstructionBasic) {
+    const auto data = test_shader::get_span();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Find the OpVariable (ID 10)
+    auto ptr = module->find_first(spv::Op::OpVariable);
+    ASSERT_NE(ptr, nullptr);
+    const uint32_t old_id = ptr->result_id();
+
+    // Get a mutable iterator from the module
+    auto it = module->begin();
+    for (; it != module->end(); ++it) {
+        if (it->get() == ptr.get()) break;
+    }
+    ASSERT_NE(it, module->end());
+
+    // Create a replacement OpTypePointer with the same type
+    auto new_inst = spirv_rewriter::make_type_pointer(
+        *module, spv::StorageClassUniform, it->get()->words()[2]);
+    const uint32_t new_id = new_inst->result_id();
+    ASSERT_NE(new_id, 0u);
+
+    // Replace the instruction
+    auto replaced = module->replace(it, std::move(new_inst), old_id, new_id);
+    ASSERT_NE(replaced, nullptr);
+    EXPECT_EQ(replaced->opcode(), spv::Op::OpTypePointer);
+
+    // The old instruction should no longer exist
+    EXPECT_EQ(module->find_by_id(old_id), nullptr);
+
+    // The new instruction should be findable
+    auto found = module->find_by_id(new_id);
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ(found->opcode(), spv::Op::OpTypePointer);
+
+    // Module should serialize correctly after replacement
+    auto serialized = module->serialize();
+    auto reloaded = spirv_rewriter::Module::load_with_verify(
+        std::span(serialized.data(), serialized.size()));
+    EXPECT_NE(reloaded, nullptr);
+
+    // The replaced instruction was an OpVariable — verify it's gone
+    auto vars = reloaded->find_all(spv::Op::OpVariable);
+    EXPECT_TRUE(vars.empty()) << "Expected no OpVariable after replacement";
+}
+
+TEST(SPIRVModule, ReplaceInstructionRemapsReferencingIds) {
+    const auto data = test_shader::get_span();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Find the OpVariable (ID 10) — other instructions reference this ID
+    auto ptr = module->find_first(spv::Op::OpVariable);
+    ASSERT_NE(ptr, nullptr);
+    const uint32_t old_id = ptr->result_id();
+
+    // Get a mutable iterator from the module
+    auto it = module->begin();
+    for (; it != module->end(); ++it) {
+        if (it->get() == ptr.get()) break;
+    }
+    ASSERT_NE(it, module->end());
+
+    // Find instructions that reference the variable's ID
+    auto referencing = module->find_all_referencing(old_id);
+    EXPECT_FALSE(referencing.empty())
+        << "Expected at least one instruction to reference ID " << old_id;
+
+    // Create replacement with a new ID
+    auto new_inst = spirv_rewriter::make_type_pointer(
+        *module, spv::StorageClassUniform, it->get()->words()[2]);
+    const uint32_t new_id = new_inst->result_id();
+    ASSERT_NE(new_id, 0u);
+
+    // Replace
+    module->replace(it, std::move(new_inst), old_id, new_id);
+
+    // The old ID should no longer be findable
+    EXPECT_EQ(module->find_by_id(old_id), nullptr);
+
+    // The new ID should be findable
+    auto found = module->find_by_id(new_id);
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ(found->opcode(), spv::Op::OpTypePointer);
+
+    // Instructions that referenced old_id should now reference new_id
+    auto new_referencing = module->find_all_referencing(new_id);
+    EXPECT_FALSE(new_referencing.empty())
+        << "Expected instructions to reference new ID " << new_id;
+}
+
+TEST(SPIRVModule, ReplaceInstructionNoRemapWhenIdsMatch) {
+    const auto data = test_shader::get_span();
+    auto module = spirv_rewriter::Module::load(std::span(data));
+    ASSERT_NE(module, nullptr);
+
+    // Find an OpTypeInt (ID 6) and replace it with another OpTypeInt
+    // using the SAME result ID
+    auto ptr = module->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(ptr, nullptr);
+    const uint32_t same_id = ptr->result_id();
+
+    // Get a mutable iterator from the module's instructions
+    auto it = module->begin();
+    for (; it != module->end(); ++it) {
+        if (it->get() == ptr.get()) break;
+    }
+    ASSERT_NE(it, module->end());
+
+    auto new_inst = spirv_rewriter::make_type_int(*module, 32, true);
+    // The new instruction gets a different ID from find_next_id,
+    // so replace it with same_id
+    const uint32_t new_id = new_inst->result_id();
+    EXPECT_NE(new_id, same_id);
+
+    // Replace with the SAME old_id → new_id (no remap needed)
+    auto replaced = module->replace(it, std::move(new_inst), same_id, new_id);
+    ASSERT_NE(replaced, nullptr);
+    EXPECT_EQ(replaced->opcode(), spv::Op::OpTypeInt);
+}
+
 // ─── remove_if ─────────────────────────────────────────────────────────
 
 TEST(SPIRVModule, RemoveIfPredicate) {

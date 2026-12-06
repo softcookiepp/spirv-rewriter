@@ -198,9 +198,8 @@ struct BasicBlock {
 /**
  * @brief A parsed SPIR-V module with mutation and emission support.
  *
- * Holds all instructions in a std::vector, indexed by result ID for
- * O(1) lookup. Provides iteration, insertion, and deletion of
- * instructions.
+ * Holds all instructions in a std::vector. Provides iteration, insertion,
+ * and deletion of instructions. ID lookup is O(n).
  */
 class Module {
 public:
@@ -269,9 +268,6 @@ public:
 
     /// All instructions in module order.
     const std::vector<std::unique_ptr<Instruction>>& instructions() const noexcept;
-
-    /// Access the ID map (for testing/debugging).
-    const std::vector<int32_t>& id_map() const noexcept { return id_map_; }
 
     /// Find instruction by result ID. Returns empty shared_ptr if not found.
     std::shared_ptr<const Instruction> find_by_id(uint32_t id) const noexcept;
@@ -385,6 +381,25 @@ public:
                 std::unique_ptr<Instruction> inst);
 
     /**
+     * @brief Replace an instruction at a given iterator position with a new
+     *        instruction, remapping ID references from old_id to new_id.
+     *
+     * The old instruction is erased and the new one is inserted at the same
+     * position. All instructions that referenced @p old_id will be updated to
+     * reference @p new_id (via remap_id_references).
+     *
+     * @param it Iterator to the instruction to replace.
+     * @param new_inst The replacement instruction (ownership transferred).
+     * @param old_id Previous result ID of the replaced instruction.
+     * @param new_id New result ID of the replacement instruction.
+     * @return shared_ptr to the newly inserted instruction.
+     */
+    std::shared_ptr<Instruction> replace(
+        std::vector<std::unique_ptr<Instruction>>::iterator it,
+        std::unique_ptr<Instruction> new_inst,
+        uint32_t old_id, uint32_t new_id) noexcept;
+
+    /**
      * @brief Erase instruction by result ID.
      * @param id SPIR-V ID to erase.
      * @return true if an instruction with this ID was found and erased.
@@ -470,7 +485,7 @@ public:
      * @param inst Instruction to modify.
      * @param mutator Lambda receiving mutable span of instruction words.
      *
-     * Updates the ID map and bound if the result ID changes.
+     * Updates the bound_ if the result ID changes.
      */
     void modify_instruction(Instruction& inst,
                             std::function<void(std::span<uint32_t>)> mutator) noexcept;
@@ -538,8 +553,8 @@ public:
     /**
      * @brief Remove all instructions from the module.
      *
-     * Resets the bound to 0 and clears the ID map. Use when a pass wants
-     * to completely replace the module's instruction content.
+     * Resets the bound to 0. Use when a pass wants to completely replace
+     * the module's instruction content.
      */
     void clear();
 
@@ -593,8 +608,8 @@ public:
     /**
      * @brief Verify internal consistency of the module.
      *
-     * Checks: id_map entries, bound_ bounds, word_count consistency,
-     * and that serialize() produces consistent word counts.
+     * Checks: bound_ bounds, word_count consistency, and that
+     * serialize() produces consistent word counts.
      * @return Error message if inconsistent; empty if all good.
      */
     std::string verify_integrity() const noexcept;
@@ -611,8 +626,6 @@ public:
 
     // ── Friends ──────────────────────────────────────────────────
     friend class PassManager;
-    friend void update_id_map_entry(Module& mod, uint32_t old_id,
-                                    uint32_t new_id, const Instruction& inst) noexcept;
     friend uint32_t find_next_id(Module& module) noexcept;
 
 private:
@@ -620,8 +633,6 @@ private:
     uint32_t generator_;
     uint32_t bound_;
     std::vector<std::unique_ptr<Instruction>> instructions_;
-    // id -> instruction index map for O(1) lookup
-    std::vector<int32_t> id_map_;
 };
 
 // ── Instruction builder forward declarations ─────────────────────────
@@ -665,16 +676,6 @@ std::unique_ptr<Instruction> make_execution_mode(Module& module,
     std::span<const uint32_t> operands);
 
 // ── Free functions ─────────────────────────────────────────────────────
-
-/**
- * @brief Update id_map_ and bound_ after a result_id change.
- * @param mod Module to update.
- * @param old_id Previous result ID.
- * @param new_id New result ID.
- * @param inst Instruction whose index is used for the new id_map entry.
- */
-void update_id_map_entry(Module& mod, uint32_t old_id,
-                         uint32_t new_id, const Instruction& inst) noexcept;
 
 /**
  * @brief Find next unused SPIR-V ID, update bound_.
