@@ -50,6 +50,7 @@
 #include <vector>
 
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
+#include "spirv_rewriter/spirv_rewriter_ext_small.hpp"
 
 namespace spirv_rewriter {
 
@@ -407,6 +408,23 @@ make_return(Module& module);
 std::unique_ptr<Instruction>
 make_return_value(Module& module, uint32_t value_id);
 
+// ── Header macros for instruction builders ─────────────────────────
+
+// Declaration macros for the header (just the signature, no Doxygen)
+#define DECL_UNARY(fn_name) \
+std::unique_ptr<Instruction> \
+make_##fn_name(Module& module, uint32_t result_type_id, uint32_t operand_id);
+
+#define DECL_BINARY(fn_name) \
+std::unique_ptr<Instruction> \
+make_##fn_name(Module& module, uint32_t result_type_id, \
+               uint32_t left_id, uint32_t right_id);
+
+#define DECL_TERNARY(fn_name) \
+std::unique_ptr<Instruction> \
+make_##fn_name(Module& module, uint32_t result_type_id, \
+               uint32_t a_id, uint32_t b_id, uint32_t c_id);
+
 // ── Unary arithmetic / conversion builders ─────────────────────────
 
 /**
@@ -417,8 +435,7 @@ make_return_value(Module& module, uint32_t value_id);
  * @param source_id ID of the source value.
  * @return New OpBitcast instruction, or nullptr if no ID available.
  */
-std::unique_ptr<Instruction>
-make_bitcast(Module& module, uint32_t result_type_id, uint32_t source_id);
+DECL_UNARY(bitcast)
 
 /**
  * @brief Create an OpSNegate instruction (signed negate).
@@ -428,8 +445,7 @@ make_bitcast(Module& module, uint32_t result_type_id, uint32_t source_id);
  * @param operand_id ID of the operand.
  * @return New OpSNegate instruction, or nullptr if no ID available.
  */
-std::unique_ptr<Instruction>
-make_snegate(Module& module, uint32_t result_type_id, uint32_t operand_id);
+DECL_UNARY(snegate)
 
 /**
  * @brief Create an OpFNegate instruction (floating-point negate).
@@ -439,8 +455,7 @@ make_snegate(Module& module, uint32_t result_type_id, uint32_t operand_id);
  * @param operand_id ID of the operand.
  * @return New OpFNegate instruction, or nullptr if no ID available.
  */
-std::unique_ptr<Instruction>
-make_fnegate(Module& module, uint32_t result_type_id, uint32_t operand_id);
+DECL_UNARY(fnegate)
 
 /**
  * @brief Create an OpNot instruction (bitwise NOT).
@@ -450,237 +465,7 @@ make_fnegate(Module& module, uint32_t result_type_id, uint32_t operand_id);
  * @param operand_id ID of the operand.
  * @return New OpNot instruction, or nullptr if no ID available.
  */
-std::unique_ptr<Instruction>
-make_bitwise_not(Module& module, uint32_t result_type_id, uint32_t operand_id);
-
-// ── Binary arithmetic builders ─────────────────────────────────────
-
-/**
- * @brief Create an OpIAdd instruction (integer addition).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the signed integer result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpIAdd instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_iadd(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpISub instruction (integer subtraction).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the signed integer result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpISub instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_isub(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpIMul instruction (integer multiplication).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the signed integer result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpIMul instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_imul(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpSDiv instruction (signed integer division).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the signed integer result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpSDiv instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_sdiv(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpUMod instruction (unsigned remainder).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the unsigned integer result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpUMod instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_umod(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
-
-// ── Bitwise / shift builders ───────────────────────────────────────
-
-/**
- * @brief Create an OpBitwiseAnd instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the integer result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpBitwiseAnd instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_bitwise_and(Module& module, uint32_t result_type_id,
-                 uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpBitwiseOr instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the integer result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpBitwiseOr instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_bitwise_or(Module& module, uint32_t result_type_id,
-                uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpBitwiseXor instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the integer result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpBitwiseXor instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_bitwise_xor(Module& module, uint32_t result_type_id,
-                 uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpShiftRightLogical instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the unsigned integer result type.
- * @param left_id ID of the left operand (value to shift).
- * @param right_id ID of the right operand (shift amount).
- * @return New OpShiftRightLogical instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_shift_right_logical(Module& module, uint32_t result_type_id,
-                         uint32_t left_id, uint32_t right_id);
-
-// ── Comparison builders ────────────────────────────────────────────
-
-/**
- * @brief Create an OpIEqual instruction (integer equality).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpIEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_iequal(Module& module, uint32_t result_type_id,
-            uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpINotEqual instruction (integer inequality).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpINotEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_inot_equal(Module& module, uint32_t result_type_id,
-                uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpSGreaterThan instruction (signed greater-than).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpSGreaterThan instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_sgreater_than(Module& module, uint32_t result_type_id,
-                   uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpSLessThan instruction (signed less-than).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpSLessThan instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_sless_than(Module& module, uint32_t result_type_id,
-                uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpSGreaterThanEqual instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpSGreaterThanEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_sgreater_equal(Module& module, uint32_t result_type_id,
-                    uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpSLessThanEqual instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpSLessThanEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_sless_equal(Module& module, uint32_t result_type_id,
-                 uint32_t left_id, uint32_t right_id);
-
-// ── Logical / select builders ──────────────────────────────────────
-
-/**
- * @brief Create an OpLogicalAnd instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpLogicalAnd instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_logical_and(Module& module, uint32_t result_type_id,
-                 uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpLogicalOr instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpLogicalOr instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_logical_or(Module& module, uint32_t result_type_id,
-                uint32_t left_id, uint32_t right_id);
+DECL_UNARY(bitwise_not)
 
 /**
  * @brief Create an OpLogicalNot instruction.
@@ -690,8 +475,281 @@ make_logical_or(Module& module, uint32_t result_type_id,
  * @param operand_id ID of the operand.
  * @return New OpLogicalNot instruction, or nullptr if no ID available.
  */
-std::unique_ptr<Instruction>
-make_logical_not(Module& module, uint32_t result_type_id, uint32_t operand_id);
+DECL_UNARY(logical_not)
+
+#undef DECL_UNARY
+
+// ── Binary arithmetic builders ─────────────────────────────────────
+// All binary builders below share the signature:
+// make_fn(module, result_type_id, left_id, right_id)
+
+/**
+ * @brief Create an OpIAdd instruction (integer addition).
+ * @return New OpIAdd instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(iadd)
+
+/**
+ * @brief Create an OpISub instruction (integer subtraction).
+ * @return New OpISub instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(isub)
+
+/**
+ * @brief Create an OpIMul instruction (integer multiplication).
+ * @return New OpIMul instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(imul)
+
+/**
+ * @brief Create an OpSDiv instruction (signed integer division).
+ * @return New OpSDiv instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(sdiv)
+
+/**
+ * @brief Create an OpUMod instruction (unsigned remainder).
+ * @return New OpUMod instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(umod)
+
+/**
+ * @brief Create an OpFAdd instruction (floating-point addition).
+ * @return New OpFAdd instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(fadd)
+
+/**
+ * @brief Create an OpFSub instruction (floating-point subtraction).
+ * @return New OpFSub instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(fsub)
+
+/**
+ * @brief Create an OpFMul instruction (floating-point multiplication).
+ * @return New OpFMul instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(fmul)
+
+/**
+ * @brief Create an OpFDiv instruction (floating-point division).
+ * @return New OpFDiv instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(fdiv)
+
+/**
+ * @brief Create an OpFRem instruction (floating-point remainder).
+ * @return New OpFRem instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(frem)
+
+/**
+ * @brief Create an OpFMod instruction (floating-point modulus).
+ * @return New OpFMod instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(fmod)
+
+/**
+ * @brief Create an OpBitwiseAnd instruction.
+ * @return New OpBitwiseAnd instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(bitwise_and)
+
+/**
+ * @brief Create an OpBitwiseOr instruction.
+ * @return New OpBitwiseOr instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(bitwise_or)
+
+/**
+ * @brief Create an OpBitwiseXor instruction.
+ * @return New OpBitwiseXor instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(bitwise_xor)
+
+/**
+ * @brief Create an OpShiftRightLogical instruction.
+ * @return New OpShiftRightLogical instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(shift_right_logical)
+
+/**
+ * @brief Create an OpShiftLeftLogical instruction.
+ * @return New OpShiftLeftLogical instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(shift_left_logical)
+
+/**
+ * @brief Create an OpShiftRightArithmetic instruction.
+ * @return New OpShiftRightArithmetic instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(shift_right_arithmetic)
+
+/**
+ * @brief Create an OpIEqual instruction (integer equality).
+ * @return New OpIEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(iequal)
+
+/**
+ * @brief Create an OpINotEqual instruction (integer inequality).
+ * @return New OpINotEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(inot_equal)
+
+/**
+ * @brief Create an OpSGreaterThan instruction (signed greater-than).
+ * @return New OpSGreaterThan instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(sgreater_than)
+
+/**
+ * @brief Create an OpSLessThan instruction (signed less-than).
+ * @return New OpSLessThan instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(sless_than)
+
+/**
+ * @brief Create an OpSGreaterThanEqual instruction.
+ * @return New OpSGreaterThanEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(sgreater_equal)
+
+/**
+ * @brief Create an OpSLessThanEqual instruction.
+ * @return New OpSLessThanEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(sless_equal)
+
+/**
+ * @brief Create an OpLogicalAnd instruction.
+ * @return New OpLogicalAnd instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(logical_and)
+
+/**
+ * @brief Create an OpLogicalOr instruction.
+ * @return New OpLogicalOr instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(logical_or)
+
+/**
+ * @brief Create an OpLogicalNot instruction.
+ * @return New OpLogicalNot instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(logical_not)
+
+/**
+ * @brief Create an OpUGreaterThan instruction (unsigned greater-than).
+ * @return New OpUGreaterThan instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(u_greater_than)
+
+/**
+ * @brief Create an OpUGreaterThanEqual instruction.
+ * @return New OpUGreaterThanEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(u_greater_than_equal)
+
+/**
+ * @brief Create an OpULessThan instruction (unsigned less-than).
+ * @return New OpULessThan instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(u_less_than)
+
+/**
+ * @brief Create an OpULessThanEqual instruction.
+ * @return New OpULessThanEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(u_less_than_equal)
+
+/**
+ * @brief Create an OpFOrdEqual instruction (ordered float equality).
+ * @return New OpFOrdEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_ord_equal)
+
+/**
+ * @brief Create an OpFOrdNotEqual instruction (ordered float inequality).
+ * @return New OpFOrdNotEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_ord_not_equal)
+
+/**
+ * @brief Create an OpFOrdLessThan instruction (ordered float less-than).
+ * @return New OpFOrdLessThan instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_ord_less_than)
+
+/**
+ * @brief Create an OpFOrdGreaterThan instruction (ordered float greater-than).
+ * @return New OpFOrdGreaterThan instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_ord_greater_than)
+
+/**
+ * @brief Create an OpFOrdLessThanEqual instruction.
+ * @return New OpFOrdLessThanEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_ord_less_than_equal)
+
+/**
+ * @brief Create an OpFOrdGreaterThanEqual instruction.
+ * @return New OpFOrdGreaterThanEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_ord_greater_than_equal)
+
+/**
+ * @brief Create an OpFUnordEqual instruction (unordered float equality).
+ * @return New OpFUnordEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_unord_equal)
+
+/**
+ * @brief Create an OpFUnordNotEqual instruction (unordered float inequality).
+ * @return New OpFUnordNotEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_unord_not_equal)
+
+/**
+ * @brief Create an OpFUnordLessThan instruction (unordered float less-than).
+ * @return New OpFUnordLessThan instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_unord_less_than)
+
+/**
+ * @brief Create an OpFUnordGreaterThan instruction.
+ * @return New OpFUnordGreaterThan instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_unord_greater_than)
+
+/**
+ * @brief Create an OpFUnordLessThanEqual instruction.
+ * @return New OpFUnordLessThanEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_unord_less_than_equal)
+
+/**
+ * @brief Create an OpFUnordGreaterThanEqual instruction.
+ * @return New OpFUnordGreaterThanEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(f_unord_greater_than_equal)
+
+// ── Logical operators ──────────────────────────────────────────────
+
+/**
+ * @brief Create an OpLogicalEqual instruction.
+ * @return New OpLogicalEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(logical_equal)
+
+/**
+ * @brief Create an OpLogicalNotEqual instruction.
+ * @return New OpLogicalNotEqual instruction, or nullptr if no ID available.
+ */
+DECL_BINARY(logical_not_equal)
+
+// ── Ternary builders ───────────────────────────────────────────────
 
 /**
  * @brief Create an OpSelect instruction (conditional select).
@@ -703,9 +761,10 @@ make_logical_not(Module& module, uint32_t result_type_id, uint32_t operand_id);
  * @param false_id ID of the false-value.
  * @return New OpSelect instruction, or nullptr if no ID available.
  */
-std::unique_ptr<Instruction>
-make_select(Module& module, uint32_t result_type_id,
-            uint32_t condition_id, uint32_t true_id, uint32_t false_id);
+DECL_TERNARY(select)
+
+#undef DECL_BINARY
+#undef DECL_TERNARY
 
 // ── Type builders (additional) ─────────────────────────────────────
 
@@ -1224,388 +1283,131 @@ make_ptr_access_chain(Module& module, uint32_t result_type_id, uint32_t base_id,
 
 // ── Conversion builders ────────────────────────────────────────────
 
-/**
- * @brief Create an OpConvertFToU instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the unsigned integer result type.
- * @param operand_id ID of the floating-point operand.
- * @return New OpConvertFToU instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_convert_f_to_u(Module& module, uint32_t result_type_id,
-                    uint32_t operand_id);
+#define DECL_UNARY(fn_name) \
+std::unique_ptr<Instruction> \
+make_##fn_name(Module& module, uint32_t result_type_id, uint32_t operand_id);
 
-/**
- * @brief Create an OpConvertFToS instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the signed integer result type.
- * @param operand_id ID of the floating-point operand.
- * @return New OpConvertFToS instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_convert_f_to_s(Module& module, uint32_t result_type_id,
-                    uint32_t operand_id);
+/** @brief Create an OpConvertFToU instruction. */
+DECL_UNARY(convert_f_to_u)
 
-/**
- * @brief Create an OpConvertSToF instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the floating-point result type.
- * @param operand_id ID of the signed integer operand.
- * @return New OpConvertSToF instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_convert_s_to_f(Module& module, uint32_t result_type_id,
-                    uint32_t operand_id);
+/** @brief Create an OpConvertFToS instruction. */
+DECL_UNARY(convert_f_to_s)
 
-/**
- * @brief Create an OpConvertUToF instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the floating-point result type.
- * @param operand_id ID of the unsigned integer operand.
- * @return New OpConvertUToF instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_convert_u_to_f(Module& module, uint32_t result_type_id,
-                    uint32_t operand_id);
+/** @brief Create an OpConvertSToF instruction. */
+DECL_UNARY(convert_s_to_f)
 
-/**
- * @brief Create an OpUConvert instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the unsigned integer result type.
- * @param operand_id ID of the unsigned integer operand.
- * @return New OpUConvert instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_u_convert(Module& module, uint32_t result_type_id, uint32_t operand_id);
+/** @brief Create an OpConvertUToF instruction. */
+DECL_UNARY(convert_u_to_f)
 
-/**
- * @brief Create an OpSConvert instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the signed integer result type.
- * @param operand_id ID of the signed integer operand.
- * @return New OpSConvert instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_s_convert(Module& module, uint32_t result_type_id, uint32_t operand_id);
+/** @brief Create an OpUConvert instruction. */
+DECL_UNARY(u_convert)
 
-/**
- * @brief Create an OpFConvert instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the floating-point result type.
- * @param operand_id ID of the floating-point operand.
- * @return New OpFConvert instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_convert(Module& module, uint32_t result_type_id, uint32_t operand_id);
+/** @brief Create an OpSConvert instruction. */
+DECL_UNARY(s_convert)
 
-/**
- * @brief Create an OpConvertPtrToU instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the unsigned integer result type.
- * @param operand_id ID of the pointer operand.
- * @return New OpConvertPtrToU instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_convert_ptr_to_u(Module& module, uint32_t result_type_id,
-                      uint32_t operand_id);
+/** @brief Create an OpFConvert instruction. */
+DECL_UNARY(f_convert)
 
-/**
- * @brief Create an OpConvertUToPtr instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the pointer result type.
- * @param operand_id ID of the unsigned integer operand.
- * @return New OpConvertUToPtr instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_convert_u_to_ptr(Module& module, uint32_t result_type_id,
-                      uint32_t operand_id);
+/** @brief Create an OpConvertPtrToU instruction. */
+DECL_UNARY(convert_ptr_to_u)
 
-/**
- * @brief Create an OpPtrCastToGeneric instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the generic pointer result type.
- * @param operand_id ID of the pointer operand.
- * @return New OpPtrCastToGeneric instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_ptr_cast_to_generic(Module& module, uint32_t result_type_id,
-                         uint32_t operand_id);
+/** @brief Create an OpConvertUToPtr instruction. */
+DECL_UNARY(convert_u_to_ptr)
 
-/**
- * @brief Create an OpGenericCastToPtr instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the pointer result type.
- * @param operand_id ID of the generic pointer operand.
- * @return New OpGenericCastToPtr instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_generic_cast_to_ptr(Module& module, uint32_t result_type_id,
-                         uint32_t operand_id);
+/** @brief Create an OpPtrCastToGeneric instruction. */
+DECL_UNARY(ptr_cast_to_generic)
 
-/**
- * @brief Create an OpGenericCastToPtrExplicit instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the pointer result type.
- * @param operand_id ID of the generic pointer operand.
- * @param data_space Data space enum value.
- * @return New OpGenericCastToPtrExplicit instruction, or nullptr if no ID available.
- */
+/** @brief Create an OpGenericCastToPtr instruction. */
+DECL_UNARY(generic_cast_to_ptr)
+
+/** @brief Create an OpGenericCastToPtrExplicit instruction. */
 std::unique_ptr<Instruction>
 make_generic_cast_to_ptr_explicit(Module& module, uint32_t result_type_id,
                                   uint32_t operand_id,
                                   spv::StorageClass data_space);
 
+/** @brief Create an OpBitReverse instruction. */
+DECL_UNARY(bit_reverse)
+
+/** @brief Create an OpBitCount instruction. */
+DECL_UNARY(bit_count)
+
+#undef DECL_UNARY
+
 // ── Float arithmetic (binary) ──────────────────────────────────────
 
-/**
- * @brief Create an OpFAdd instruction (floating-point addition).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the float result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFAdd instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_fadd(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
+#define DECL_BINARY(fn_name) \
+std::unique_ptr<Instruction> \
+make_##fn_name(Module& module, uint32_t result_type_id, \
+               uint32_t left_id, uint32_t right_id);
 
-/**
- * @brief Create an OpFSub instruction (floating-point subtraction).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the float result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFSub instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_fsub(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFAdd instruction. */
+DECL_BINARY(fadd)
 
-/**
- * @brief Create an OpFMul instruction (floating-point multiplication).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the float result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFMul instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_fmul(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFSub instruction. */
+DECL_BINARY(fsub)
 
-/**
- * @brief Create an OpFDiv instruction (floating-point division).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the float result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFDiv instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_fdiv(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFMul instruction. */
+DECL_BINARY(fmul)
 
-/**
- * @brief Create an OpFRem instruction (floating-point remainder).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the float result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFRem instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_frem(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFDiv instruction. */
+DECL_BINARY(fdiv)
 
-/**
- * @brief Create an OpFMod instruction (floating-point modulus).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the float result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFMod instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_fmod(Module& module, uint32_t result_type_id,
-          uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFRem instruction. */
+DECL_BINARY(frem)
+
+/** @brief Create an OpFMod instruction. */
+DECL_BINARY(fmod)
+
+#define DECL_BINARY(fn_name) \
+std::unique_ptr<Instruction> \
+make_##fn_name(Module& module, uint32_t result_type_id, \
+               uint32_t left_id, uint32_t right_id);
 
 // ── Float comparison (ternary) ─────────────────────────────────────
 
-/**
- * @brief Create an OpFOrdEqual instruction (ordered float equality).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFOrdEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_ord_equal(Module& module, uint32_t result_type_id,
-                 uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFOrdEqual instruction. */
+DECL_BINARY(f_ord_equal)
 
-/**
- * @brief Create an OpFOrdNotEqual instruction (ordered float inequality).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFOrdNotEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_ord_not_equal(Module& module, uint32_t result_type_id,
-                     uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFOrdNotEqual instruction. */
+DECL_BINARY(f_ord_not_equal)
 
-/**
- * @brief Create an OpFOrdLessThan instruction (ordered float less-than).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFOrdLessThan instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_ord_less_than(Module& module, uint32_t result_type_id,
-                     uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFOrdLessThan instruction. */
+DECL_BINARY(f_ord_less_than)
 
-/**
- * @brief Create an OpFOrdGreaterThan instruction (ordered float greater-than).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFOrdGreaterThan instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_ord_greater_than(Module& module, uint32_t result_type_id,
-                        uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFOrdGreaterThan instruction. */
+DECL_BINARY(f_ord_greater_than)
 
-/**
- * @brief Create an OpFOrdLessThanEqual instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFOrdLessThanEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_ord_less_than_equal(Module& module, uint32_t result_type_id,
-                           uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFOrdLessThanEqual instruction. */
+DECL_BINARY(f_ord_less_than_equal)
 
-/**
- * @brief Create an OpFOrdGreaterThanEqual instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFOrdGreaterThanEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_ord_greater_than_equal(Module& module, uint32_t result_type_id,
-                              uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFOrdGreaterThanEqual instruction. */
+DECL_BINARY(f_ord_greater_than_equal)
 
-/**
- * @brief Create an OpFUnordEqual instruction (unordered float equality).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFUnordEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_unord_equal(Module& module, uint32_t result_type_id,
-                   uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFUnordEqual instruction. */
+DECL_BINARY(f_unord_equal)
 
-/**
- * @brief Create an OpFUnordNotEqual instruction (unordered float inequality).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFUnordNotEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_unord_not_equal(Module& module, uint32_t result_type_id,
-                       uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFUnordNotEqual instruction. */
+DECL_BINARY(f_unord_not_equal)
 
-/**
- * @brief Create an OpFUnordLessThan instruction (unordered float less-than).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFUnordLessThan instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_unord_less_than(Module& module, uint32_t result_type_id,
-                       uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFUnordLessThan instruction. */
+DECL_BINARY(f_unord_less_than)
 
-/**
- * @brief Create an OpFUnordGreaterThan instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFUnordGreaterThan instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_unord_greater_than(Module& module, uint32_t result_type_id,
-                          uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFUnordGreaterThan instruction. */
+DECL_BINARY(f_unord_greater_than)
 
-/**
- * @brief Create an OpFUnordLessThanEqual instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFUnordLessThanEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_unord_less_than_equal(Module& module, uint32_t result_type_id,
-                             uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFUnordLessThanEqual instruction. */
+DECL_BINARY(f_unord_less_than_equal)
 
-/**
- * @brief Create an OpFUnordGreaterThanEqual instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpFUnordGreaterThanEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_f_unord_greater_than_equal(Module& module, uint32_t result_type_id,
-                                uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpFUnordGreaterThanEqual instruction. */
+DECL_BINARY(f_unord_greater_than_equal)
+
+#undef DECL_BINARY
 
 // ── Integer extended arithmetic ────────────────────────────────────
+
+
+
 
 /**
  * @brief Create an OpIAddCarry instruction.
@@ -1716,227 +1518,116 @@ make_bit_field_s_extract(Module& module, uint32_t result_type_id,
 
 // ── Bitwise / shift extensions ─────────────────────────────────────
 
-/**
- * @brief Create an OpShiftRightArithmetic instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the signed integer result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpShiftRightArithmetic instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_shift_right_arithmetic(Module& module, uint32_t result_type_id,
-                            uint32_t left_id, uint32_t right_id);
+#define DECL_BINARY(fn_name) \
+std::unique_ptr<Instruction> \
+make_##fn_name(Module& module, uint32_t result_type_id, \
+               uint32_t left_id, uint32_t right_id);
 
-/**
- * @brief Create an OpShiftLeftLogical instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the unsigned integer result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpShiftLeftLogical instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_shift_left_logical(Module& module, uint32_t result_type_id,
-                        uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpShiftRightArithmetic instruction. */
+DECL_BINARY(shift_right_arithmetic)
 
-/**
- * @brief Create an OpBitFieldInsert instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the result type.
- * @param base_id ID of the base value.
- * @param insert_id ID of the value to insert.
- * @param offset_id ID of the offset.
- * @param count_id ID of the count.
- * @return New OpBitFieldInsert instruction, or nullptr if no ID available.
- */
+/** @brief Create an OpShiftLeftLogical instruction. */
+DECL_BINARY(shift_left_logical)
+
+#undef DECL_BINARY
+
+/** @brief Create an OpBitFieldInsert instruction. */
 std::unique_ptr<Instruction>
 make_bit_field_insert(Module& module, uint32_t result_type_id,
                       uint32_t base_id, uint32_t insert_id,
                       uint32_t offset_id, uint32_t count_id);
 
-/**
- * @brief Create an OpBitFieldExtract instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the result type.
- * @param base_id ID of the base value.
- * @param offset_id ID of the offset.
- * @param count_id ID of the count.
- * @return New OpBitFieldExtract instruction, or nullptr if no ID available.
- */
+/** @brief Create an OpBitFieldExtract instruction. */
 std::unique_ptr<Instruction>
 make_bit_field_extract(Module& module, uint32_t result_type_id,
                        uint32_t base_id, uint32_t offset_id,
                        uint32_t count_id);
 
-/**
- * @brief Create an OpBitReverse instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the result type.
- * @param operand_id ID of the operand.
- * @return New OpBitReverse instruction, or nullptr if no ID available.
- */
+/** @brief Create an OpBitFieldSExtract instruction. */
 std::unique_ptr<Instruction>
-make_bit_reverse(Module& module, uint32_t result_type_id,
-                 uint32_t operand_id);
+make_bit_field_s_extract(Module& module, uint32_t result_type_id,
+                         uint32_t base_id, uint32_t offset_id,
+                         uint32_t count_id);
 
-/**
- * @brief Create an OpBitCount instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the result type.
- * @param operand_id ID of the operand.
- * @return New OpBitCount instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_bit_count(Module& module, uint32_t result_type_id, uint32_t operand_id);
+#define DECL_BINARY(fn_name) \
+std::unique_ptr<Instruction> \
+make_##fn_name(Module& module, uint32_t result_type_id, \
+               uint32_t left_id, uint32_t right_id);
 
-// ── Integer comparison ─────────────────────────────────────────────
+/** @brief Create an OpUGreaterThan instruction. */
+DECL_BINARY(u_greater_than)
 
-/**
- * @brief Create an OpUGreaterThan instruction (unsigned greater-than).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpUGreaterThan instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_u_greater_than(Module& module, uint32_t result_type_id,
-                    uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpUGreaterThanEqual instruction. */
+DECL_BINARY(u_greater_than_equal)
 
-/**
- * @brief Create an OpUGreaterThanEqual instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpUGreaterThanEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_u_greater_than_equal(Module& module, uint32_t result_type_id,
-                          uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpULessThan instruction. */
+DECL_BINARY(u_less_than)
 
-/**
- * @brief Create an OpULessThan instruction (unsigned less-than).
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpULessThan instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_u_less_than(Module& module, uint32_t result_type_id,
-                 uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpULessThanEqual instruction. */
+DECL_BINARY(u_less_than_equal)
 
-/**
- * @brief Create an OpULessThanEqual instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpULessThanEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_u_less_than_equal(Module& module, uint32_t result_type_id,
-                       uint32_t left_id, uint32_t right_id);
+/** @brief Create an OpLogicalEqual instruction. */
+DECL_BINARY(logical_equal)
 
-// ── Logical operators ──────────────────────────────────────────────
+/** @brief Create an OpLogicalNotEqual instruction. */
+DECL_BINARY(logical_not_equal)
 
-/**
- * @brief Create an OpLogicalEqual instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpLogicalEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_logical_equal(Module& module, uint32_t result_type_id,
-                   uint32_t left_id, uint32_t right_id);
-
-/**
- * @brief Create an OpLogicalNotEqual instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param left_id ID of the left operand.
- * @param right_id ID of the right operand.
- * @return New OpLogicalNotEqual instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_logical_not_equal(Module& module, uint32_t result_type_id,
-                       uint32_t left_id, uint32_t right_id);
+#undef DECL_BINARY
 
 // ── FP special inspection ──────────────────────────────────────────
 
-/**
- * @brief Create an OpIsNan instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param operand_id ID of the floating-point operand.
- * @return New OpIsNan instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_is_nan(Module& module, uint32_t result_type_id, uint32_t operand_id);
+#define DECL_UNARY(fn_name) \
+std::unique_ptr<Instruction> \
+make_##fn_name(Module& module, uint32_t result_type_id, uint32_t operand_id);
 
-/**
- * @brief Create an OpIsInf instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param operand_id ID of the floating-point operand.
- * @return New OpIsInf instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_is_inf(Module& module, uint32_t result_type_id, uint32_t operand_id);
+/** @brief Create an OpIsNan instruction. */
+DECL_UNARY(is_nan)
 
-/**
- * @brief Create an OpIsFinite instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param operand_id ID of the floating-point operand.
- * @return New OpIsFinite instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_is_finite(Module& module, uint32_t result_type_id, uint32_t operand_id);
+/** @brief Create an OpIsInf instruction. */
+DECL_UNARY(is_inf)
 
-/**
- * @brief Create an OpIsNormal instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param operand_id ID of the floating-point operand.
- * @return New OpIsNormal instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_is_normal(Module& module, uint32_t result_type_id, uint32_t operand_id);
+/** @brief Create an OpIsFinite instruction. */
+DECL_UNARY(is_finite)
 
-/**
- * @brief Create an OpSignBitSet instruction.
- *
- * @param module Module to allocate the result ID from.
- * @param result_type_id ID of the boolean result type.
- * @param operand_id ID of the operand.
- * @return New OpSignBitSet instruction, or nullptr if no ID available.
- */
-std::unique_ptr<Instruction>
-make_sign_bit_set(Module& module, uint32_t result_type_id,
-                  uint32_t operand_id);
+/** @brief Create an OpIsNormal instruction. */
+DECL_UNARY(is_normal)
+
+/** @brief Create an OpSignBitSet instruction. */
+DECL_UNARY(sign_bit_set)
 
 // ── Derivatives ────────────────────────────────────────────────────
+
+/** @brief Create an OpDPdx instruction. */
+DECL_UNARY(dPdx)
+
+/** @brief Create an OpDPdy instruction. */
+DECL_UNARY(dPdy)
+
+/** @brief Create an OpFwidth instruction. */
+DECL_UNARY(fwidth)
+
+/** @brief Create an OpDPdxFine instruction. */
+DECL_UNARY(dPdx_fine)
+
+/** @brief Create an OpDPdyFine instruction. */
+DECL_UNARY(dPdy_fine)
+
+/** @brief Create an OpFwidthFine instruction. */
+DECL_UNARY(fwidth_fine)
+
+/** @brief Create an OpDPdxCoarse instruction. */
+DECL_UNARY(dPdx_coarse)
+
+/** @brief Create an OpDPdyCoarse instruction. */
+DECL_UNARY(dPdy_coarse)
+
+/** @brief Create an OpFwidthCoarse instruction. */
+DECL_UNARY(fwidth_coarse)
+
+#undef DECL_UNARY
+
+// ── Integer extended arithmetic ────────────────────────────────────
+
 
 /**
  * @brief Create an OpDPdx instruction.
@@ -6307,10 +5998,39 @@ std::unique_ptr<Instruction>
 make_image_gather_qcom(Module& module, uint32_t result_type_id,
                        uint32_t sampled_img_id, uint32_t coords_id,
                        uint32_t component_id, uint32_t mode_id);
+// Inline definition for the 6-parameter version (no image_operands_mask/image_operands)
+inline std::unique_ptr<Instruction> make_image_gather_qcom(Module& module, uint32_t result_type_id,
+                       uint32_t sampled_img_id, uint32_t coords_id,
+                       uint32_t component_id, uint32_t mode_id) {
+    constexpr uint16_t wc = 7;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpImageGatherQCOM);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = sampled_img_id;
+    inst->words()[4] = coords_id;
+    inst->words()[5] = component_id;
+    inst->words()[6] = mode_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
 std::unique_ptr<Instruction>
 make_image_sample_weighted_qcom(Module& module, uint32_t result_type_id,
                                 uint32_t texture_id, uint32_t coords_id,
                                 uint32_t weights_id);
+// Inline definition for make_image_sample_weighted_qcom
+inline std::unique_ptr<Instruction> make_image_sample_weighted_qcom(Module& module, uint32_t result_type_id,
+                                uint32_t texture_id, uint32_t coords_id,
+                                uint32_t weights_id) {
+    constexpr uint16_t wc = 6;
+    std::unique_ptr<Instruction> inst =
+        make_instruction(module, wc, spv::Op::OpImageSampleWeightedQCOM);
+    inst->words()[2] = result_type_id;
+    inst->words()[3] = texture_id;
+    inst->words()[4] = coords_id;
+    inst->words()[5] = weights_id;
+    inst->set_type_id(result_type_id);
+    return inst;
+}
 
 // ── Extension: NV (TensorAddressing continued) ───────────────────
 std::unique_ptr<Instruction>

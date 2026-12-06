@@ -27,7 +27,6 @@
 
 #include "spirv_rewriter/spirv_rewriter_instruction.hpp"
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
-#include "spirv_rewriter_ext_small.cpp"
 
 namespace spirv_rewriter {
 // ── Extension: KHR (subgroup ops) ────────────────────────────────────

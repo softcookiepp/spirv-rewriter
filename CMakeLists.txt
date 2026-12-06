@@ -68,11 +68,16 @@ add_library(spirv-rewriter STATIC
     src/spirv_rewriter_instruction.cpp
     src/spirv_rewriter_entry_point.cpp
     src/spirv_rewriter_capabilities.cpp
+    src/spirv_rewriter_ext_ext.cpp
+    src/spirv_rewriter_ext_intel.cpp
+    src/spirv_rewriter_ext_khr.cpp
+    src/spirv_rewriter_ext_nv.cpp
 )
 add_library(spirv_rewriter::spirv-rewriter ALIAS spirv-rewriter)
 
 target_include_directories(spirv-rewriter PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
     $<BUILD_INTERFACE:${SPIRV_HEADERS_DIR}/include>
     $<BUILD_INTERFACE:${SPIRV_TOOLS_DIR}>
     $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/third_party/SPIRV-Tools-build>
@@ -142,6 +147,4 @@ install(EXPORT spirv-rewriter-targets
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/spirv-rewriter
 )
 
-add_executable(check_id21 tests/check_id21.cpp)
-target_link_libraries(check_id21 PRIVATE spirv-rewriter)
-target_include_directories(check_id21 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+

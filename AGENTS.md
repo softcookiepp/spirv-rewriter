@@ -81,25 +81,39 @@ All code lives in the `spirv_rewriter` namespace. Public headers live under `inc
 |---|---|---|
 | `Module` | `spirv_rewriter_core.hpp` | Container of `Instruction` objects; parsed via SPIRV-Tools callbacks; `serialize()` re-emits SPIR-V binary |
 | `Instruction` | `spirv_rewriter_core.hpp` | Single parsed SPIR-V instruction; wraps SPIRV-Tools `parsed_instruction`; mutable operand access via `std::span<uint32_t>` |
+| `FunctionInfo` | `spirv_rewriter_core.hpp` | Metadata for an OpFunction (return type, control flags, parameter IDs, instruction indices) |
+| `BasicBlock` | `spirv_rewriter_core.hpp` | A basic block within a function (OpLabel, predecessors/successors) |
+| `CapabilityAnalysis` | `spirv_rewriter_capabilities.hpp` | Result of capability analysis: declared, missing, unused capabilities |
+| `Pass` | `spirv_rewriter_pass.hpp` | Abstract base for SPIR-V transformation passes (subclass `name()` and `run()`) |
+| `PassManager` | `spirv_rewriter_pass.hpp` | Orchestrates a sequence of passes on a Module |
 
 ### Header Dependency Graph
 
 ```
 spirv_rewriter_core.hpp           (stdlib + spirv.hpp only)
         ↑
-spirv_rewriter.hpp               (includes core + all modules)
+spirv_rewriter_capabilities.hpp   (includes core)
+spirv_rewriter_pass.hpp           (includes core)
+spirv_rewriter_instruction.hpp    (includes core)
+spirv_rewriter_entry_point.hpp    (includes core)
         ↑
-spirv_rewriter_*_module.hpp      (each includes core independently)
+spirv_rewriter.hpp                (includes core + all modules)
+        ↑
+spirv_rewriter_*_module.hpp       (each includes core independently)
 ```
 
 - **`spirv_rewriter_core.hpp`** — Standalone header; no project dependencies. Use when you only need `Instruction` and `Module`.
+- **`spirv_rewriter_capabilities.hpp`** — Capability analysis: auto-detect required and unused capabilities.
+- **`spirv_rewriter_pass.hpp`** — Pass abstraction for modular transformations.
+- **`spirv_rewriter_instruction.hpp`** — Instruction builder helpers and extension ops.
+- **`spirv_rewriter_entry_point.hpp`** — Entry point handling utilities.
 - **`spirv_rewriter.hpp`** — Umbrella header; pulls in everything.
 - Individual module headers (`spirv_rewriter_*_module.hpp`) each independently include `spirv_rewriter_core.hpp`; no circular dependencies between modules.
 
 ### Module Internals
 
 - `Module` holds a `std::vector<std::unique_ptr<Instruction>>` in module order.
-- An ID map (`std::vector<int32_t> id_map_`) provides O(1) lookup by SPIR-V result ID.
+- **No ID map** — `find_by_id()` performs linear scan over instructions (O(n)).
 - The module tracks `version`, `generator`, and `bound` (max ID + 1) from the binary header.
 - `serialize()` walks instructions and emits raw SPIR-V words.
 - `validate()` delegates to SPIRV-Tools `spvContextValidate` on the serialized output.
@@ -107,9 +121,16 @@ spirv_rewriter_*_module.hpp      (each includes core independently)
 ### Key Patterns
 
 - **Instruction creation**: `make_instruction()`, `make_type_pointer()`, `make_variable()`, etc. allocate result IDs via `find_next_id()` and return `std::unique_ptr<Instruction>`.
+- **Instruction builder macros** (`src/spirv_rewriter_instruction.cpp`): Three macro families generate common builders — `MAKE_UNARY(fn, opcode)`, `MAKE_BINARY(fn, opcode)`, `MAKE_TERNARY(fn, opcode)`. Each expands to a full function definition. Use them for any new builder that shares the pattern (one `return make_X(module, wc, spv::Op::OpXXX, ...)` body).
 - **ID remapping**: `remap_id_references()` walks `result_id`, `type_id`, and all operand words replacing `old_id` → `new_id`.
-- **Mutators**: `modify_instruction()` and `replace_operand()` update the ID map and bound automatically.
+- **Mutators**: `modify_instruction()`, `replace_operand()`, and `replace_all()` update the bound automatically.
+- **Atomic replacement**: `replace()` erases an instruction at an iterator position, inserts a new one, and remaps all references from `old_id` to `new_id`.
 - **Decorations**: `add_decoration()`, `remove_decoration()`, `find_decoration()` manage `OpDecorate` / `OpGroupDecorate` instructions.
+- **Capabilities**: `add_capability()`, `remove_capability()`, `find_capability()` manage `OpCapability` instructions.
+- **Functions**: `functions()` returns all `FunctionInfo` for OpFunction…OpFunctionEnd pairs; `find_function(id)` looks up by result ID.
+- **Blocks**: `blocks(function_id)` returns all `BasicBlock` within a function.
+- **Referencing**: `find_all_referencing(id)` / `find_all_referencing_mut(id)` scans all instructions for any word matching a given ID.
+- **Templates**: `find_if()`, `find_all_if()`, `remove_if()` accept predicate lambdas for flexible querying.
 
 ## Testing
 
@@ -138,22 +159,39 @@ spirv_rewriter_*_module.hpp      (each includes core independently)
 ```
 include/spirv_rewriter/
     spirv_rewriter.hpp              # Main umbrella header
-    spirv_rewriter_core.hpp         # Core types: Instruction, Module
-    spirv_rewriter_pass.hpp         # Pass manager
+    spirv_rewriter_core.hpp         # Core types: Instruction, Module, FunctionInfo, BasicBlock
+    spirv_rewriter_pass.hpp         # Pass and PassManager abstractions
     spirv_rewriter_instruction.hpp  # Instruction builder helpers
     spirv_rewriter_entry_point.hpp  # Entry point handling
+    spirv_rewriter_capabilities.hpp # Capability analysis (required/unused)
 src/
     spirv_rewriter.cpp              # Core implementation (load, save, validate, serialize)
     spirv_rewriter_pass.cpp         # Pass manager
-    spirv_rewriter_instruction.cpp  # Instruction builder implementations
+    spirv_rewriter_instruction.cpp  # Core instruction builder implementations
     spirv_rewriter_entry_point.cpp  # Entry point handling
+    spirv_rewriter_capabilities.cpp # Capability analysis implementation
+    spirv_rewriter_ext_ext.cpp      # EXT extension op builders (HitObject, Mesh, CooperativeMatrix, etc.)
+    spirv_rewriter_ext_intel.cpp    # INTEL extension op builders (IntegerFunctions2, BFloat16, FunctionPointers, VME, etc.)
+    spirv_rewriter_ext_khr.cpp      # KHR extension op builders
+    spirv_rewriter_ext_nv.cpp       # NV extension op builders
+    spirv_rewriter_ext_small.cpp    # Small vendor extensions (NonUniformAMD, VALVE, GOOGLE, QCOM, AMDX, ARM)
 tests/
     main.cpp                        # GTest entry point
     test_module.cpp                 # Module + core tests
     test_multi_module.cpp           # Multi-module scenarios
     test_type_remapping.cpp         # Type remapping tests
     test_instruction_builders.cpp   # Instruction builder function tests
-    test_shader.h                       # Embedded SPIR-V for test_module.cpp and test_functions.cpp
-    test_functions.cpp                  # Function query tests
-    test_shader-src/                    # GLSL source files used to generate test SPIR-V
+    test_instruction_builders_extended.cpp # Extended instruction builder tests
+    test_shader.h                   # Embedded SPIR-V for test_module.cpp and test_functions.cpp
+    test_functions.cpp              # Function query tests
+    test_capabilities.cpp           # Capability analysis tests
+    test_extinst_replacement.cpp    # OpExtInst selector replacement tests
+    test_runtime.hpp                # Runtime test helper headers
+    test_runtime_validation.cpp     # Runtime validation tests
+    check_id21.cpp                  # ID 21 boundary checking utility
+    check_original_module.cpp       # Original module verification utility
+    debug_replace.cpp               # Debug helpers for replace()
+    debug_replace2.cpp              # Additional replace() debugging
+    test-shader-src/                # GLSL source files used to generate test SPIR-V
+    test-shader-src/runtime/        # Compiled runtime test shader headers (11 .h files)
 ```
