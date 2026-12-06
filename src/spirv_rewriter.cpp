@@ -719,8 +719,23 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
     std::vector<uint32_t> words_vec(num_words);
     std::memcpy(words_vec.data(), words, num_words * sizeof(uint32_t));
 
-    // Use SpirvTools::Parse() with std::function callbacks
-    spvtools::SpirvTools spirv(SPV_ENV_UNIVERSAL_1_6);
+    // Select the SPIR-V environment based on the module's actual version
+    // so the parser uses the correct grammar for this SPIR-V version.
+    spv_target_env env = SPV_ENV_UNIVERSAL_1_0;
+    switch (version)
+    {
+    case 0x00010000: env = SPV_ENV_UNIVERSAL_1_0; break;
+    case 0x00010100: env = SPV_ENV_UNIVERSAL_1_1; break;
+    case 0x00010200: env = SPV_ENV_UNIVERSAL_1_2; break;
+    case 0x00010300: env = SPV_ENV_UNIVERSAL_1_3; break;
+    case 0x00010400: env = SPV_ENV_UNIVERSAL_1_4; break;
+    case 0x00010500: env = SPV_ENV_UNIVERSAL_1_5; break;
+    case 0x00010600: env = SPV_ENV_UNIVERSAL_1_6; break;
+    case 0x00010700: env = SPV_ENV_UNIVERSAL_1_7; break;
+    default:         env = SPV_ENV_UNIVERSAL_1_6; break;
+    }
+
+    spvtools::SpirvTools spirv(env);
 
     spv_diagnostic diagnostic = nullptr;
     std::string diag_msg;
@@ -782,9 +797,6 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
         if (diagnostic) spvDiagnosticDestroy(diagnostic);
         throw std::runtime_error(msg);
     }
-
-    debug_print("DEBUG LOAD: after parsing, id_map size=%zu, bound=%u\n",
-        module->id_map_.size(), module->bound_);
 
     return module;
 }
@@ -876,12 +888,9 @@ static std::vector<Ptr> find_all_impl(spv::Op opcode, const Vec& vec) noexcept
 
 std::shared_ptr<Instruction> Module::find_first(spv::Op opcode) noexcept
 {
-    fprintf(stderr, "DEBUG find_first(%u) called\n", opcode);
     if (Instruction* ptr = find_first_impl(opcode, instructions_)) {
-        fprintf(stderr, "DEBUG find_first: found at %p\n", (void*)ptr);
         return std::shared_ptr<Instruction>(ptr, [](Instruction*) {});
     }
-    fprintf(stderr, "DEBUG find_first: not found\n");
     return nullptr;
 }
 void update_id_map_entry(Module& mod, uint32_t old_id,
@@ -969,10 +978,13 @@ Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
         insert_pos, inst->result_id(), id_map_.size(), bound_);
 #endif
 
-    // Shift all id_map entries for instructions at or after the insertion point
-    for (int32_t& entry : id_map_) {
-        if (entry >= insert_pos) {
-            ++entry;
+    // Shift all id_map entries for instructions at or after the insertion point.
+    // Only scan up to bound_ because entries beyond it are guaranteed to be -1.
+    const uint32_t scan_limit = bound_ > static_cast<uint32_t>(insert_pos)
+        ? bound_ : static_cast<uint32_t>(insert_pos) + 1;
+    for (uint32_t i = 0; i < scan_limit; ++i) {
+        if (id_map_[i] >= insert_pos) {
+            ++id_map_[i];
         }
     }
 
@@ -1071,17 +1083,6 @@ size_t Module::replace(std::shared_ptr<const Instruction> old_inst,
 
     // The old instruction is now at original_index + repl_count; erase it
     erase(all.begin() + original_index + repl_count);
-    
-    // DEBUG: verify old instruction was erased
-    fprintf(stderr, "DEBUG replace post-erase: size=%zu insert_pos=%zu old_instr_idx=%zu\n",
-        all.size(), insert_pos, original_index + repl_count);
-    if (original_index + repl_count < all.size()) {
-        fprintf(stderr, "  DEBUG: inst at old_instr_idx has result_id=%u opcode=%u\n",
-            all[original_index + repl_count]->result_id(), all[original_index + repl_count]->opcode());
-    }
-    
-    fprintf(stderr, "DEBUG replace: old_result_id=%u new_result_id will be %u\n",
-        old_result_id, all.size() > insert_pos + repl_count - 1 ? all[insert_pos + repl_count - 1]->result_id() : 0);
 
     // After insertions, the replacements live in 'all' at [insert_pos,
     // insert_pos + count).
@@ -1153,8 +1154,6 @@ size_t Module::replace(std::shared_ptr<const Instruction> old_inst,
                 const uint32_t wc =
                     static_cast<uint32_t>(all[insert_pos]->word_count());
                 all[i]->mutable_words()[0] = (wc << 16) | new_opcode;
-                fprintf(stderr, "DEBUG replace: found old_instr at [%zu] result_id=%u\n",
-                    i, all[i]->result_id());
                 break;
             }
         }
@@ -2069,11 +2068,13 @@ uint32_t find_next_id(Module& module) noexcept
     debug_print("FIND_NEXT: bound_=%u, id_map_.size()=%zu\n", module.bound_, module.id_map_.size());
     // Scan from 1 (skip 0, used by instructions without result IDs)
     // to find the lowest unused ID.
+    // Search up to bound_ since entries beyond it are guaranteed to be -1.
     // We can't start from bound_ because the module's bound (from the
     // SPIR-V header) may be smaller than the actual maximum result_id
     // present in the instruction stream, leaving gaps between bound
     // and the highest used ID.
-    for (uint32_t id = 1; id < module.id_map_.size(); ++id) {
+    const uint32_t scan_limit = module.bound_;
+    for (uint32_t id = 1; id < scan_limit && id < static_cast<uint32_t>(module.id_map_.size()); ++id) {
         if (module.id_map_[id] == -1) {
             module.id_map_[id] = 0; // Mark as allocated (insert will set real pos)
             module.bound_ = id + 1;

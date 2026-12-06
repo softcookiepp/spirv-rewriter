@@ -2371,7 +2371,7 @@ make_group_non_uniform_reduce(Module& module, uint32_t result_type_id,
                               spv::GroupOperation group_op,
                               uint32_t operand_id)
 {
-    return make_gnu_unary_op(module, static_cast<spv::Op>(329),
+    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformRotateKHR,
         result_type_id, group_op, operand_id);
 }
 
