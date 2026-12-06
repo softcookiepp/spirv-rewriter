@@ -1167,6 +1167,17 @@ void Module::replace_operand(Instruction& inst, const size_t operand_index,
 
     const uint32_t offset = ops[operand_index].offset;
     inst.mutable_words()[offset] = value;
+
+    // Update bound_ if the replaced operand is a RESULT_ID or TYPE_ID.
+    const uint32_t operand_type = ops[operand_index].type;
+    if (operand_type == static_cast<uint32_t>(
+            spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID) ||
+        operand_type == static_cast<uint32_t>(
+            spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
+        if (value >= bound_) {
+            bound_ = value + 1;
+        }
+    }
 }
 
 // ── Functions ────────────────────────────────────────────────────────
@@ -1219,9 +1230,28 @@ std::vector<FunctionInfo> Module::functions() const noexcept
 std::shared_ptr<Instruction> Module::find_function(uint32_t id) noexcept
 {
     for (std::unique_ptr<Instruction>& inst : instructions_) {
-        if (inst->opcode() == spv::Op::OpFunction && inst->result_id() == id) {
+        if (inst->opcode() != spv::Op::OpFunction) continue;
+        // Primary check: cached result_id_.
+        if (inst->result_id() == id) {
             return std::shared_ptr<Instruction>(inst.get(),
                 [](Instruction*) {});
+        }
+        // Robust fallback: scan raw words at RESULT_ID operand offset
+        // (result_id_ may be stale after a raw-word mutator).
+        const auto& ops = inst->operands();
+        uint32_t rid_offset = 0;
+        for (const auto& op : ops) {
+            if (op.type == static_cast<uint32_t>(
+                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+                rid_offset = op.offset;
+                break;
+            }
+        }
+        if (rid_offset > 0 && rid_offset < inst->words().size()) {
+            if (inst->words()[rid_offset] == id) {
+                return std::shared_ptr<Instruction>(inst.get(),
+                    [](Instruction*) {});
+            }
         }
     }
     return nullptr;
@@ -1230,9 +1260,28 @@ std::shared_ptr<Instruction> Module::find_function(uint32_t id) noexcept
 std::shared_ptr<const Instruction> Module::find_function(uint32_t id) const noexcept
 {
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
-        if (inst->opcode() == spv::Op::OpFunction && inst->result_id() == id) {
+        if (inst->opcode() != spv::Op::OpFunction) continue;
+        // Primary check: cached result_id_.
+        if (inst->result_id() == id) {
             return std::shared_ptr<const Instruction>(inst.get(),
                 [](Instruction*) {});
+        }
+        // Robust fallback: scan raw words at RESULT_ID operand offset
+        // (result_id_ may be stale after a raw-word mutator).
+        const auto& ops = inst->operands();
+        uint32_t rid_offset = 0;
+        for (const auto& op : ops) {
+            if (op.type == static_cast<uint32_t>(
+                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+                rid_offset = op.offset;
+                break;
+            }
+        }
+        if (rid_offset > 0 && rid_offset < inst->words().size()) {
+            if (inst->words()[rid_offset] == id) {
+                return std::shared_ptr<const Instruction>(inst.get(),
+                    [](Instruction*) {});
+            }
         }
     }
     return nullptr;
@@ -1481,7 +1530,6 @@ static std::vector<Ptr> find_all_referencing_impl(
 {
     std::vector<Ptr> results;
     for (const std::unique_ptr<Instruction>& inst : vec) {
-        // Check cached fields (fast path).
         bool found = inst->result_id() == id || inst->type_id() == id;
         // Robust fallback: scan raw words at RESULT_ID / TYPE_ID offsets
         // from the SPIRV-Tools operand list (cached fields may be stale).
@@ -1496,12 +1544,14 @@ static std::vector<Ptr> find_all_referencing_impl(
                 }
             }
         }
+        // Add exactly once — either from the fast path or the operand scan.
         if (found) {
             results.push_back(Ptr(inst.get(),
                 [](Instruction*) {}));
+            continue;
         }
-        // Scan operand words
-        const std::span<const Instruction::Operand>& ops = inst->operands();
+        // Scan remaining operand words (non RESULT_ID/TYPE_ID operands).
+        const std::span<const Instruction::Operand> ops = inst->operands();
         const std::span<const uint32_t> w = inst->words();
         for (const Instruction::Operand& op : ops) {
             if (op.offset < w.size() && w[op.offset] == id) {
@@ -1621,15 +1671,24 @@ Module::create_instruction(const std::span<const uint32_t> words)
 
     // Set result_id and type_id from the raw words. For the vast majority
     // of SPIR-V opcodes the layout is [opcode+count, type_id, result_id,
-    // ...], but some (OpVariable, OpFunctionParameter) swap type/result.
-    // The `operands_` list has the authoritative offset, so callers that
-    // need precise ID extraction should use find_by_id (which also scans
-    // the raw words) or set_result_id()/set_type_id() after construction.
+    // ...], but some (OpVariable, OpFunctionParameter, OpBitFieldInsert,
+    // OpBitFieldSExtract, OpBitFieldUExtract) swap type/result.
+    // Use the operands_ list to determine authoritative offsets.
     if (word_count > 1) {
         inst->result_id_ = words[1];
     }
     if (word_count > 2) {
         inst->type_id_ = words[2];
+    }
+
+    // For opcodes where type_id comes before result_id, swap them.
+    const spv::Op op = static_cast<spv::Op>(opcode_val);
+    if (op == spv::Op::OpBitFieldInsert ||
+        op == spv::Op::OpBitFieldSExtract ||
+        op == spv::Op::OpBitFieldUExtract) {
+        uint32_t tmp = inst->result_id_;
+        inst->result_id_ = inst->type_id_;
+        inst->type_id_ = tmp;
     }
 
     return inst;
@@ -1811,14 +1870,16 @@ bool Module::add_capability(spv::Capability capability)
     new_inst->mutable_words()[1] = static_cast<uint32_t>(capability);
 
     // Insert after OpMemoryModel (which is typically near the start).
-    std::vector<std::unique_ptr<Instruction>>::iterator mm_it = instructions_.begin();
-    for (; mm_it != instructions_.end(); ++mm_it) {
-        if (*mm_it && (*mm_it)->opcode() == spv::Op::OpMemoryModel) {
-            ++mm_it;
+    // If no OpMemoryModel exists, insert at the beginning of the module
+    // (before any types or annotations) to satisfy SPIR-V structural rules.
+    std::vector<std::unique_ptr<Instruction>>::iterator insert_pos = instructions_.begin();
+    for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
+        if (*it && (*it)->opcode() == spv::Op::OpMemoryModel) {
+            insert_pos = std::next(it);
             break;
         }
     }
-    insert(mm_it, std::move(new_inst));
+    insert(insert_pos, std::move(new_inst));
     return true;
 }
 
@@ -1908,6 +1969,8 @@ void Module::clear()
 {
     instructions_.clear();
     bound_ = 0;
+    version_ = 0;
+    generator_ = 0;
 }
 
 bool Module::validate() const noexcept
@@ -1996,6 +2059,8 @@ std::string Module::dump() const noexcept
 std::string Module::verify_integrity() const noexcept
 {
     // 1. Check every instruction's word_count matches words().size()
+    //    and cross-check word_count against the opcode-encoded count
+    //    in words[0].
     for (size_t idx = 0; idx < instructions_.size(); ++idx) {
         const Instruction& inst = *instructions_[idx];
         if (inst.words().size() != inst.word_count()) {
@@ -2005,15 +2070,57 @@ std::string Module::verify_integrity() const noexcept
                 << inst.words().size();
             return err.str();
         }
+        // Cross-check: word_count in first word must match actual word_count.
+        if (inst.words().size() >= 1) {
+            const uint32_t raw = inst.words()[0];
+            const uint16_t encoded_wc = static_cast<uint16_t>(raw >> 16);
+            if (encoded_wc > 0 && encoded_wc != inst.word_count()) {
+                std::ostringstream err;
+                err << "instruction[" << idx << "]: opcode-encoded wc="
+                    << encoded_wc << " but word_count=" << inst.word_count();
+                return err.str();
+            }
+        }
     }
 
-    // 2. Check bound_ >= all known IDs
+    // 2. Check bound_ >= all known IDs (check both cached and raw words,
+    //    since result_id_ can be stale after a raw-word mutator).
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
-        if (inst->result_id() >= bound_) {
+        uint32_t check_id = inst->result_id();
+        // Robust fallback: scan raw words at RESULT_ID operand offset.
+        const auto& ops = inst->operands();
+        uint32_t rid_offset = 0;
+        for (const auto& op : ops) {
+            if (op.type == static_cast<uint32_t>(
+                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+                rid_offset = op.offset;
+                break;
+            }
+        }
+        if (rid_offset > 0 && rid_offset < inst->words().size()) {
+            check_id = inst->words()[rid_offset];
+        }
+        if (check_id >= bound_) {
             std::ostringstream err;
             err << "bound_=" << bound_
-                << " but instruction has result_id=" << inst->result_id();
+                << " but instruction has result_id=" << check_id;
             return err.str();
+        }
+    }
+
+    // 2.5. Check for duplicate result IDs across instructions.
+    {
+        std::vector<bool> seen_id(bound_ > 0 ? bound_ : 1, false);
+        for (const std::unique_ptr<Instruction>& inst : instructions_) {
+            uint32_t id = inst->result_id();
+            if (id > 0 && id < bound_) {
+                if (seen_id[id]) {
+                    std::ostringstream err;
+                    err << "duplicate result_id=" << id;
+                    return err.str();
+                }
+                seen_id[id] = true;
+            }
         }
     }
 
@@ -2110,13 +2217,31 @@ uint32_t find_next_id(Module& module) noexcept
     debug_print("FIND_NEXT: bound_=%u\n", module.bound_);
 
     // Collect all used IDs into a small set.
-    // Use a raw bool array for IDs up to bound_ to avoid heap allocations.
+    // Check both cached result_id_ and raw words (result_id_ can be stale
+    // after a raw-word mutator).
     const uint32_t scan_limit = module.bound_;
     std::vector<bool> used(scan_limit, false);
     for (const std::unique_ptr<Instruction>& inst : module.instructions_) {
-        const uint32_t rid = inst->result_id();
-        if (rid > 0 && rid < scan_limit) {
-            used[rid] = true;
+        // Fast path: cached result_id_.
+        const uint32_t cached_id = inst->result_id();
+        if (cached_id > 0 && cached_id < scan_limit) {
+            used[cached_id] = true;
+        }
+        // Robust fallback: scan raw words at RESULT_ID operand offset.
+        const auto& ops = inst->operands();
+        uint32_t rid_offset = 0;
+        for (const auto& op : ops) {
+            if (op.type == static_cast<uint32_t>(
+                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+                rid_offset = op.offset;
+                break;
+            }
+        }
+        if (rid_offset > 0 && rid_offset < inst->words().size()) {
+            const uint32_t raw_id = inst->words()[rid_offset];
+            if (raw_id > 0 && raw_id < scan_limit) {
+                used[raw_id] = true;
+            }
         }
     }
 

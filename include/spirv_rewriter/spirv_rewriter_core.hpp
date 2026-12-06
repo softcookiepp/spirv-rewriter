@@ -158,7 +158,7 @@ struct FunctionInfo {
     /// Type ID returned by the function (word[1] of OpFunction).
     uint32_t return_type_id = 0;
 
-    /// OpTypeFunction result ID (word[2] of OpFunction).
+    /// OpTypeFunction result ID (word[4] of OpFunction).
     uint32_t type_id = 0;
 
     /// Function control flags (word[3] of OpFunction).
