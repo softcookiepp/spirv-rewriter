@@ -45,6 +45,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // SPIRV-Headers opcodes (from SPIRV-Headers)
@@ -515,6 +516,24 @@ public:
      */
     void replace_operand(Instruction& inst, size_t operand_index,
                          uint32_t value) noexcept;
+
+    /**
+     * @brief Replace all operands matching a predicate with new values.
+     *
+     * This is a simple bulk-replacement primitive. For each instruction
+     * matched by @p predicate, @p selector is called and its result
+     * (operand index, new value) is applied via @c replace_operand.
+     *
+     * @param predicate Lambda receiving const Instruction&; returns true if
+     *                  the instruction should be replaced.
+     * @param selector Lambda receiving the matching Instruction&; returns
+     *                 {operand_index, new_value}.
+     * @return Number of instructions replaced.
+     */
+    size_t replace_all(
+        std::function<bool(const Instruction&)> predicate,
+        std::function<std::pair<size_t, uint32_t>(const Instruction&)>
+            selector) noexcept;
 
     // ── Decoration management ─────────────────────────────────────
 

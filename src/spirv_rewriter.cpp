@@ -1100,6 +1100,26 @@ std::shared_ptr<Instruction> Module::replace(
     return std::shared_ptr<Instruction>(it->get(), [](Instruction*) {});
 }
 
+// ── Module::replace_all ────────────────────────────────────────────
+
+size_t Module::replace_all(
+    std::function<bool(const Instruction&)> predicate,
+    std::function<std::pair<size_t, uint32_t>(const Instruction&)> selector) noexcept
+{
+    // Simple bulk-replacement: find all matching instructions, then
+    // call replace_operand on each one (same pattern as the single-
+    // instruction replace used by the ExtInst replacement tests).
+    size_t count = 0;
+    for (std::unique_ptr<Instruction>& inst : instructions_) {
+        if (predicate(*inst)) {
+            std::pair<size_t, uint32_t> sel = selector(*inst);
+            replace_operand(*inst, sel.first, sel.second);
+            ++count;
+        }
+    }
+    return count;
+}
+
 void Module::modify_instruction(
     Instruction& inst,
     std::function<void(std::span<uint32_t>)> mutator) noexcept

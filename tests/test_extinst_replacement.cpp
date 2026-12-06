@@ -39,6 +39,7 @@
 #include <cmath>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 
@@ -405,4 +406,268 @@ TEST(ExtInstReplacement, AtanToSin)
             << mismatches << "/" << sine_outputs.size()
             << " values differ between replaced and original sine";
     }
+}
+
+// ── replace_all tests ──────────────────────────────────────────────
+
+/**
+ * @brief Test replace_all: replace all OpExtInst with a given selector.
+ *
+ * This test exercises the new replace_all() bulk-replacement API:
+ *   1. Compile sine.glsl to SPIR-V
+ *   2. Use replace_all to find all OpExtInst instructions and replace them
+ *      with Atan variants
+ *   3. Validate the resulting module
+ *   4. Compare GPU output with the original atan.glsl
+ */
+TEST(ExtInstReplacement, ReplaceAllSinToAtan)
+{
+    SKIP_IF_NO_GPU();
+
+    std::string sine_path = std::string(SPIRV_REWRITER_SHADER_SRC_DIR)
+        + "sine.glsl";
+    std::string atan_path = std::string(SPIRV_REWRITER_SHADER_SRC_DIR)
+        + "atan.glsl";
+
+    // Compile both shaders.
+    std::vector<uint32_t> sine_spv = CompileGlslc(sine_path);
+    std::vector<uint32_t> atan_spv = CompileGlslc(atan_path);
+    ASSERT_FALSE(sine_spv.empty()) << "Failed to compile sine.glsl";
+    ASSERT_FALSE(atan_spv.empty()) << "Failed to compile atan.glsl";
+
+    // Load the sine module.
+    auto sine_module = spirv_rewriter::Module::load(
+        std::span(
+            reinterpret_cast<const uint8_t*>(sine_spv.data()),
+            sine_spv.size() * sizeof(uint32_t)));
+    ASSERT_TRUE(sine_module != nullptr);
+    EXPECT_TRUE(sine_module->validate())
+        << "sine module validation error: " << sine_module->validate_string();
+
+    // Count original OpExtInst instructions.
+    auto ext_insts = sine_module->find_all(spv::Op::OpExtInst);
+    ASSERT_GT(ext_insts.size(), size_t(0))
+        << "Expected at least one OpExtInst in sine module";
+    size_t original_count = ext_insts.size();
+
+    // Use replace_all to replace all OpExtInst with Sin(13) with Atan(18).
+    // Selector returns {operand_index, new_value} — operand index 3 is the
+    // selector field (words[4] of the raw SPIR-V instruction).
+    size_t replaced_count = sine_module->replace_all(
+        // Predicate: match OpExtInst with GLSLstd450Sin selector.
+        [](const spirv_rewriter::Instruction& inst) -> bool {
+            if (inst.opcode() != spv::Op::OpExtInst) {
+                return false;
+            }
+            const std::span<const uint32_t> words = inst.words();
+            if (words.size() >= 5) {
+                return words[4] == GLSLstd450Sin;
+            }
+            return false;
+        },
+        // Selector: return {operand_index, new_value} for each matched
+        // instruction. Operand index 3 = selector field, new value = Atan.
+        [](const spirv_rewriter::Instruction&) -> std::pair<size_t, uint32_t> {
+            return {3u, GLSLstd450Atan};
+        });
+
+    EXPECT_EQ(replaced_count, original_count)
+        << "Expected replace_all to replace " << original_count
+        << " instructions, replaced " << replaced_count;
+
+    // Validate the modified module.
+    EXPECT_TRUE(sine_module->validate())
+        << "Modified module validation error: " << sine_module->validate_string();
+
+    // Verify all Sin instructions have been replaced.
+    auto remaining_ext_insts = sine_module->find_all(spv::Op::OpExtInst);
+    size_t sin_count = 0;
+    for (const auto& inst : remaining_ext_insts) {
+        if (inst->words().size() >= 5 && inst->words()[4] == GLSLstd450Sin) {
+            ++sin_count;
+        }
+    }
+    EXPECT_EQ(sin_count, size_t(0))
+        << "Expected no remaining Sin instructions, found " << sin_count;
+
+    // Atan count should equal the original ExtInst count.
+    size_t atan_count = 0;
+    for (const auto& inst : remaining_ext_insts) {
+        if (inst->words().size() >= 5 && inst->words()[4] == GLSLstd450Atan) {
+            ++atan_count;
+        }
+    }
+    EXPECT_EQ(atan_count, original_count)
+        << "Expected " << original_count << " Atan instructions";
+
+    // Round-trip through serialize/load.
+    auto serialized = sine_module->serialize();
+    ASSERT_FALSE(serialized.empty());
+    auto reloaded = spirv_rewriter::Module::load(
+        std::span(
+            reinterpret_cast<const uint8_t*>(serialized.data()),
+            serialized.size()));
+    ASSERT_TRUE(reloaded != nullptr);
+    EXPECT_TRUE(reloaded->validate())
+        << "Reloaded module validation error: " << reloaded->validate_string();
+
+    // GPU comparison: run the replaced shader vs the original atan shader.
+    const size_t N = 64;
+    std::vector<float> input_data(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i) * 0.1f;
+    }
+    const size_t num_buffers = 4;
+
+    test_runtime::ShaderInputs replaced_inputs;
+    replaced_inputs.spv = std::vector<uint32_t>(
+        reinterpret_cast<const uint32_t*>(serialized.data()),
+        reinterpret_cast<const uint32_t*>(serialized.data())
+            + serialized.size() / sizeof(uint32_t));
+    for (size_t b = 0; b < num_buffers; ++b) {
+        replaced_inputs.buffers.emplace_back(
+            input_data.size() * sizeof(float));
+        if (b == 0) {
+            std::memcpy(replaced_inputs.buffers.back().data(),
+                        input_data.data(),
+                        input_data.size() * sizeof(float));
+        }
+    }
+    replaced_inputs.workgroup = {64, 1, 1};
+
+    test_runtime::ShaderInputs atan_inputs;
+    atan_inputs.spv = atan_spv;
+    for (size_t b = 0; b < num_buffers; ++b) {
+        atan_inputs.buffers.emplace_back(
+            input_data.size() * sizeof(float));
+        if (b == 0) {
+            std::memcpy(atan_inputs.buffers.back().data(),
+                        input_data.data(),
+                        input_data.size() * sizeof(float));
+        }
+    }
+    atan_inputs.workgroup = {64, 1, 1};
+
+    auto replaced_result = test_runtime::RunShader(replaced_inputs);
+    auto atan_result = test_runtime::RunShader(atan_inputs);
+
+    ASSERT_TRUE(replaced_result.success)
+        << "replaced shader failed: " << replaced_result.error;
+    ASSERT_TRUE(atan_result.success)
+        << "atan shader failed: " << atan_result.error;
+
+    auto replaced_outputs = replaced_result.outputs<float>(1);
+    auto atan_outputs = atan_result.outputs<float>(1);
+
+    ASSERT_EQ(replaced_outputs.size(), atan_outputs.size());
+
+    // Compare GPU outputs with floating-point tolerance.
+    const float tolerance = 1e-3f;
+    size_t mismatches = 0;
+    for (size_t i = 0; i < atan_outputs.size(); ++i) {
+        if (std::abs(replaced_outputs[i] - atan_outputs[i]) > tolerance) {
+            if (mismatches < 10) {
+                std::ostringstream oss;
+                oss << "  index " << i << ": replaced=" << replaced_outputs[i]
+                    << " atan=" << atan_outputs[i];
+                ADD_FAILURE() << oss.str();
+            }
+            ++mismatches;
+        }
+    }
+    if (mismatches == 0) {
+        SUCCEED()
+            << "All " << atan_outputs.size()
+            << " output values match: replace_all sine->atan ~ original atan";
+    }
+    else {
+        ADD_FAILURE()
+            << mismatches << "/" << atan_outputs.size()
+            << " values differ (tolerance=" << tolerance << ")";
+    }
+}
+
+/**
+ * @brief Test replace_all: no-op when predicate matches nothing.
+ */
+TEST(ExtInstReplacement, ReplaceAllNoMatch)
+{
+    std::string sine_path = std::string(SPIRV_REWRITER_SHADER_SRC_DIR)
+        + "sine.glsl";
+    auto sine_spv = CompileGlslc(sine_path);
+    ASSERT_FALSE(sine_spv.empty());
+
+    auto module = spirv_rewriter::Module::load(
+        std::span(
+            reinterpret_cast<const uint8_t*>(sine_spv.data()),
+            sine_spv.size() * sizeof(uint32_t)));
+    ASSERT_TRUE(module != nullptr);
+
+    // Predicate that matches nothing.
+    size_t replaced = module->replace_all(
+        [](const spirv_rewriter::Instruction&) { return false; },
+        [](const spirv_rewriter::Instruction&) -> std::pair<size_t, uint32_t> {
+            return {3u, GLSLstd450Atan};
+        });
+    EXPECT_EQ(replaced, size_t(0));
+}
+
+/**
+ * @brief Test replace_all: verify selector values are updated correctly.
+ *
+ * After replacing instructions, the selector operand in each matched
+ * instruction should reflect the new value.
+ */
+TEST(ExtInstReplacement, ReplaceAllSelectorUpdate)
+{
+    std::string sine_path = std::string(SPIRV_REWRITER_SHADER_SRC_DIR)
+        + "sine.glsl";
+    auto sine_spv = CompileGlslc(sine_path);
+    ASSERT_FALSE(sine_spv.empty());
+
+    auto module = spirv_rewriter::Module::load(
+        std::span(
+            reinterpret_cast<const uint8_t*>(sine_spv.data()),
+            sine_spv.size() * sizeof(uint32_t)));
+    ASSERT_TRUE(module != nullptr);
+
+    // Count original Sin selectors (sine.glsl uses sin(), not atan).
+    size_t sin_count = 0;
+    auto ext_insts = module->find_all(spv::Op::OpExtInst);
+    for (const auto& inst : ext_insts) {
+        if (inst->words().size() >= 5 && inst->words()[4] == GLSLstd450Sin) {
+            ++sin_count;
+        }
+    }
+    ASSERT_GT(sin_count, size_t(0));
+
+    // Replace all Sin selectors with Atan (same pattern as the main test).
+    size_t replaced = module->replace_all(
+        [](const spirv_rewriter::Instruction& inst) {
+            if (inst.opcode() != spv::Op::OpExtInst) return false;
+            const auto& words = inst.words();
+            return words.size() >= 5 && words[4] == GLSLstd450Sin;
+        },
+        [](const spirv_rewriter::Instruction&) -> std::pair<size_t, uint32_t> {
+            return {3u, GLSLstd450Atan};
+        });
+
+    // All Sin selectors should have been replaced.
+    EXPECT_EQ(replaced, sin_count);
+
+    // Verify all ExtInst selectors are now Atan.
+    auto updated_ext_insts = module->find_all(spv::Op::OpExtInst);
+    for (const auto& inst : updated_ext_insts) {
+        if (inst->opcode() == spv::Op::OpExtInst) {
+            const auto& words = inst->words();
+            if (words.size() >= 5) {
+                EXPECT_EQ(words[4], GLSLstd450Atan)
+                    << "ExtInst selector not updated at word[4]";
+            }
+        }
+    }
+
+    // Validate the module still parses correctly.
+    EXPECT_TRUE(module->validate())
+        << "Validation error: " << module->validate_string();
 }
