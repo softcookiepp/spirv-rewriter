@@ -1516,9 +1516,10 @@ std::unique_ptr<Instruction>
 make_fma(Module& module, uint32_t result_type_id,
          uint32_t left_id, uint32_t right_id, uint32_t addend_id)
 {
+    // OpFMA opcode 136 — core SPIR-V 1.5 but not in vendored spirv.hpp
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpVectorTimesScalar);
+        make_instruction(module, wc, static_cast<spv::Op>(136));
     inst->words()[2] = result_type_id;
     inst->words()[3] = left_id;
     inst->words()[4] = right_id;
@@ -1537,7 +1538,8 @@ std::unique_ptr<Instruction>
 make_f_reciprocal(Module& module, uint32_t result_type_id,
                   uint32_t operand_id)
 {
-    return make_unary(module, 4, spv::Op::OpBitwiseXor, result_type_id,
+    // OpFReciprocal opcode 145 — core SPIR-V but not in vendored spirv.hpp
+    return make_unary(module, 4, static_cast<spv::Op>(145), result_type_id,
                       operand_id);
 }
 
@@ -1605,7 +1607,7 @@ make_bit_field_extract(Module& module, uint32_t result_type_id,
 {
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc,
-        spv::Op::OpBitFieldSExtract);
+        spv::Op::OpBitFieldUExtract);
     inst->words()[2] = result_type_id;
     inst->words()[3] = base_id;
     inst->words()[4] = offset_id;
@@ -2371,7 +2373,7 @@ make_group_non_uniform_reduce(Module& module, uint32_t result_type_id,
                               spv::GroupOperation group_op,
                               uint32_t operand_id)
 {
-    return make_gnu_unary_op(module, spv::Op::OpGroupNonUniformRotateKHR,
+    return make_gnu_unary_op(module, static_cast<spv::Op>(3354),
         result_type_id, group_op, operand_id);
 }
 
@@ -2380,7 +2382,7 @@ make_group_non_uniform_inclusive_scan(Module& module, uint32_t result_type_id,
                                       spv::GroupOperation group_op,
                                       uint32_t operand_id)
 {
-    return make_gnu_unary_op(module, spv::Op::OpModuleProcessed,
+    return make_gnu_unary_op(module, static_cast<spv::Op>(3355),
         result_type_id, group_op, operand_id);
 }
 
@@ -2389,7 +2391,7 @@ make_group_non_uniform_exclusive_scan(Module& module, uint32_t result_type_id,
                                       spv::GroupOperation group_op,
                                       uint32_t operand_id)
 {
-    return make_gnu_unary_op(module, spv::Op::OpExecutionModeId,
+    return make_gnu_unary_op(module, static_cast<spv::Op>(3356),
         result_type_id, group_op, operand_id);
 }
 
@@ -2883,9 +2885,10 @@ std::unique_ptr<Instruction>
 make_finished_kernel(Module& module, uint32_t result_type_id,
                      uint32_t kernel_event_id)
 {
+    // OpFinishKernel — opcode 416 from SPV_KHR_shader_clock (not in vendored spirv.hpp)
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGetKernelNDrangeSubGroupCount);
+        make_instruction(module, wc, static_cast<spv::Op>(416));
     inst->words()[2] = kernel_event_id;
     inst->set_type_id(result_type_id);
     return inst;
@@ -2895,9 +2898,10 @@ std::unique_ptr<Instruction>
 make_is_valid_user_event(Module& module, uint32_t result_type_id,
                          uint32_t event_id)
 {
+    // OpIsValidUserEvent — opcode 288 from core SPIR-V (not in vendored spirv.hpp)
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpEnqueueMarker);
+        make_instruction(module, wc, static_cast<spv::Op>(288));
     inst->words()[2] = event_id;
     inst->set_type_id(result_type_id);
     return inst;
@@ -2908,6 +2912,7 @@ make_event(Module& module, uint32_t result_type_id,
            uint32_t work_group_exec_status_id)
 {
     constexpr uint16_t wc = 5;
+    // OpCreateUserEvent — opcode 290 from core SPIR-V (not in vendored spirv.hpp)
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, static_cast<spv::Op>(290));
     inst->words()[2] = work_group_exec_status_id;
@@ -2932,9 +2937,10 @@ make_named_barrier_wait(Module& module, uint32_t barrier_id,
 std::unique_ptr<Instruction>
 make_named_barrier_signal(Module& module, uint32_t barrier_id)
 {
+    // OpNamedBarrierSignal — opcode 309 from core SPIR-V (not in vendored spirv.hpp)
     constexpr uint16_t wc = 3;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpGetKernelMaxNumSubgroups);
+        make_instruction(module, wc, static_cast<spv::Op>(309));
     inst->words()[2] = barrier_id;
     return inst;
 }
@@ -3036,6 +3042,7 @@ make_layout(Module& module, uint32_t target_id, uint32_t layout_id,
 {
     // OpLayout — opcode 108 from SPV_KHR_storage_control_storage
     constexpr uint16_t wc = 5;
+    // SPV_KHR_storage_control_storage: OpLayout = opcode 108 (not in spirv.hpp)
     std::unique_ptr<Instruction> inst = make_instruction(module, wc,
         static_cast<spv::Op>(108));
     inst->words()[2] = target_id;
