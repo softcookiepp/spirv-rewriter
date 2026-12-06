@@ -1,0 +1,10 @@
+#version 450
+
+layout(binding = 0, std430) readonly buffer X_BUF { float x[]; };
+layout(binding = 1, std430) writeonly buffer Y_BUF { float y[]; };
+
+void main()
+{
+	uint gid = gl_GlobalInvocationID.x;
+	y[gid] = sin(x[gid]);
+}

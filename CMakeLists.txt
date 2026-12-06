@@ -104,6 +104,7 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         tests/test_capabilities.cpp
         tests/test_functions.cpp
         tests/test_runtime_validation.cpp
+        tests/test_extinst_replacement.cpp
     )
 
     target_link_libraries(test-spirv-rewriter
@@ -122,6 +123,7 @@ if(SPIRV_REWRITER_BUILD_TESTS)
     # Provide the SPIRV-Tools fuzzer corpus path as a preprocessor define.
     target_compile_definitions(test-spirv-rewriter PRIVATE
         SPIRV_TOOLS_FUZZER_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/third_party/SPIRV-Tools/test/fuzzers/corpora/spv/"
+        SPIRV_REWRITER_SHADER_SRC_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/test-shader-src/"
     )
 
     include(GoogleTest)
