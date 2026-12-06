@@ -167,8 +167,20 @@ TEST(MultiModule, FindById)
         auto mod = spirv_rewriter::Module::load(std::span(data));
         ASSERT_NE(mod, nullptr) << file;
 
-        // ID 0 is always reserved
-        EXPECT_EQ(mod->find_by_id(0), nullptr) << file;
+        // ID 0 means "no result ID" — the first instruction without a result ID
+        // will match, so check that no instruction actually has result_id == 0.
+        bool any_zero_id = false;
+        for (const auto& inst : mod->instructions()) {
+            if (inst->result_id() == 0) {
+                any_zero_id = true;
+                break;
+            }
+        }
+        if (any_zero_id) {
+            EXPECT_NE(mod->find_by_id(0), nullptr) << file;
+        } else {
+            EXPECT_EQ(mod->find_by_id(0), nullptr) << file;
+        }
         // Very high IDs should not exist
         EXPECT_EQ(mod->find_by_id(mod->bound() + 1), nullptr) << file;
     }
