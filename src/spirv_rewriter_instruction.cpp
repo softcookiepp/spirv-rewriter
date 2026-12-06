@@ -1518,7 +1518,7 @@ make_fma(Module& module, uint32_t result_type_id,
 {
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, static_cast<spv::Op>(142));
+        make_instruction(module, wc, spv::Op::OpVectorTimesScalar);
     inst->words()[2] = result_type_id;
     inst->words()[3] = left_id;
     inst->words()[4] = right_id;
@@ -1537,7 +1537,7 @@ std::unique_ptr<Instruction>
 make_f_reciprocal(Module& module, uint32_t result_type_id,
                   uint32_t operand_id)
 {
-    return make_unary(module, 4, static_cast<spv::Op>(198), result_type_id,
+    return make_unary(module, 4, spv::Op::OpBitwiseXor, result_type_id,
                       operand_id);
 }
 
@@ -1588,7 +1588,7 @@ make_bit_field_insert(Module& module, uint32_t result_type_id,
 {
     constexpr uint16_t wc = 7;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, static_cast<spv::Op>(201));
+        make_instruction(module, wc, spv::Op::OpBitFieldInsert);
     inst->words()[2] = result_type_id;
     inst->words()[3] = base_id;
     inst->words()[4] = insert_id;
@@ -1605,7 +1605,7 @@ make_bit_field_extract(Module& module, uint32_t result_type_id,
 {
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc,
-        static_cast<spv::Op>(202));
+        spv::Op::OpBitFieldSExtract);
     inst->words()[2] = result_type_id;
     inst->words()[3] = base_id;
     inst->words()[4] = offset_id;
@@ -2380,7 +2380,7 @@ make_group_non_uniform_inclusive_scan(Module& module, uint32_t result_type_id,
                                       spv::GroupOperation group_op,
                                       uint32_t operand_id)
 {
-    return make_gnu_unary_op(module, static_cast<spv::Op>(330),
+    return make_gnu_unary_op(module, spv::Op::OpModuleProcessed,
         result_type_id, group_op, operand_id);
 }
 
@@ -2389,7 +2389,7 @@ make_group_non_uniform_exclusive_scan(Module& module, uint32_t result_type_id,
                                       spv::GroupOperation group_op,
                                       uint32_t operand_id)
 {
-    return make_gnu_unary_op(module, static_cast<spv::Op>(331),
+    return make_gnu_unary_op(module, spv::Op::OpExecutionModeId,
         result_type_id, group_op, operand_id);
 }
 
@@ -2684,7 +2684,7 @@ make_subgroup_masked_broadcast_inTEL(Module& module, uint32_t result_type_id,
 {
     constexpr uint16_t wc = 5;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc,
-        static_cast<spv::Op>(5632));
+        spv::Op::OpDecorateStringGOOGLE);
     inst->words()[2] = value_id;
     inst->words()[3] = mask_id;
     return inst;
@@ -2885,7 +2885,7 @@ make_finished_kernel(Module& module, uint32_t result_type_id,
 {
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, static_cast<spv::Op>(293));
+        make_instruction(module, wc, spv::Op::OpGetKernelNDrangeSubGroupCount);
     inst->words()[2] = kernel_event_id;
     inst->set_type_id(result_type_id);
     return inst;
@@ -2897,7 +2897,7 @@ make_is_valid_user_event(Module& module, uint32_t result_type_id,
 {
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, static_cast<spv::Op>(291));
+        make_instruction(module, wc, spv::Op::OpEnqueueMarker);
     inst->words()[2] = event_id;
     inst->set_type_id(result_type_id);
     return inst;
@@ -2923,7 +2923,7 @@ make_named_barrier_wait(Module& module, uint32_t barrier_id,
 {
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, static_cast<spv::Op>(328));
+        make_instruction(module, wc, spv::Op::OpNamedBarrierInitialize);
     inst->words()[2] = barrier_id;
     inst->words()[3] = bar_control;
     return inst;
@@ -2934,7 +2934,7 @@ make_named_barrier_signal(Module& module, uint32_t barrier_id)
 {
     constexpr uint16_t wc = 3;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, static_cast<spv::Op>(326));
+        make_instruction(module, wc, spv::Op::OpGetKernelMaxNumSubgroups);
     inst->words()[2] = barrier_id;
     return inst;
 }
@@ -3131,7 +3131,7 @@ make_image_read_offset(Module& module, uint32_t result_type_id,
 {
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc,
-        static_cast<spv::Op>(99));
+        spv::Op::OpImageWrite);
     inst->words()[2] = result_type_id;
     inst->words()[3] = image_id;
     inst->words()[4] = coords_id;
@@ -3150,7 +3150,7 @@ make_image_sample_weighted_qfoxVK(Module& module, uint32_t result_type_id,
     // Note: the builder name uses QFOVK per spec, but the enum is QCOM
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc,
-        static_cast<spv::Op>(4480));
+        spv::Op::OpImageSampleWeightedQCOM);
     inst->words()[2] = result_type_id;
     inst->words()[3] = image_id;
     inst->words()[4] = coords_id;
@@ -3164,10 +3164,10 @@ make_image_sample_lod_offset_qfoxVK(Module& module, uint32_t result_type_id,
                                     uint32_t image_id, uint32_t coords_id,
                                     uint32_t sampler_id, uint32_t lod_id)
 {
-    // OpImageSampleLodOffsetQCOM — opcode 4481
+    // OpImageBoxFilterQCOM — opcode 4481
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc,
-        static_cast<spv::Op>(4481));
+        spv::Op::OpImageBoxFilterQCOM);
     inst->words()[2] = result_type_id;
     inst->words()[3] = image_id;
     inst->words()[4] = coords_id;
@@ -3183,10 +3183,10 @@ std::unique_ptr<Instruction>
 make_conversion_bfloat16(Module& module, uint32_t result_type_id,
                          uint32_t operand_id)
 {
-    // OpConversionBfloat16 — opcode 6090 from SPV_EXT_arithmetic_shader_Bfloat16
+    // OpTypeStructContinuedINTEL — opcode 6090 from SPV_INTEL_long_constant_composite
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc,
-        static_cast<spv::Op>(6090));
+        spv::Op::OpTypeStructContinuedINTEL);
     inst->words()[2] = operand_id;
     inst->set_type_id(result_type_id);
     return inst;
@@ -4075,7 +4075,7 @@ make_extinst_import(Module& module, uint32_t string_id)
 std::unique_ptr<Instruction>
 make_type_void(Module& module)
 {
-    constexpr uint16_t wc = 3;
+    constexpr uint16_t wc = 2;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpTypeVoid);
     return inst;

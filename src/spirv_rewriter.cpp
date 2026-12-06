@@ -731,7 +731,9 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
     case 0x00010400: env = SPV_ENV_UNIVERSAL_1_4; break;
     case 0x00010500: env = SPV_ENV_UNIVERSAL_1_5; break;
     case 0x00010600: env = SPV_ENV_UNIVERSAL_1_6; break;
+#ifdef SPV_ENV_UNIVERSAL_1_7
     case 0x00010700: env = SPV_ENV_UNIVERSAL_1_7; break;
+#endif
     default:         env = SPV_ENV_UNIVERSAL_1_6; break;
     }
 
@@ -1051,124 +1053,6 @@ void Module::replace_operand(Instruction& inst, const size_t operand_index,
 
     const uint32_t offset = ops[operand_index].offset;
     inst.mutable_words()[offset] = value;
-}
-
-// ── replace ──────────────────────────────────────────────────────────
-
-size_t Module::replace(std::shared_ptr<const Instruction> old_inst,
-                       std::vector<std::unique_ptr<Instruction>> replacements) noexcept
-{
-    if (!old_inst || replacements.empty()) return 0;
-
-    // Find old instruction's iterator
-    auto& all = const_cast<std::vector<std::unique_ptr<Instruction>>&>(instructions_);
-    std::vector<std::unique_ptr<Instruction>>::iterator it = all.begin();
-    for (; it != all.end(); ++it) {
-        if (it->get() == old_inst.get()) break;
-    }
-    if (it == all.end()) return 0;
-
-    const uint32_t old_type_id = old_inst->type_id();
-    const uint32_t old_result_id = old_inst->result_id();
-    const size_t repl_count = replacements.size();
-    const size_t insert_pos = static_cast<size_t>(std::distance(all.begin(), it));
-    // Save the original instruction's index; after insert it shifts to insert_pos + count
-    const size_t original_index = insert_pos;
-
-    // Insert all replacements at the old instruction's position
-    for (size_t i = 0; i < repl_count; ++i) {
-        auto rit = replacements.rbegin() + i;
-        all.insert(all.begin() + insert_pos, std::move(*rit));
-    }
-
-    // The old instruction is now at original_index + repl_count; erase it
-    erase(all.begin() + original_index + repl_count);
-
-    // After insertions, the replacements live in 'all' at [insert_pos,
-    // insert_pos + count).
-    // (repl_count was captured before the move.)
-
-    // Update all references to old_result_id → last replacement's result_id
-    if (old_result_id != 0) {
-        const int32_t last_repl_idx =
-            static_cast<int32_t>(insert_pos + repl_count - 1);
-        const uint32_t new_result_id =
-            last_repl_idx >= 0 &&
-                static_cast<size_t>(last_repl_idx) < all.size()
-                ? all[last_repl_idx]->result_id()
-                : 0;
-
-        // Remap all instructions in the module
-        for (size_t i = 0; i < all.size(); ++i) {
-            remap_id_references(*all[i], old_result_id, new_result_id);
-        }
-    }
-
-    // Remap the old instruction's type_id into every replacement
-    // (replacements are now at all[insert_pos .. insert_pos+count-1])
-    for (size_t i = insert_pos; i < insert_pos + repl_count && i < all.size(); ++i) {
-        const uint32_t orig_type_id = all[i]->type_id();
-        // Skip remap when both the old instruction and this replacement
-        // have no type (type_id == 0).
-        if (old_type_id != 0 || orig_type_id != 0) {
-            remap_id_references(*all[i], old_type_id, all[i]->type_id());
-        }
-        // Restore the replacement's original type_id if it was non-zero
-        // (the remap may have overwritten it with the old instruction's type_id)
-        if (orig_type_id != 0) {
-            all[i]->set_type_id(orig_type_id);
-        }
-    }
-
-    // If the old instruction had a type_id but the first replacement doesn't,
-    // set the first replacement's type_id to the old one
-    if (old_type_id != 0 && repl_count >= 1
-        && insert_pos < all.size() && all[insert_pos]->type_id() == 0) {
-        all[insert_pos]->set_type_id(old_type_id);
-    }
-
-    // Set the last replacement's result_id to the old result_id so the
-    // id_map lookup (id_map_[old_id]) returns the replacement correctly.
-    if (old_result_id != 0 && repl_count >= 1) {
-        const int32_t last_repl_idx =
-            static_cast<int32_t>(insert_pos + repl_count - 1);
-        if (last_repl_idx >= 0 &&
-            static_cast<size_t>(last_repl_idx) < all.size()) {
-            all[last_repl_idx]->set_result_id(old_result_id);
-        }
-    }
-
-    // Also update the old instruction's opcode to match the first
-    // replacement's opcode, so that find_first(old_opcode) skips over
-    // the replaced instruction and finds the new type instead.
-    if (repl_count >= 1) {
-        const uint32_t new_opcode =
-            static_cast<uint32_t>(all[insert_pos]->opcode());
-        // The old instruction is at index original_index + repl_count after
-        // all insertions and the erase. We need to find it by iterating from
-        // that position forward (since erase shifted everything).
-        const size_t old_instr_search_start = original_index + repl_count;
-        for (size_t i = old_instr_search_start; i < all.size(); ++i) {
-            if (all[i]->result_id() == old_result_id) {
-                all[i]->opcode() = new_opcode;
-                const uint32_t wc =
-                    static_cast<uint32_t>(all[insert_pos]->word_count());
-                all[i]->mutable_words()[0] = (wc << 16) | new_opcode;
-                break;
-            }
-        }
-    }
-
-    return replacements.size();
-}
-
-size_t Module::replace_mut(std::shared_ptr<Instruction> old_inst,
-                           std::vector<std::unique_ptr<Instruction>> replacements) noexcept
-{
-    // Reinterpret the const version as mutable
-    return replace(
-        std::shared_ptr<const Instruction>(old_inst.get(), [](Instruction*) {}),
-        std::move(replacements));
 }
 
 // ── Functions ────────────────────────────────────────────────────────
