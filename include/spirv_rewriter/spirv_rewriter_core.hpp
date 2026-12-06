@@ -259,6 +259,9 @@ public:
     /// Bound (max ID + 1).
     uint32_t bound() const noexcept;
 
+    /// Set the bound (for testing / manual ID management).
+    void set_bound(uint32_t bound) noexcept;
+
     /// Constructor for creating empty modules (for testing).
     explicit Module(const uint32_t version, const uint32_t generator,
                     const uint32_t bound);
@@ -443,13 +446,22 @@ public:
      *
      * Walks the instruction's result_id, type_id, and operand words,
      * replacing any occurrence of @p old_id with @p new_id.
+     * If @p old_is_type is true, type_id references matching old_id are
+     * remapped to new_id (since the replaced instruction is a type).
+     * If @p old_is_type is false, type_id matching old_id is remapped to
+     * @p old_type_id (the type the replaced instruction had).
+     * Updates bound_ when the new ID exceeds the current bound.
      *
      * @param inst Instruction whose ID references to remap.
      * @param old_id ID to replace.
      * @param new_id Replacement ID.
+     * @param old_is_type Whether the replaced instruction is a type instruction.
+     * @param old_type_id The type ID of the replaced instruction (used when
+     *        old_is_type is false).
      */
     void remap_id_references(Instruction& inst, uint32_t old_id,
-                             uint32_t new_id) noexcept;
+                             uint32_t new_id, bool old_is_type,
+                             uint32_t old_type_id = 0) noexcept;
 
     // ── Functions ────────────────────────────────────────────────────
 

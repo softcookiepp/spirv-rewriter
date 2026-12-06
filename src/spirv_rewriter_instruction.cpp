@@ -598,8 +598,18 @@ std::unique_ptr<Instruction> make_instruction(Module& module,
     std::unique_ptr<Instruction> inst(new Instruction(word_count));
     inst->words()[0] = (static_cast<uint32_t>(word_count) << 16) |
                        static_cast<uint32_t>(opcode);
-    if (word_count >= 2)
-        inst->words()[1] = id;
+
+    // Set the result_id in the appropriate position.
+    // Most instructions have IdResult at words[1], but some (e.g. OpVariable)
+    // have IdResultType at words[1] and IdResult at words[2].
+    if (opcode == spv::Op::OpVariable) {
+        // OpVariable: [1]=IdResultType, [2]=IdResult, [3]=StorageClass
+        inst->words()[2] = id;
+    } else {
+        // General case: [1]=IdResult
+        if (word_count >= 2)
+            inst->words()[1] = id;
+    }
     inst->opcode() = static_cast<uint32_t>(opcode);
     inst->set_result_id(id);
     inst->set_type_id(0);
@@ -777,15 +787,24 @@ make_variable(Module& module, uint32_t type_id,
 {
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst = make_instruction(module, wc, spv::Op::OpVariable);
-    inst->words()[2] = type_id;
-    inst->words()[3] = 0u;  // storage class (set by caller)
+    // OpVariable word layout (per SPIR-V grammar):
+    //   [0]=wc+opcode, [1]=IdResultType (the pointer type), [2]=IdResult, [3]=StorageClass
+    // make_instruction already set words()[1]=id (result_id) and
+    // set_result_id(id) which sets IdResult at offset 2.
+    // We need to: set IdResultType at offset 1 to type_id, and keep IdResult at offset 2.
+    inst->words()[1] = type_id;  // IdResultType = pointer type
+    inst->words()[3] = 0u;       // storage class (set by caller)
     inst->set_type_id(type_id);
 
     const uint32_t id = inst->result_id();
+    debug_print("make_variable: id=%u type_id=%u words[1]=%u\n", id, type_id, inst->words()[1]);
+    debug_print("make_variable: id=%u\n", id);
     module.add_decoration(id, spv::DecorationDescriptorSet,
                           std::span<const uint32_t>(&descriptor_set, 1));
+    debug_print("make_variable: after add_decoration1\n");
     module.add_decoration(id, spv::DecorationBinding,
                           std::span<const uint32_t>(&binding, 1));
+    debug_print("make_variable: after add_decoration2\n");
 
     return inst;
 }

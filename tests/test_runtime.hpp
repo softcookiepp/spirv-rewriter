@@ -320,7 +320,7 @@ inline ShaderResult RunShader(const ShaderInputs& inputs)
                           binary.size()));
             if (!val_module || !val_module->validate())
             {
-                result.error = "SPIR-V validation failed before GPU execution";
+                result.error = "SPIR-V validation failed before GPU execution: " + val_module->validate_string();
                 return result;
             }
         }

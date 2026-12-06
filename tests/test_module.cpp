@@ -516,7 +516,7 @@ TEST(SPIRVModule, RemapIdReferences) {
     ASSERT_NE(var, nullptr);
 
     // Remap ID 10 -> 99 in the variable itself
-    module->remap_id_references(*var, 10u, 99u);
+    module->remap_id_references(*var, 10u, 99u, false, var->type_id());
 
     // The variable's result_id (words[2]) should now be 99
     EXPECT_EQ(var->words()[2], 99u);

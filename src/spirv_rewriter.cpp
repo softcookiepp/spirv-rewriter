@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iostream>
 
 #include "spirv_rewriter/spirv_rewriter.hpp"
 
@@ -762,6 +763,9 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
             inst->result_id_ = parsed.result_id;
             inst->type_id_ = parsed.type_id;
 
+            debug_print("PARSER: opcode=%u result_id=%u type_id=%u num_words=%u\n",
+                        parsed.opcode, parsed.result_id, parsed.type_id, word_count);
+
             for (uint16_t i = 0; i < parsed.num_operands; ++i) {
                 const spv_parsed_operand_t& op = parsed.operands[i];
                 Instruction::Operand operand;
@@ -831,6 +835,11 @@ uint32_t Module::generator() const noexcept
 uint32_t Module::bound() const noexcept
 {
     return bound_;
+}
+
+void Module::set_bound(const uint32_t b) noexcept
+{
+    bound_ = b;
 }
 
 const std::vector<std::unique_ptr<Instruction>>&
@@ -923,11 +932,18 @@ Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
     // Guard against an iterator from a different vector (negative distance).
     if (insert_pos < 0) return instructions_.end();
 
+    // Debug: trace iterator positions
+    debug_print("INSERT: inserting at pos %d, size before=%zu\n",
+                insert_pos, instructions_.size());
+
     if (inst->result_id() >= bound_) {
         bound_ = inst->result_id() + 1;
     }
 
-    return instructions_.insert(where, std::move(inst));
+    auto ret = instructions_.insert(where, std::move(inst));
+    debug_print("INSERT: returning new iterator at pos %td\n",
+                std::distance(instructions_.begin(), ret));
+    return ret;
 }
 
 std::shared_ptr<Instruction> Module::replace(
@@ -935,8 +951,52 @@ std::shared_ptr<Instruction> Module::replace(
     std::unique_ptr<Instruction> new_inst,
     uint32_t old_id, uint32_t new_id) noexcept
 {
+    // Capture the old instruction's state BEFORE insert.
+    // After insert, 'it' will point to the new instruction; the old one
+    // moves to it+1 and will be erased.
+    debug_print("REPLACE: entering, it->result_id()=%u, it->opcode()=%u\n",
+                it->get()->result_id(), it->get()->opcode());
+    const uint32_t old_type_id = it->get()->type_id();
+    const uint32_t replaced_opcode_raw = it->get()->opcode();
+    // Determine if the replaced instruction is a type instruction.
+    // Check that the opcode is NOT OpVariable, OpFunction, OpLabel,
+    // OpConstant, OpConstantComposite, OpConstantTrue, OpConstantFalse,
+    // OpConstantSampler, OpConstantNull, or OpFunctionCall
+    // to distinguish from type-like opcodes (e.g. OpTypeReserveId = 36
+    // shares its opcode value with OpVariable = 59 in the old enum).
+    const uint32_t opcode = it->get()->opcode();
+    debug_print("REPLACE: replaced opcode=%u, old_type_id=%u\n", opcode, old_type_id);
+    bool old_is_type = true;
+    switch (opcode) {
+    case static_cast<uint32_t>(spv::Op::OpVariable):
+    case static_cast<uint32_t>(spv::Op::OpFunction):
+    case static_cast<uint32_t>(spv::Op::OpLabel):
+    case static_cast<uint32_t>(spv::Op::OpConstant):
+    case static_cast<uint32_t>(spv::Op::OpConstantComposite):
+    case static_cast<uint32_t>(spv::Op::OpConstantTrue):
+    case static_cast<uint32_t>(spv::Op::OpConstantFalse):
+    case static_cast<uint32_t>(spv::Op::OpConstantSampler):
+    case static_cast<uint32_t>(spv::Op::OpConstantNull):
+    case static_cast<uint32_t>(spv::Op::OpFunctionCall):
+    case static_cast<uint32_t>(spv::Op::OpStore):
+    case static_cast<uint32_t>(spv::Op::OpLoad):
+        old_is_type = false;
+        break;
+    default:
+        old_is_type = true;
+        break;
+    }
+
     // Insert before the iterator (old instruction shifts down by 1).
-    insert(it, std::move(new_inst));
+    std::cerr << "REPLACE: calling insert with it distance="
+              << std::distance(instructions_.begin(), it)
+              << ", size before=" << instructions_.size() << std::endl;
+    auto ret = insert(it, std::move(new_inst));
+    std::cerr << "REPLACE: after insert, ret distance="
+              << std::distance(instructions_.begin(), ret) << std::endl;
+    std::cerr << "REPLACE: new instruction at ret, result_id="
+              << ret->get()->result_id() << std::endl;
+    it = ret;
 
     // Update bound_ for the new instruction's ID.
     if (new_id >= bound_) {
@@ -947,14 +1007,54 @@ std::shared_ptr<Instruction> Module::replace(
     // except the new one (at it). The new instruction already has result_id
     // = new_id, so we don't want to remap it.
     if (old_id != 0 && old_id != new_id) {
+        uint32_t current_bound = bound_;
         Instruction* skip = it->get();
+        debug_print("REPLACE: remap loop, old_id=%u new_id=%u old_is_type=%d old_type_id=%u\n",
+                    old_id, new_id, old_is_type, old_type_id);
         for (auto& instr : instructions_) {
             if (instr.get() == skip) continue;
-            remap_id_references(*instr, old_id, new_id);
+            remap_id_references(*instr, old_id, new_id, old_is_type, old_type_id);
         }
+        // Update bound after remapping (remap_id_references may update bound_
+        // for result_id changes, but we need to preserve the bound set by insert).
+        // Actually remap_id_references modifies bound_ which is fine since
+        // it's the same module's bound_.
+        // The only issue is if insert already set bound_ > current_bound —
+        // in that case we should keep the larger value.
+        bound_ = std::max(bound_, current_bound);
         // Now erase the old instruction (at it+1 after insert).
         erase(std::next(it));
     }
+
+    // ── debug: dump module state after replace ──
+    debug_print("REPLACE: after replace, instructions.size()=%u, bound=%u\n",
+                (unsigned)instructions_.size(), bound_);
+
+    // Debug: check the new instruction specifically
+    debug_print("REPLACE: new_inst at it->result_id()=%u type_id=%u\n",
+                it->get()->result_id(), it->get()->type_id());
+
+    size_t wc_sum = 0;
+    for (size_t idx = 0; idx < instructions_.size(); ++idx) {
+        wc_sum += instructions_[idx]->word_count();
+        if (instructions_[idx]->word_count() != instructions_[idx]->words().size()) {
+            debug_print("REPLACE: MISMATCH at [%zu]: wc=%u words().size()=%zu\n",
+                        idx, instructions_[idx]->word_count(),
+                        instructions_[idx]->words().size());
+        }
+        if (instructions_[idx]->word_count() > 0) {
+            const Instruction* i = instructions_[idx].get();
+            debug_print("REPLACE: [%zu] opcode=%u result_id=%u type_id=%u words().size()=%zu word_count=%u words=[",
+                        idx, i->opcode(), i->result_id(), i->type_id(),
+                        i->words().size(), i->word_count());
+            for (uint16_t w = 0; w < i->word_count(); ++w) {
+                if (w > 0) debug_print(",");
+                debug_print("%u", i->words()[w]);
+            }
+            debug_print("]\n");
+        }
+    }
+    debug_print("REPLACE: total wc_sum=%u\n", (unsigned)wc_sum);
 
     // Return shared_ptr to the newly inserted instruction.
     return std::shared_ptr<Instruction>(it->get(), [](Instruction*) {});
@@ -1452,9 +1552,14 @@ Module::create_instruction(const std::span<const uint32_t> words)
 // ── remap_id_references ──────────────────────────────────────────────
 
 void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
-                                 const uint32_t new_id) noexcept
+                                 const uint32_t new_id,
+                                 const bool old_is_type,
+                                 const uint32_t old_type_id) noexcept
 {
     if (old_id == new_id) return;
+
+    debug_print("REMAP: checking inst type_id=%u, old_id=%u, new_id=%d, old_is_type=%d, old_type=%u\n",
+                inst.type_id_, old_id, new_id, old_is_type, old_type_id);
 
     std::span<uint32_t> w = inst.mutable_words();
 
@@ -1481,10 +1586,26 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
         }
     }
 
-    // Update cached type_id - check cached field, not raw word
+    // Update cached type_id:
+    // If type_id matches old_id, we need to update it. When the replaced
+    // instruction is a type, type_id should be updated to new_id.
+    // When the replaced instruction is NOT a type (e.g. OpVariable),
+    // type_id was pointing to the old instruction's result_id — update
+    // it to the old instruction's actual type_id instead (so the
+    // instruction's type field still points to a type).
     if (inst.type_id_ == old_id) {
-        inst.set_type_id(new_id);
-        w[type_id_offset] = new_id;
+        uint32_t new_type_id = old_type_id;  // default: the old instruction's type
+        if (old_is_type) {
+            new_type_id = new_id;  // replaced a type, remap to new type
+        }
+        debug_print("REMAP_TYPE: type_id %u -> %u (old_type=%u, old_is_type=%d) w.size()=%u type_id_offset=%u\n",
+                    inst.type_id_, new_type_id, old_type_id, old_is_type, w.size(), type_id_offset);
+        if (type_id_offset < w.size()) {
+            inst.set_type_id(new_type_id);
+            w[type_id_offset] = new_type_id;
+        } else {
+            debug_print("REMAP_TYPE: offset out of bounds\n");
+        }
     }
 
     // Update all operand words
@@ -1534,15 +1655,34 @@ void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
         new_inst->mutable_words()[3 + i] = operands[i];
     }
 
-    // Insert after OpMemoryModel (which is typically near the start)
-    std::vector<std::unique_ptr<Instruction>>::iterator mm_it = instructions_.begin();
-    for (; mm_it != instructions_.end(); ++mm_it) {
-        if (*mm_it && (*mm_it)->opcode() == spv::Op::OpMemoryModel) {
-            ++mm_it;
+    // Insert at the end of the original decoration chain (after the last
+    // OpDecorate/OpMemberDecorate near the start of the module) so that
+    // decorations remain in the annotation section, before any types.
+    // Scan from the beginning for the last OpDecorate/OpMemberDecorate
+    // that appears before the first type instruction.
+    // Reserve capacity first so that subsequent inserts don't reallocate
+    // and invalidate iterators that may still be in use.
+    debug_print("ADD_DEC: before reserve: capacity=%zu size=%zu\n",
+                instructions_.capacity(), instructions_.size());
+    instructions_.reserve(instructions_.size() + 1);
+    debug_print("ADD_DEC: after reserve: capacity=%zu size=%zu\n",
+                instructions_.capacity(), instructions_.size());
+    auto insert_it = instructions_.begin();
+    for (auto it = instructions_.begin(); it != instructions_.end(); ++it)
+    {
+        if ((*it)->opcode() == spv::Op::OpDecorate ||
+            (*it)->opcode() == spv::Op::OpMemberDecorate)
+        {
+            insert_it = std::next(it);
+        }
+        // Stop after we hit the first type instruction (OpType*).
+        else if ((*it)->opcode() >= static_cast<uint32_t>(spv::Op::OpTypeVoid) &&
+                 (*it)->opcode() <= static_cast<uint32_t>(spv::Op::OpTypeForwardPointer))
+        {
             break;
         }
     }
-    insert(mm_it, std::move(new_inst));
+    insert(insert_it, std::move(new_inst));
 }
 
 bool Module::remove_decoration(uint32_t target_id, spv::Decoration decor)
@@ -1792,12 +1932,14 @@ std::string Module::verify_integrity() const noexcept
     }
 
     // 3. Check that serialized binary has consistent word counts
+    // Note: output_words contains only instruction words (no header),
+    // so word_offset starts at 0.
     std::vector<uint32_t> output_words;
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
         output_words.insert(output_words.end(), inst->words().begin(),
                             inst->words().end());
     }
-    size_t word_offset = Module::HeaderSize; // after SPIR-V binary header
+    size_t word_offset = 0;
     size_t inst_idx = 0;
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
         if (word_offset >= output_words.size()) break;
