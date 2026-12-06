@@ -675,6 +675,20 @@ void Instruction::resize(const uint16_t new_word_count)
 
 // ── Module ─────────────────────────────────────────────────────────────
 
+// Scan an instruction's operand words for @p id. Returns true if found.
+// Used as the robust fallback when cached result_id_/type_id_ may be stale.
+static bool find_id_in_operands(const Instruction& inst, uint32_t id) noexcept
+{
+    const auto& ops = inst.operands();
+    for (const auto& op : ops) {
+        if (op.offset < inst.words().size() &&
+            inst.words()[op.offset] == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
 Module::Module(const uint32_t version, const uint32_t generator,
                const uint32_t bound)
     : version_(version), generator_(generator), bound_(bound)
@@ -889,9 +903,7 @@ static Instruction* find_by_id_impl(uint32_t id, const Vec& vec) noexcept
         if (inst->result_id() == id) {
             return inst.get();
         }
-        // Robust fallback: scan raw words at the RESULT_ID operand offset
-        // (from SPIRV-Tools operands_). This catches instructions whose
-        // cached result_id_ is stale after a raw-word mutator.
+        // Robust fallback: scan raw words at RESULT_ID offset.
         const auto& ops = inst->operands();
         uint32_t rid_offset = 0;
         for (const auto& op : ops) {
@@ -1256,8 +1268,7 @@ std::shared_ptr<Instruction> Module::find_function(uint32_t id) noexcept
             return std::shared_ptr<Instruction>(inst.get(),
                 [](Instruction*) {});
         }
-        // Robust fallback: scan raw words at RESULT_ID operand offset
-        // (result_id_ may be stale after a raw-word mutator).
+        // Robust fallback: scan raw words at RESULT_ID offset.
         const auto& ops = inst->operands();
         uint32_t rid_offset = 0;
         for (const auto& op : ops) {
@@ -1286,8 +1297,7 @@ std::shared_ptr<const Instruction> Module::find_function(uint32_t id) const noex
             return std::shared_ptr<const Instruction>(inst.get(),
                 [](Instruction*) {});
         }
-        // Robust fallback: scan raw words at RESULT_ID operand offset
-        // (result_id_ may be stale after a raw-word mutator).
+        // Robust fallback: scan raw words at RESULT_ID offset.
         const auto& ops = inst->operands();
         uint32_t rid_offset = 0;
         for (const auto& op : ops) {
@@ -1544,76 +1554,6 @@ Module::find_all_mut(const spv::Op opcode) noexcept
     return find_all_impl<std::vector<std::unique_ptr<Instruction>>>(opcode, instructions_);
 }
 
-template<typename Vec, typename Ptr>
-static std::vector<Ptr> find_all_referencing_impl(
-    const uint32_t id, const Vec& vec) noexcept
-{
-    std::vector<Ptr> results;
-    for (const std::unique_ptr<Instruction>& inst : vec) {
-        bool found = inst->result_id() == id || inst->type_id() == id;
-        // Robust fallback: scan raw words at RESULT_ID / TYPE_ID offsets
-        // from the SPIRV-Tools operand list (cached fields may be stale).
-        if (!found) {
-            for (const auto& op : inst->operands()) {
-                if (op.offset < inst->words().size()) {
-                    uint32_t val = inst->words()[op.offset];
-                    if (val == id) {
-                        found = true;
-                        break;
-                    }
-                }
-            }
-        }
-        // Add exactly once — either from the fast path or the operand scan.
-        if (found) {
-            results.push_back(Ptr(inst.get(),
-                [](Instruction*) {}));
-            continue;
-        }
-        // Scan remaining operand words (non RESULT_ID/TYPE_ID operands).
-        const std::span<const Instruction::Operand> ops = inst->operands();
-        const std::span<const uint32_t> w = inst->words();
-        for (const Instruction::Operand& op : ops) {
-            if (op.offset < w.size() && w[op.offset] == id) {
-                results.push_back(Ptr(inst.get(),
-                    [](Instruction*) {}));
-                break;
-            }
-        }
-    }
-    return results;
-}
-
-// ── erase_by_id ───────────────────────────────────────────────────────
-
-bool Module::erase_by_id(const uint32_t id) noexcept
-{
-    for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
-        // Check cached result_id_ first for fast path.
-        if ((*it)->result_id() == id) {
-            erase(it);
-            return true;
-        }
-        // Robust fallback: scan raw words at RESULT_ID offset.
-        const auto& ops = (*it)->operands();
-        uint32_t rid_offset = 0;
-        for (const auto& op : ops) {
-            if (op.type == static_cast<uint32_t>(
-                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-                rid_offset = op.offset;
-                break;
-            }
-        }
-        if (rid_offset > 0 && rid_offset < (*it)->words().size()) {
-            if ((*it)->words()[rid_offset] == id) {
-                erase(it);
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 // ── find_all_referencing ─────────────────────────────────────────────
 
 // Check whether an instruction matches the given decoration target/decor.
@@ -1649,6 +1589,26 @@ find_decoration_it(std::vector<std::unique_ptr<Instruction>>& vec,
     return vec.end();
 }
 
+template<typename Vec, typename Ptr>
+static std::vector<Ptr> find_all_referencing_impl(
+    const uint32_t id, const Vec& vec) noexcept
+{
+    std::vector<Ptr> results;
+    for (const std::unique_ptr<Instruction>& inst : vec) {
+        bool found = inst->result_id() == id || inst->type_id() == id;
+        // Robust fallback: scan all operand words (cached fields may be
+        // stale after a raw-word mutator).
+        if (!found) {
+            found = find_id_in_operands(*inst, id);
+        }
+        if (found) {
+            results.push_back(Ptr(inst.get(),
+                [](Instruction*) {}));
+        }
+    }
+    return results;
+}
+
 std::vector<std::shared_ptr<const Instruction>>
 Module::find_all_referencing(const uint32_t id) const noexcept
 {
@@ -1661,6 +1621,34 @@ Module::find_all_referencing_mut(const uint32_t id) noexcept
 {
     return find_all_referencing_impl<std::vector<std::unique_ptr<Instruction>>,
                                       std::shared_ptr<Instruction>>(id, instructions_);
+}
+
+bool Module::erase_by_id(const uint32_t id) noexcept
+{
+    for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
+        // Check cached result_id_ first for fast path.
+        if ((*it)->result_id() == id) {
+            erase(it);
+            return true;
+        }
+        // Robust fallback: scan raw words at RESULT_ID offset.
+        const auto& ops = (*it)->operands();
+        uint32_t rid_offset = 0;
+        for (const auto& op : ops) {
+            if (op.type == static_cast<uint32_t>(
+                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+                rid_offset = op.offset;
+                break;
+            }
+        }
+        if (rid_offset > 0 && rid_offset < (*it)->words().size()) {
+            if ((*it)->words()[rid_offset] == id) {
+                erase(it);
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // ── create_instruction ───────────────────────────────────────────────
@@ -2107,18 +2095,16 @@ std::string Module::verify_integrity() const noexcept
     //    since result_id_ can be stale after a raw-word mutator).
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
         uint32_t check_id = inst->result_id();
-        // Robust fallback: scan raw words at RESULT_ID operand offset.
+        // Robust fallback: scan for the RESULT_ID operand value.
         const auto& ops = inst->operands();
-        uint32_t rid_offset = 0;
         for (const auto& op : ops) {
             if (op.type == static_cast<uint32_t>(
                     spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-                rid_offset = op.offset;
+                if (op.offset < inst->words().size()) {
+                    check_id = inst->words()[op.offset];
+                }
                 break;
             }
-        }
-        if (rid_offset > 0 && rid_offset < inst->words().size()) {
-            check_id = inst->words()[rid_offset];
         }
         if (check_id >= bound_) {
             std::ostringstream err;
@@ -2247,20 +2233,13 @@ uint32_t find_next_id(Module& module) noexcept
         if (cached_id > 0 && cached_id < scan_limit) {
             used[cached_id] = true;
         }
-        // Robust fallback: scan raw words at RESULT_ID operand offset.
-        const auto& ops = inst->operands();
-        uint32_t rid_offset = 0;
-        for (const auto& op : ops) {
-            if (op.type == static_cast<uint32_t>(
-                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-                rid_offset = op.offset;
-                break;
-            }
-        }
-        if (rid_offset > 0 && rid_offset < inst->words().size()) {
-            const uint32_t raw_id = inst->words()[rid_offset];
-            if (raw_id > 0 && raw_id < scan_limit) {
-                used[raw_id] = true;
+        // Robust fallback: scan all operand words.
+        for (const auto& op : inst->operands()) {
+            if (op.offset < inst->words().size()) {
+                const uint32_t val = inst->words()[op.offset];
+                if (val > 0 && val < scan_limit) {
+                    used[val] = true;
+                }
             }
         }
     }
