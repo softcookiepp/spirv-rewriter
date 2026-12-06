@@ -981,6 +981,7 @@ void Module::modify_instruction(
 {
     // Snapshot old state
     const uint32_t old_id = inst.result_id();
+    const uint32_t old_type_id = inst.type_id();
 
     // Apply mutation
     mutator(inst.mutable_words());
@@ -991,11 +992,21 @@ void Module::modify_instruction(
         inst.resize(new_wc);
     }
 
-    // Update ID map if result ID changed
-    // Read the actual result_id from the modified words (field at word index 1)
+    // Update ID map if result ID or type ID changed.
+    // Read from raw words because the mutator operates on the word buffer
+    // directly (e.g. w[1] = new_id).  The cached fields (result_id_ /
+    // type_id_) are kept in sync by set_result_id() / set_type_id(), but
+    // a raw-word mutator doesn't call those helpers.
     const uint32_t new_id = inst.words().size() > 1 ? inst.words()[1] : 0;
+    const uint32_t new_type_id = inst.words().size() > 2 ? inst.words()[2] : 0;
     if (new_id != old_id) {
         update_id_map_entry(*this, old_id, new_id, inst);
+    }
+    // Only update type_id entry if it differs from the old result_id.
+    // Otherwise the second call can re-set id_map_[old_id] to the same
+    // position after the first call cleared it (when new_type_id == old_id).
+    if (new_type_id != old_type_id && new_type_id != old_id) {
+        update_id_map_entry(*this, old_type_id, new_type_id, inst);
     }
 }
 
@@ -1672,16 +1683,7 @@ void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
             break;
         }
     }
-    const int32_t insert_pos = static_cast<int32_t>(
-        std::distance(instructions_.begin(), mm_it));
     insert(mm_it, std::move(new_inst));
-
-    // Shift all id_map_ entries after insertion point
-    for (int32_t& entry : id_map_) {
-        if (entry >= insert_pos) {
-            entry += 1;
-        }
-    }
 }
 
 bool Module::remove_decoration(uint32_t target_id, spv::Decoration decor)
@@ -1732,13 +1734,6 @@ bool Module::add_capability(spv::Capability capability)
         }
     }
     insert(mm_it, std::move(new_inst));
-
-    // Shift all id_map_ entries after the insertion point.
-    for (int32_t& entry : id_map_) {
-        if (entry >= static_cast<int32_t>(std::distance(instructions_.begin(), mm_it))) {
-            entry += 1;
-        }
-    }
     return true;
 }
 
