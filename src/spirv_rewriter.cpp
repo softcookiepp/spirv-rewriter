@@ -2067,18 +2067,9 @@ std::string Module::verify_integrity() const noexcept
     // 2. Check bound_ >= all known IDs (check both cached and raw words,
     //    since result_id_ can be stale after a raw-word mutator).
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
-        uint32_t check_id = inst->result_id();
-        // Robust fallback: scan for the RESULT_ID operand value.
-        const auto& ops = inst->operands();
-        for (const auto& op : ops) {
-            if (op.type == static_cast<uint32_t>(
-                    spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-                if (op.offset < inst->words().size()) {
-                    check_id = inst->words()[op.offset];
-                }
-                break;
-            }
-        }
+        // Get the authoritative RESULT_ID value (raw operand takes
+        // priority over the cached field which may be stale).
+        uint32_t check_id = get_result_id_from_operands(*inst);
         if (check_id >= bound_) {
             std::ostringstream err;
             err << "bound_=" << bound_
