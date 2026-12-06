@@ -693,6 +693,21 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
     }
 
     const uint32_t version = words[1];
+
+    // Validate SPIR-V version: major * 256 + minor.
+    // SPIR-V versions range from 1.0 (0x00010000) to the latest (1.7 = 0x00010700).
+    // We accept any version ≥ 1.0 and ≤ 1.7; versions beyond 1.7 are rejected
+    // until this library is updated to support them.
+    if (version < 0x00010000) {
+        throw std::runtime_error(
+            "SPIR-V version too old: 0x" + std::to_string(version) +
+            " (minimum 1.0 = 0x00010000)");
+    }
+    if (version > 0x00010700) {
+        throw std::runtime_error(
+            "SPIR-V version too new: 0x" + std::to_string(version) +
+            " (maximum 1.7 = 0x00010700)");
+    }
     const uint32_t generator = words[2];
     const uint32_t bound = words[3];
 
@@ -945,6 +960,9 @@ Module::insert(std::vector<std::unique_ptr<Instruction>>::iterator where,
 {
     const int32_t insert_pos = static_cast<int32_t>(
         std::distance(instructions_.begin(), where));
+
+    // Guard against an iterator from a different vector (negative distance).
+    if (insert_pos < 0) return instructions_.end();
 
 #ifdef SPIRV_REWRITER_DEBUG
     fprintf(stderr, "INSERT: pos=%d, inst->result_id=%u, id_map_.size()=%zu, bound_=%u\n",
@@ -1466,7 +1484,17 @@ static std::vector<Ptr> find_all_referencing_impl(
 {
     std::vector<Ptr> results;
     for (const std::unique_ptr<Instruction>& inst : vec) {
-        if (inst->result_id() == id || inst->type_id() == id) {
+        // Check cached fields and raw words (cached fields may be out of
+        // sync after remap_id_references).  words[1] holds result_id and
+        // words[2] holds type_id for the vast majority of instructions.
+        bool found = inst->result_id() == id || inst->type_id() == id;
+        if (!found && inst->words().size() > 1 && inst->words()[1] == id) {
+            found = true;
+        }
+        if (!found && inst->words().size() > 2 && inst->words()[2] == id) {
+            found = true;
+        }
+        if (found) {
             results.push_back(Ptr(inst.get(),
                 [](Instruction*) {}));
         }
