@@ -43,9 +43,310 @@ make_gnu_unary_op(Module& module, spv::Op opcode,
                   uint32_t result_type_id, spv::GroupOperation group_op,
                   uint32_t operand_id);
 
+// Minimum word count for a SPIR-V opcode according to the spec.
+// Returns 0 for unknown opcodes (no minimum required).
+static uint16_t get_min_word_count(spv::Op opcode)
+{
+    switch (opcode)
+    {
+        // Opcode-only (no operands): just opcode+count word
+        case spv::Op::OpNop: return 2;
+
+        // Type instructions with no operands: opcode+count + result_type_id
+        case spv::Op::OpTypeVoid:
+        case spv::Op::OpTypeBool:
+        case spv::Op::OpTypeSampler:
+        case spv::Op::OpTypePipe: return 3;
+
+        // Two-operand type instructions: opcode+count + result_id + op1 + op2
+        case spv::Op::OpTypePointer:
+        case spv::Op::OpTypeArray:
+        case spv::Op::OpTypeSampledImage: return 4;
+
+        // Three-operand type instructions: opcode+count + result_id + type + count
+        case spv::Op::OpTypeVector: return 5;
+
+        // Type + one operand: opcode+count + result_id + type_id + operand
+        case spv::Op::OpTypeInt:
+        case spv::Op::OpTypeFloat:
+        case spv::Op::OpTypeFunction:
+        case spv::Op::OpTypeImage: return 4;
+
+        // Single-word constants: opcode+count + result_type_id + value
+        case spv::Op::OpConstantTrue:
+        case spv::Op::OpConstantFalse:
+        case spv::Op::OpConstant:
+        case spv::Op::OpConstantNull:
+        case spv::Op::OpSpecConstant:
+        case spv::Op::OpSpecConstantTrue:
+        case spv::Op::OpSpecConstantFalse:
+        case spv::Op::OpSpecConstantComposite: return 4;
+
+        // Unary operations (type + one operand): opcode+count + result_id + type_id + operand
+        case spv::Op::OpLoad:
+        case spv::Op::OpStore: return 5;
+
+        case spv::Op::OpConvertFToU:
+        case spv::Op::OpConvertFToS:
+        case spv::Op::OpConvertUToF:
+        case spv::Op::OpConvertSToF:
+        case spv::Op::OpUConvert:
+        case spv::Op::OpSConvert:
+        case spv::Op::OpFConvert:
+        case spv::Op::OpSNegate:
+        case spv::Op::OpFNegate:
+        case spv::Op::OpNot: return 4;
+
+        // Binary operations (type + two operands): opcode+count + result_id + type_id + left + right
+        case spv::Op::OpIAdd:
+        case spv::Op::OpFAdd:
+        case spv::Op::OpFSub:
+        case spv::Op::OpIMul:
+        case spv::Op::OpFMul:
+        case spv::Op::OpFDiv:
+        case spv::Op::OpShiftRightLogical:
+        case spv::Op::OpShiftRightArithmetic:
+        case spv::Op::OpShiftLeftLogical:
+        case spv::Op::OpBitwiseOr:
+        case spv::Op::OpBitwiseXor:
+        case spv::Op::OpBitwiseAnd:
+        case spv::Op::OpLogicalEqual:
+        case spv::Op::OpLogicalNotEqual:
+        case spv::Op::OpLogicalOr:
+        case spv::Op::OpLogicalAnd: return 5;
+
+        // Comparison operations: opcode+count + result_id + type_id + left + right
+        case spv::Op::OpFOrdEqual:
+        case spv::Op::OpFOrdNotEqual:
+        case spv::Op::OpFOrdLessThan:
+        case spv::Op::OpFOrdGreaterThan:
+        case spv::Op::OpFOrdLessThanEqual:
+        case spv::Op::OpFOrdGreaterThanEqual:
+        case spv::Op::OpIEqual:
+        case spv::Op::OpINotEqual:
+        case spv::Op::OpSLessThan:
+        case spv::Op::OpSGreaterThan:
+        case spv::Op::OpULessThan:
+        case spv::Op::OpUGreaterThan:
+        case spv::Op::OpSLessThanEqual:
+        case spv::Op::OpSGreaterThanEqual:
+        case spv::Op::OpULessThanEqual:
+        case spv::Op::OpUGreaterThanEqual: return 5;
+
+        // Ternary operations (type + three operands): opcode+count + result_id + type_id + op1 + op2 + op3
+        case spv::Op::OpSelect: return 6;
+
+        // Variable: opcode+count + result_id + type_id + storage_class
+        case spv::Op::OpVariable: return 4;
+
+        // Function entry point: opcode+count + result_id + type_id + func_type + control + ...
+        case spv::Op::OpFunction: return 6;
+
+        // Function parameter: opcode+count + result_id + type_id
+        case spv::Op::OpFunctionParameter: return 4;
+
+        // Return: opcode+count only
+        case spv::Op::OpReturn: return 2;
+
+        // Branch / label
+        case spv::Op::OpBranch:
+        case spv::Op::OpLabel: return 3;
+
+        case spv::Op::OpBranchConditional:
+        case spv::Op::OpSelectionMerge:
+        case spv::Op::OpLoopMerge: return 4;
+
+        // OpPhi: opcode+count + result_id + type_id + result + ...
+        case spv::Op::OpPhi: return 7;
+
+        // OpDecoration: opcode+count + target_id + decoration [+ operands...]
+        case spv::Op::OpDecorate:
+        case spv::Op::OpMemberDecorate: return 4;
+
+        // OpGroupDecorate / OpGroupMemberDecorate
+        case spv::Op::OpGroupDecorate:
+        case spv::Op::OpGroupMemberDecorate: return 3;
+
+        // OpExtInst
+        case spv::Op::OpExtInst: return 5;
+
+        // OpBitFieldInsert / Extract
+        case spv::Op::OpBitFieldInsert: return 6;
+        case spv::Op::OpBitFieldUExtract:
+        case spv::Op::OpBitFieldSExtract: return 5;
+        case spv::Op::OpBitCount:
+        case spv::Op::OpBitReverse: return 4;
+
+        // OpGroupNonUniform operations
+        case spv::Op::OpGroupNonUniformElect:
+        case spv::Op::OpGroupNonUniformAll:
+        case spv::Op::OpGroupNonUniformAny: return 4;
+
+        case spv::Op::OpGroupNonUniformBallot:
+        case spv::Op::OpGroupNonUniformBallotBitExtract: return 5;
+
+        case spv::Op::OpGroupNonUniformShuffle:
+        case spv::Op::OpGroupNonUniformShuffleXor: return 5;
+
+        case spv::Op::OpGroupNonUniformShuffleUp:
+        case spv::Op::OpGroupNonUniformShuffleDown: return 6;
+
+        case spv::Op::OpGroupNonUniformIAdd:
+        case spv::Op::OpGroupNonUniformFAdd:
+        case spv::Op::OpGroupNonUniformIMul:
+        case spv::Op::OpGroupNonUniformFMul:
+        case spv::Op::OpGroupNonUniformSMin:
+        case spv::Op::OpGroupNonUniformUMin:
+        case spv::Op::OpGroupNonUniformFMin:
+        case spv::Op::OpGroupNonUniformSMax:
+        case spv::Op::OpGroupNonUniformUMax:
+        case spv::Op::OpGroupNonUniformFMax:
+        case spv::Op::OpGroupNonUniformBitwiseAnd:
+        case spv::Op::OpGroupNonUniformBitwiseOr:
+        case spv::Op::OpGroupNonUniformBitwiseXor:
+        case spv::Op::OpGroupNonUniformLogicalAnd:
+        case spv::Op::OpGroupNonUniformLogicalOr:
+        case spv::Op::OpGroupNonUniformLogicalXor: return 5;
+
+        case spv::Op::OpGroupNonUniformBroadcast: return 5;
+
+        // OpControlBarrier
+        case spv::Op::OpControlBarrier: return 5;
+
+        // OpMemoryBarrier
+        case spv::Op::OpMemoryBarrier: return 4;
+
+        // OpAtomic operations
+        case spv::Op::OpAtomicLoad: return 6;
+        case spv::Op::OpAtomicStore: return 7;
+        case spv::Op::OpAtomicExchange: return 7;
+        case spv::Op::OpAtomicCompareExchange:
+        case spv::Op::OpAtomicCompareExchangeWeak: return 7;
+        case spv::Op::OpAtomicAnd:
+        case spv::Op::OpAtomicOr:
+        case spv::Op::OpAtomicXor: return 7;
+        case spv::Op::OpAtomicIIncrement:
+        case spv::Op::OpAtomicIDecrement: return 6;
+        case spv::Op::OpAtomicIAdd:
+        case spv::Op::OpAtomicISub:
+        case spv::Op::OpAtomicSMin:
+        case spv::Op::OpAtomicUMin:
+        case spv::Op::OpAtomicSMax:
+        case spv::Op::OpAtomicUMax: return 7;
+
+        // OpImage operations
+        case spv::Op::OpImageSampleImplicitLod: return 11;
+        case spv::Op::OpImageSampleExplicitLod: return 12;
+        case spv::Op::OpImageSampleDrefImplicitLod: return 12;
+        case spv::Op::OpImageSampleDrefExplicitLod: return 12;
+        case spv::Op::OpImageSampleProjImplicitLod: return 12;
+        case spv::Op::OpImageSampleProjExplicitLod: return 13;
+        case spv::Op::OpImageSampleProjDrefImplicitLod: return 13;
+        case spv::Op::OpImageSampleProjDrefExplicitLod: return 13;
+        case spv::Op::OpImageFetch: return 9;
+        case spv::Op::OpImageGather: return 11;
+        case spv::Op::OpImageDrefGather: return 12;
+        case spv::Op::OpImageRead: return 10;
+        case spv::Op::OpImageWrite: return 10;
+        case spv::Op::OpImageQuerySize: return 5;
+        case spv::Op::OpImageQuerySizeLod: return 6;
+        case spv::Op::OpImageQueryLod: return 7;
+        case spv::Op::OpImageQueryLevels: return 5;
+        case spv::Op::OpImageQuerySamples: return 5;
+        case spv::Op::OpImageSparseSampleImplicitLod: return 11;
+        case spv::Op::OpImageSparseSampleExplicitLod: return 12;
+        case spv::Op::OpImageSparseSampleDrefImplicitLod: return 12;
+        case spv::Op::OpImageSparseSampleDrefExplicitLod: return 12;
+        case spv::Op::OpImageSparseFetch: return 9;
+        case spv::Op::OpImageSparseGather: return 11;
+        case spv::Op::OpImageSparseDrefGather: return 12;
+        case spv::Op::OpImageSparseTexelsResident: return 4;
+        case spv::Op::OpImageTexelPointer: return 6;
+        case spv::Op::OpImage: return 4;
+        case spv::Op::OpSampledImage: return 4;
+        case spv::Op::OpImageQueryFormat: return 5;
+        case spv::Op::OpImageQueryOrder: return 5;
+        case spv::Op::OpImageSparseRead: return 10;
+
+        // OpSpecConstantOp
+        case spv::Op::OpSpecConstantOp: return 4;
+
+        // OpConstantComposite
+        case spv::Op::OpConstantComposite: return 4;
+
+        // OpUndef
+        case spv::Op::OpUndef: return 3;
+
+        // OpCopyObject
+        case spv::Op::OpCopyObject: return 4;
+
+        // OpTranspose
+        case spv::Op::OpTranspose: return 4;
+
+        // OpLogicalNot
+        case spv::Op::OpLogicalNot: return 4;
+
+        // OpGroup operations
+        case spv::Op::OpGroupAsyncCopy: return 8;
+        case spv::Op::OpGroupBroadcast: return 5;
+        case spv::Op::OpGroupIAdd: return 5;
+        case spv::Op::OpGroupFAdd: return 5;
+        case spv::Op::OpGroupFMin: return 5;
+        case spv::Op::OpGroupUMin: return 5;
+        case spv::Op::OpGroupSMin: return 5;
+        case spv::Op::OpGroupFMax: return 5;
+        case spv::Op::OpGroupUMax: return 5;
+        case spv::Op::OpGroupSMax: return 5;
+
+        // OpPipe operations
+        case spv::Op::OpReadPipe: return 9;
+        case spv::Op::OpWritePipe: return 8;
+        case spv::Op::OpReservedReadPipe: return 11;
+        case spv::Op::OpReservedWritePipe: return 10;
+        case spv::Op::OpReserveReadPipePackets: return 6;
+        case spv::Op::OpReserveWritePipePackets: return 5;
+        case spv::Op::OpCommitReadPipe: return 4;
+        case spv::Op::OpCommitWritePipe: return 4;
+        case static_cast<spv::Op>(5333): return 4;  // OpIsReadPipeReserv
+        case static_cast<spv::Op>(5334): return 4;  // OpIsWritePipeReserv
+        case static_cast<spv::Op>(5335): return 6;  // OpReceivePipeSymbols
+        case static_cast<spv::Op>(5336): return 5;  // OpSendPipeSymbols
+
+        // OpCreateUserEvent
+        case spv::Op::OpCreateUserEvent: return 5;
+
+        // OpIsValidUserEvent — opcode 291 from core SPIR-V (not in vendored spirv.hpp)
+        case static_cast<spv::Op>(291): return 4;
+
+        // OpFinishKernel — opcode 416 from SPV_KHR_shader_clock
+        case static_cast<spv::Op>(416): return 4;
+
+        // OpNamedBarrierInitialize / Wait / Signal
+        case spv::Op::OpNamedBarrierInitialize: return 4;
+        // OpNamedBarrierWait — same opcode 308 as OpImageSparseSampleDrefExplicitLod in vendored spirv.hpp (no separate case needed)
+        case static_cast<spv::Op>(309): return 3;   // OpNamedBarrierSignal
+
+        // OpFReciprocal — opcode 145 from core SPIR-V
+        case static_cast<spv::Op>(145): return 4;
+
+        // OpFmaKHR — opcode 4427 from SPV_KHR_fma
+        case static_cast<spv::Op>(4427): return 6;
+
+        default: return 0;
+    }
+}
+
 std::unique_ptr<Instruction> make_instruction(Module& module,
     uint16_t word_count, spv::Op opcode)
 {
+    const uint16_t min_wc = get_min_word_count(opcode);
+    if (min_wc > 0 && word_count < min_wc)
+    {
+        debug_print("SPIRV-REWRITER: make_instruction: opcode 0x%x word_count %u < "
+            "minimum %u\n", static_cast<unsigned>(opcode),
+            static_cast<unsigned>(word_count), static_cast<unsigned>(min_wc));
+    }
+
     const uint32_t id = find_next_id(module);
     if (id == 0) return nullptr;
 
@@ -2898,10 +3199,10 @@ std::unique_ptr<Instruction>
 make_is_valid_user_event(Module& module, uint32_t result_type_id,
                          uint32_t event_id)
 {
-    // OpIsValidUserEvent — opcode 288 from core SPIR-V (not in vendored spirv.hpp)
+    // OpIsValidUserEvent — opcode 291 from core SPIR-V (not in vendored spirv.hpp)
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, static_cast<spv::Op>(288));
+        make_instruction(module, wc, static_cast<spv::Op>(291));
     inst->words()[2] = event_id;
     inst->set_type_id(result_type_id);
     return inst;

@@ -925,7 +925,7 @@ TEST(BuilderExt, MakeBitFieldExtract)
 
     auto bf = spirv_rewriter::make_bit_field_extract(*mod, int_id, consts[0], consts[1], consts[2]);
     ASSERT_NE(bf, nullptr);
-    EXPECT_EQ(bf->opcode(), static_cast<spv::Op>(202));
+    EXPECT_EQ(bf->opcode(), static_cast<spv::Op>(203));
     EXPECT_EQ(bf->word_count(), 6u);
 }
 
