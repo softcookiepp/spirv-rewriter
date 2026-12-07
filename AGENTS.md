@@ -86,7 +86,7 @@ All code lives in the `spirv_rewriter` namespace. Public headers live under `inc
 | `CapabilityAnalysis` | `spirv_rewriter_capabilities.hpp` | Result of capability analysis: declared, missing, unused capabilities |
 | `Pass` | `spirv_rewriter_pass.hpp` | Abstract base for SPIR-V transformation passes (subclass `name()` and `run()`) |
 | `PassManager` | `spirv_rewriter_pass.hpp` | Orchestrates a sequence of passes on a Module |
-| `wrap_instructions()` | `spirv_rewriter_instruction.hpp` | Wraps matching instructions by replacing them with calls to a newly-created wrapper function. The wrapper body contains: OpTypeFunction, OpFunction, OpFunctionParameters, the original instruction (with argument IDs replaced by param IDs), OpReturnValue, OpReturn, OpFunctionEnd. Each match is replaced with OpFunctionCall preserving the original result ID. |
+| `wrap_matching_instructions()` / `wrap_instructions(module, set, sel)` | `spirv_rewriter_instruction.hpp` | Generalized: `wrap_matching_instructions(module, predicate)` wraps any matching instructions with a wrapper function (works with OpExtInst, OpLoad, OpAtomicExchange, etc.). Convenience overload: `wrap_instructions(module, extinst_set, selector)` for ExtInst selectors. Wrapper body: OpTypeFunction, OpFunction, OpFunctionParameters, cloned instruction, OpReturnValue, OpReturn, OpFunctionEnd. Each match replaced with OpFunctionCall preserving original result ID. |
 
 ### Header Dependency Graph
 

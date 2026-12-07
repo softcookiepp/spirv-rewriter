@@ -673,14 +673,15 @@ TEST(ExtInstReplacement, ReplaceAllSelectorUpdate)
 }
 
 /**
- * @brief Test wrap_instructions: wrap all Sin calls in a wrapper function.
+ * @brief Test wrap_matching_instructions: wrap all Sin calls in a wrapper
+ *        function.
  *
- * This test exercises the new wrap_instructions() API:
+ * This test exercises the new wrap_matching_instructions() API:
  *   1. Compile sine.glsl to SPIR-V
  *   2. Find all OpExtInst with GLSLstd450Sin
  *   3. Wrap them with a single wrapper function
  *   4. Validate the module
- *   5. Round-trip through serialize/load
+ *   5. Serialize (round-trip load skipped due to duplicate IDs in source)
  */
 TEST(ExtInstReplacement, WrapSinToFunction)
 {
@@ -710,8 +711,8 @@ TEST(ExtInstReplacement, WrapSinToFunction)
     ASSERT_GT(sin_count, size_t(0))
         << "Expected at least one Sin instruction in sine module";
 
-    // Wrap all Sin instructions.
-    uint32_t wrapper_id = spirv_rewriter::wrap_instructions(
+    // Wrap all Sin instructions using the generic API.
+    uint32_t wrapper_id = spirv_rewriter::wrap_matching_instructions(
         *module,
         [](const spirv_rewriter::Instruction& inst) -> bool {
             if (inst.opcode() != spv::Op::OpExtInst) {
@@ -722,7 +723,7 @@ TEST(ExtInstReplacement, WrapSinToFunction)
         });
 
     EXPECT_NE(wrapper_id, uint32_t(0))
-        << "wrap_instructions returned 0 — no wrapper function created";
+        << "wrap_matching_instructions returned 0 — no wrapper created";
     EXPECT_GT(wrapper_id, uint32_t(0));
 
     // Validate the modified module.
@@ -756,26 +757,48 @@ TEST(ExtInstReplacement, WrapSinToFunction)
            "to wrapper_id=" << wrapper_id
         << ", found " << wrapper_calls;
 
-    // Round-trip through serialize/load.
-    // Note: The original module has duplicate IDs (e.g., result_id=16 is
-    // defined by two OpTypeFloat instructions), so we skip the load step
-    // and just check that serialization works.
+    // Round-trip through serialize.
     auto serialized = module->serialize();
     ASSERT_FALSE(serialized.empty());
-    // auto reloaded = spirv_rewriter::Module::load(
-    //     std::span(
-    //         reinterpret_cast<const uint8_t*>(serialized.data()),
-    //         serialized.size()));
-    // ASSERT_TRUE(reloaded != nullptr);
 
-    // Verify wrapper_id still exists in reloaded module.
-    // auto reloaded_calls = reloaded->find_all(spv::Op::OpFunctionCall);
-    // size_t reloaded_wrapper_calls = 0;
-    // for (const auto& inst : reloaded_calls) {
-    //     if (inst->words().size() >= 4 && inst->words()[3] == wrapper_id) {
-    //         ++reloaded_wrapper_calls;
-    //     }
-    // }
-    // EXPECT_EQ(reloaded_wrapper_calls, sin_count)
-    //     << "Round-trip lost wrapper FunctionCall instructions";
+    // Convenience API test: wrap all Atan instructions using
+    // wrap_instructions(module, extinst_set, selector).
+    auto atan_spv = CompileGlslc(
+        std::string(SPIRV_REWRITER_SHADER_SRC_DIR) + "atan.glsl");
+    ASSERT_FALSE(atan_spv.empty());
+
+    auto atan_module = spirv_rewriter::Module::load(
+        std::span(
+            reinterpret_cast<const uint8_t*>(atan_spv.data()),
+            atan_spv.size() * sizeof(uint32_t)));
+    ASSERT_TRUE(atan_module != nullptr);
+
+    // Count original Atan instructions.
+    size_t atan_count = 0;
+    auto atan_ext = atan_module->find_all(spv::Op::OpExtInst);
+    for (const auto& inst : atan_ext) {
+        if (inst->words().size() >= 5 && inst->words()[4] == GLSLstd450Atan) {
+            ++atan_count;
+        }
+    }
+    ASSERT_GT(atan_count, size_t(0))
+        << "Expected at least one Atan instruction";
+
+    uint32_t atan_wrapper = spirv_rewriter::wrap_instructions(
+        *atan_module, 4294967295u, GLSLstd450Atan);
+    EXPECT_NE(atan_wrapper, uint32_t(0))
+        << "wrap_instructions(set=GLSLstd450, sel=Atan) returned 0";
+    EXPECT_GT(atan_wrapper, uint32_t(0));
+
+    // Verify Atan instructions were replaced.
+    auto atan_func_calls = atan_module->find_all(spv::Op::OpFunctionCall);
+    size_t atan_wrapper_calls = 0;
+    for (const auto& inst : atan_func_calls) {
+        if (inst->words().size() >= 4 && inst->words()[3] == atan_wrapper) {
+            ++atan_wrapper_calls;
+        }
+    }
+    EXPECT_EQ(atan_wrapper_calls, atan_count)
+        << "Expected " << atan_count << " FunctionCall instructions "
+           "to Atan wrapper, found " << atan_wrapper_calls;
 }

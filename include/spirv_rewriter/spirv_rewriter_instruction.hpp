@@ -6169,34 +6169,43 @@ make_cooperative_vector_matrix_mul_add_nv(Module& module, uint32_t result_type_i
 // ── Instruction wrapping ────────────────────────────────────────────────
 
 /**
- * @brief Wrap matching instructions by replacing them with calls to a
- *        newly-created wrapper function.
+ * @brief Wrap all instructions matching a predicate with a single
+ *        wrapper function.
  *
- * Creates a single wrapper function that encapsulates the matched
- * instruction's logic, then replaces all matching instructions with
- * OpFunctionCall instructions calling the wrapper. All matched
- * instructions must have the same signature (same number and types of
- * arguments, same return type).
+ * Creates a wrapper function that encapsulates the matched instruction's
+ * logic, then replaces all matching instructions with OpFunctionCall
+ * instructions calling the wrapper. All matched instructions must have
+ * the same signature (same result type, same parameter type count).
  *
- * The wrapper function's body contains:
- *   - OpTypeFunction (return type + param types)
- *   - OpFunction (result type + function type)
- *   - OpFunctionParameter (one per original argument)
- *   - The original instruction (with argument IDs replaced by param IDs)
- *   - OpReturnValue
- *   - OpReturn
- *   - OpFunctionEnd
- *
- * Each matching instruction is replaced with OpFunctionCall, using the
- * original instruction's result ID so existing references remain valid.
+ * Works with any instruction type that has a result type and ID-typed
+ * operands (OpExtInst, OpLoad, OpAtomicExchange, OpImageRead, etc.).
  *
  * @param module The module to modify.
- * @param predicate Lambda receiving const Instruction&; returns true if
- *                  the instruction should be wrapped.
- * @return ID of the created wrapper function (0 if none matched).
+ * @param predicate Lambda receiving const Instruction&; returns true for
+ *                  instructions to wrap.
+ * @return ID of the created wrapper function (0 if no matches).
+ */
+uint32_t wrap_matching_instructions(Module& module,
+    std::function<bool(const Instruction&)> predicate) noexcept;
+
+/**
+ * @brief Convenience wrapper: wrap all ExtInst instructions matching
+ *        a given selector value (e.g. GLSLstd450Sin).
+ *
+ * Equivalent to:
+ *   wrap_matching_instructions(module,
+ *       [sel](const Instruction& inst) {
+ *           return inst.opcode() == spv::Op::OpExtInst &&
+ *                  inst.words().size() >= 5 && inst.words()[4] == sel;
+ *       });
+ *
+ * @param module The module to modify.
+ * @param extinst_set The ExtInst set ID (e.g. GLSLstd450 = 4294967295u).
+ * @param selector The selector value within the set (e.g. GLSLstd450Sin = 13).
+ * @return ID of the created wrapper function (0 if no matches).
  */
 uint32_t wrap_instructions(Module& module,
-    std::function<bool(const Instruction&)> predicate);
+    uint32_t extinst_set, uint32_t selector) noexcept;
 
 } // namespace spirv_rewriter
 
