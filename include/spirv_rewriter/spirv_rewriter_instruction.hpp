@@ -51,6 +51,7 @@
 
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
 #include "spirv_rewriter/spirv_rewriter_ext_small.hpp"
+#include <functional>
 
 namespace spirv_rewriter {
 
@@ -6164,6 +6165,38 @@ make_cooperative_vector_matrix_mul_add_nv(Module& module, uint32_t result_type_i
                                           uint32_t subnormal1_id,
                                           uint32_t rounding1_id,
                                           uint32_t accuracy1_id);
+
+// ── Instruction wrapping ────────────────────────────────────────────────
+
+/**
+ * @brief Wrap matching instructions by replacing them with calls to a
+ *        newly-created wrapper function.
+ *
+ * Creates a single wrapper function that encapsulates the matched
+ * instruction's logic, then replaces all matching instructions with
+ * OpFunctionCall instructions calling the wrapper. All matched
+ * instructions must have the same signature (same number and types of
+ * arguments, same return type).
+ *
+ * The wrapper function's body contains:
+ *   - OpTypeFunction (return type + param types)
+ *   - OpFunction (result type + function type)
+ *   - OpFunctionParameter (one per original argument)
+ *   - The original instruction (with argument IDs replaced by param IDs)
+ *   - OpReturnValue
+ *   - OpReturn
+ *   - OpFunctionEnd
+ *
+ * Each matching instruction is replaced with OpFunctionCall, using the
+ * original instruction's result ID so existing references remain valid.
+ *
+ * @param module The module to modify.
+ * @param predicate Lambda receiving const Instruction&; returns true if
+ *                  the instruction should be wrapped.
+ * @return ID of the created wrapper function (0 if none matched).
+ */
+uint32_t wrap_instructions(Module& module,
+    std::function<bool(const Instruction&)> predicate);
 
 } // namespace spirv_rewriter
 

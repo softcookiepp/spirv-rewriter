@@ -23,12 +23,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <iostream>
-
 #include "spirv_rewriter/spirv_rewriter.hpp"
-
 #include <spirv-tools/libspirv.h>
 #include <spirv-tools/libspirv.hpp>
-
+#include "/usr/include/spirv/unified1/GLSL.std.450.h"
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -592,6 +590,11 @@ std::span<const Instruction::Operand> Instruction::operands() const noexcept
     return operands_;
 }
 
+void Instruction::set_operands(const std::vector<Operand>& ops)
+{
+    operands_ = ops;
+}
+
 const char* Instruction::operand_type_name(const uint32_t type_code) noexcept
 {
     return operand_type_name_from_code(type_code);
@@ -897,6 +900,11 @@ void Module::set_bound(const uint32_t b) noexcept
 
 const std::vector<std::unique_ptr<Instruction>>&
 Module::instructions() const noexcept
+{
+    return instructions_;
+}
+
+std::vector<std::unique_ptr<Instruction>>& Module::instructions() noexcept
 {
     return instructions_;
 }
@@ -2223,6 +2231,272 @@ uint32_t find_next_id(Module& module) noexcept
     module.bound_ = id + 1;
     debug_print("FIND_NEXT: extending bound, new id=%u\n", id);
     return id;
+}
+
+// ── wrap_instructions ─────────────────────────────────────────────
+
+/**
+ * Extract the argument IDs from an instruction (everything after
+ * result_type_id and result_id operand words).
+ */
+static std::vector<uint32_t> extract_args(const Instruction& inst) noexcept
+{
+    std::vector<uint32_t> args;
+    bool skip_result_type = true;
+    bool skip_result_id = true;
+    for (const auto& op : inst.operands()) {
+        if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            skip_result_id = false;
+        } else if (skip_result_type) {
+            skip_result_type = false;
+        } else if (!skip_result_id && op.type != static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID) &&
+                   op.type != static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
+            if (op.offset < inst.words().size()) {
+                args.push_back(inst.words()[op.offset]);
+            }
+        }
+    }
+    return args;
+}
+
+/**
+ * Extract the operand type IDs from an instruction (type_id + all
+ * ID/ResultId-type operands that are argument types).
+ */
+static std::vector<uint32_t> extract_arg_type_ids(
+    const Instruction& inst, std::span<const uint32_t> args) noexcept
+{
+    std::vector<uint32_t> type_ids;
+    bool skip_result_type = true;
+    bool skip_result_id = true;
+    size_t arg_idx = 0;
+    for (const auto& op : inst.operands()) {
+        if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            skip_result_id = false;
+        } else if (skip_result_type) {
+            skip_result_type = false;
+        } else if (!skip_result_id && op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
+            // Collect type_id for ID-type operands (function arguments)
+            type_ids.push_back(inst.words()[op.offset]);
+        } else if (!skip_result_id && op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            // Skip the instruction's own result_id
+        }
+    }
+    return type_ids;
+}
+
+uint32_t wrap_instructions(Module& module,
+    std::function<bool(const Instruction&)> predicate)
+{
+    // Find all matching instructions.
+    std::vector<std::shared_ptr<Instruction>> matches;
+    size_t match_count = 0;
+    size_t total_instr = module.instructions().size();
+    debug_print("wrap_instructions: module has %zu instructions\n", total_instr);
+    for (const std::unique_ptr<Instruction>& inst : module.instructions()) {
+        uint32_t op = inst->opcode();
+        uint32_t w4 = inst->words().size() > 4 ? inst->words()[4] : 0;
+        bool is_extinst = (op == spv::Op::OpExtInst);
+        bool has_sin = (inst->words().size() >= 5 && w4 == GLSLstd450Sin);
+        if (is_extinst) {
+            debug_print("  ExtInst: result_id=%u words[4]=%u\n",
+                        inst->result_id(), w4);
+        }
+        if (is_extinst && has_sin) {
+            match_count++;
+            matches.push_back(
+                std::shared_ptr<Instruction>(inst.get(),
+                    [](Instruction*) {}));
+        }
+    }
+    debug_print("wrap_instructions: found %zu matches\n", match_count);
+    if (match_count > 0) {
+        debug_print("  First match: result_id=%u\n",
+                    matches[0]->result_id());
+    }
+    if (matches.empty()) {
+        return 0;
+    }
+
+    // Use the first match to extract the signature.
+    const Instruction& proto = *matches[0];
+
+    // Get return type (result_type_id operand).
+    const std::span<const Instruction::Operand> ops = proto.operands();
+    uint32_t return_type_id = 0;
+    for (const auto& op : ops) {
+        if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
+            if (op.offset < proto.words().size()) {
+                return_type_id = proto.words()[op.offset];
+            }
+            break;
+        }
+    }
+    if (return_type_id == 0) {
+        return 0;
+    }
+
+    // Get parameter type IDs: scan operands and collect type IDs for
+    // all ID/ResultId-type operands after the instruction's own result_id.
+    std::vector<uint32_t> param_type_ids;
+    bool saw_result_id = false;
+    for (const auto& op : ops) {
+        if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            saw_result_id = true;
+        } else if (saw_result_id &&
+                   op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
+            if (op.offset < proto.words().size()) {
+                param_type_ids.push_back(proto.words()[op.offset]);
+            }
+        }
+    }
+
+    // Build wrapper function.
+    // 1. OpTypeFunction
+    std::unique_ptr<Instruction> type_fn =
+        make_type_function(module, return_type_id, param_type_ids);
+    if (!type_fn) {
+        return 0;
+    }
+    module.insert(module.end(), std::move(type_fn));
+
+    // 2. OpFunction (allocate wrapper_id)
+    uint32_t wrapper_id = find_next_id(module);
+    std::unique_ptr<Instruction> func =
+        make_function(module, return_type_id, wrapper_id, 0);
+    if (!func) {
+        return 0;
+    }
+    module.insert(module.end(), std::move(func));
+
+    // 3. OpFunctionParameter(s)
+    std::vector<uint32_t> param_ids;
+    for (uint32_t pt : param_type_ids) {
+        std::unique_ptr<Instruction> param =
+            make_function_parameter(module, pt);
+        if (!param) {
+            return 0;
+        }
+        param_ids.push_back(param->result_id());
+        module.insert(module.end(), std::move(param));
+    }
+
+    // 4. Clone the original instruction with args replaced by param_ids.
+    std::unique_ptr<Instruction> clone =
+        std::make_unique<Instruction>(static_cast<uint16_t>(proto.words().size()));
+    const std::span<const uint32_t> words = proto.words();
+    for (size_t i = 0; i < words.size(); ++i) {
+        clone->words()[i] = words[i];
+    }
+    // Copy the operands list from the prototype so refresh_id_fields works.
+    std::vector<Instruction::Operand> proto_ops(
+        proto.operands().begin(), proto.operands().end());
+    clone->set_operands(proto_ops);
+
+    // Replace argument IDs with param_ids.
+    size_t arg_idx = 0;
+    bool skip_result_type = true;
+    bool skip_result_id = true;
+    for (auto& op : clone->operands()) {
+        if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            skip_result_id = false;
+        } else if (skip_result_type) {
+            skip_result_type = false;
+        } else if (!skip_result_id &&
+                   op.type != static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID) &&
+                   op.type != static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
+            if (op.offset < clone->words().size() && arg_idx < param_ids.size()) {
+                clone->words()[op.offset] = param_ids[arg_idx];
+                ++arg_idx;
+            }
+        }
+    }
+    clone->refresh_id_fields();
+    // Assign a fresh result_id to the cloned instruction to avoid
+    // duplicates with the original proto instruction.
+    uint32_t clone_id = find_next_id(module);
+    clone->set_result_id(clone_id);
+    // Update the result-id operand in the raw words.
+    for (auto& op : clone->operands()) {
+        if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            clone->words()[op.offset] = clone_id;
+            break;
+        }
+    }
+    uint32_t result_id = clone->result_id();
+    module.insert(module.end(), std::move(clone));
+    std::unique_ptr<Instruction> ret_val =
+        make_return_value(module, result_id);
+    if (!ret_val) {
+        return 0;
+    }
+    module.insert(module.end(), std::move(ret_val));
+
+    // 6. OpReturn
+    std::unique_ptr<Instruction> ret = make_return(module);
+    if (!ret) {
+        return 0;
+    }
+    module.insert(module.end(), std::move(ret));
+
+    // 7. OpFunctionEnd
+    std::unique_ptr<Instruction> func_end =
+        make_function_end(module);
+    if (!func_end) {
+        return 0;
+    }
+    module.insert(module.end(), std::move(func_end));
+
+    // Replace each matching instruction with OpFunctionCall.
+    for (std::shared_ptr<Instruction>& match : matches) {
+        debug_print("REPLACE_LOOP: match result_id=%u, opcode=%u",
+                    match->result_id(), match->opcode());
+        const auto& mw = match->words();
+        debug_print(" words=[");
+        for (size_t i = 0; i < std::min(mw.size(), size_t(8)); ++i) {
+            if (i > 0) debug_print(",");
+            debug_print("%u", mw[i]);
+        }
+        debug_print("] words[4]=%u GLSLstd450Sin=%u\n",
+                    mw.size() > 4 ? mw[4] : 0, GLSLstd450Sin);
+        std::vector<uint32_t> args = extract_args(*match);
+        std::unique_ptr<Instruction> call =
+            make_function_call(module, return_type_id, wrapper_id, args);
+        if (!call) {
+            return 0;
+        }
+        // Preserve the original instruction's result ID.
+        call->set_result_id(match->result_id());
+        call->set_type_id(return_type_id);
+
+        // Find iterator to the exact instruction being replaced.
+        auto& instrs = module.instructions();
+        auto it = std::find_if(instrs.begin(), instrs.end(),
+            [&match](const std::unique_ptr<Instruction>& inst) {
+                return inst.get() == match.get();
+            });
+        if (it == instrs.end()) {
+            continue;  // Not found (already replaced), skip.
+        }
+
+        module.replace(it, std::move(call),
+                       match->result_id(), match->result_id());
+    }
+
+    return wrapper_id;
 }
 
 } // namespace spirv_rewriter

@@ -123,6 +123,9 @@ public:
     /// All operands parsed for this instruction.
     std::span<const Operand> operands() const noexcept;
 
+    /// Replace the operands list (used by wrapper builder).
+    void set_operands(const std::vector<Operand>& ops);
+
     // ── Construction (for builders) ────────────────────────────────
 
     /// Construct an instruction with the given word count.
@@ -277,6 +280,9 @@ public:
 
     /// All instructions in module order.
     const std::vector<std::unique_ptr<Instruction>>& instructions() const noexcept;
+
+    /// Non-const access to the instruction list (for replace()).
+    std::vector<std::unique_ptr<Instruction>>& instructions() noexcept;
 
     /// Find instruction by result ID. Returns empty shared_ptr if not found.
     std::shared_ptr<const Instruction> find_by_id(uint32_t id) const noexcept;
