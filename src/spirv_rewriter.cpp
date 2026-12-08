@@ -3147,6 +3147,44 @@ static std::unique_ptr<Instruction> evaluate_extinst(
 
 } // anonymous namespace
 
+
+// ── fold_constants helpers ────────────────────────────────────────────
+
+/**
+ * @brief Check if an instruction is foldable (all ID operands are constants).
+ */
+static bool is_foldable(
+    const Instruction& inst,
+    const std::unordered_set<uint32_t>& constant_ids)
+{
+    uint32_t rid = inst.result_id();
+    if (rid == 0) return false;
+
+    spv::Op opcode = static_cast<spv::Op>(inst.opcode());
+    uint32_t type_id = inst.type_id();
+    if (type_id == 0) return false;
+
+    if (opcode == spv::Op::OpExtInst) {
+        const auto& ops = inst.operands();
+        for (size_t i = 4; i < ops.size(); ++i) {
+            const auto& op = ops[i];
+            uint32_t t = op.type;
+            if ((t == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
+                 t == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) &&
+                op.offset > 4) {
+                if (op.offset < inst.words().size()) {
+                    uint32_t val = inst.words()[op.offset];
+                    if (constant_ids.find(val) == constant_ids.end()) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+    return all_operands_constant(inst, constant_ids);
+}
+
 size_t Module::fold_constants() noexcept
 {
     // Pass 1: Build the set of constant-producing IDs and their values
@@ -3175,8 +3213,9 @@ size_t Module::fold_constants() noexcept
     // sin(constant) -> const, then cos(sin(const)) -> const)
     while (changed) {
         changed = false;
+        uint32_t next_new_id = find_next_id(*this);
 
-        // First pass: collect foldable instructions and pre-assign IDs
+        // Collect fold candidates using the helper
         struct FoldCandidate {
             std::vector<std::unique_ptr<Instruction>>::iterator it;
             uint32_t old_rid;
@@ -3186,51 +3225,19 @@ size_t Module::fold_constants() noexcept
         std::vector<FoldCandidate> candidates;
 
         for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
-            Instruction& inst = **it;
-            uint32_t rid = inst.result_id();
-            if (rid == 0) continue;
-
-            spv::Op opcode = static_cast<spv::Op>(inst.opcode());
-            uint32_t type_id = inst.type_id();
-            if (type_id == 0) continue;
-
-            bool all_const = true;
-            if (opcode == spv::Op::OpExtInst) {
-                // Skip set_id (word[3]) and selector (word[4]) — they are
-                // literal values, not ID references.  Only check args (word[5]+).
-                const auto& ops = inst.operands();
-                for (size_t i = 4; i < ops.size(); ++i) {
-                    const auto& op = ops[i];
-                    uint32_t t = op.type;
-                            if ((t == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
-                         t == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) &&
-                        op.offset > 4) {
-                        if (op.offset < inst.words().size()) {
-                            uint32_t val = inst.words()[op.offset];
-                            if (constant_ids.find(val) == constant_ids.end()) {
-                                all_const = false;
-                                break;
-                            }
-                        }
-                    }
-                }
-            } else {
-                all_const = all_operands_constant(inst, constant_ids);
+            if (is_foldable(**it, constant_ids)) {
+                candidates.push_back({it, (*it)->result_id(), (*it)->type_id(), (*it)->opcode()});
             }
-            if (!all_const) {
-                continue;
-            }
-            candidates.push_back({it, rid, type_id, static_cast<uint32_t>(opcode)});
         }
 
         // Pre-assign unique IDs for replacements
-        uint32_t next_new_id = find_next_id(*this);
         std::vector<uint32_t> preassigned_ids;
         for (size_t i = 0; i < candidates.size(); ++i) {
             preassigned_ids.push_back(next_new_id);
             next_new_id += 1;
         }
-        // Second pass: build constants with pre-assigned IDs
+
+        // Build replacement constants with pre-assigned IDs
         std::vector<std::tuple<std::vector<std::unique_ptr<Instruction>>::iterator,
                                std::shared_ptr<Instruction>, uint32_t>> replacements;
 
@@ -3251,13 +3258,13 @@ size_t Module::fold_constants() noexcept
 
             if (!new_const) {
                 std::vector<uint32_t> arg_ids;
-                for (size_t i = 0; i < cand.it->get()->operands().size(); ++i) {
-                    uint32_t op_type = get_operand_type(*cand.it->get(), i);
+                for (size_t j = 0; j < cand.it->get()->operands().size(); ++j) {
+                    uint32_t op_type = get_operand_type(*cand.it->get(), j);
                     if (op_type == static_cast<uint32_t>(
                             spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
                         op_type == static_cast<uint32_t>(
                             spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-                        arg_ids.push_back(get_operand_id(*cand.it->get(), i));
+                        arg_ids.push_back(get_operand_id(*cand.it->get(), j));
                     }
                 }
                 new_const = build_constant_from_ops(
@@ -3276,12 +3283,10 @@ size_t Module::fold_constants() noexcept
             }
         }
 
-
+        // Apply replacements: insert new constants, remap references, erase old
         std::vector<std::unique_ptr<Instruction>>* instrs =
             const_cast<std::vector<std::unique_ptr<Instruction>>*>(&instructions_);
-        int iter_count = 0;
         for (int idx = static_cast<int>(replacements.size()) - 1; idx >= 0; --idx) {
-            iter_count++;
             auto& [it, new_ptr, old_id] = replacements[idx];
             Instruction* raw_ptr = new_ptr.get();
             new_ptr.reset();
