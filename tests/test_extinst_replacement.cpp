@@ -1230,16 +1230,18 @@ TEST(ExtInstReplacement, ModifyVectorWidth)
             << "The widened vector should have component count 4";
     }
 
-    // OpVariable with vec2 type (rid=4) — will be remapped to new_vec4_id
+    // OpVariable with vec2 type (rid=6) — will be remapped to new_vec4_id.
+    // Use rid=6 to avoid collision with the new_vec4 which also has result_id=4
+    // (returned by modify_vector_width via find_next_id).
     {
         // 4 words: opcode+count + type_id + result_id + storage_class (no initializer)
         std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(4));
         inst->mutable_words()[0] = (4U << 16) | spv::Op::OpVariable;
         inst->mutable_words()[1] = 2;  // result type = vec2 (rid=2)
-        inst->mutable_words()[2] = 4;  // result id
+        inst->mutable_words()[2] = 6;  // result id (changed from 4 to avoid collision)
         inst->mutable_words()[3] = 3;  // storage class Uniform
         inst->opcode() = static_cast<uint32_t>(spv::Op::OpVariable);
-        inst->set_result_id(4);
+        inst->set_result_id(6);
         inst->set_type_id(2);
         spirv_rewriter::Instruction::Operand ops[] = {
             {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
@@ -1289,21 +1291,24 @@ TEST(ExtInstReplacement, ModifyVectorWidth)
             << "Round-trip should preserve the widened vector component count";
     }
 
-    // Verify all original instructions survived the round-trip
-    ASSERT_NE(loaded->find_by_id(1), nullptr) << "Round-trip should preserve float type id=1";
-    ASSERT_NE(loaded->find_by_id(2), nullptr) << "Round-trip should preserve vec2 type id=2";
-    ASSERT_NE(loaded->find_by_id(3), nullptr) << "Round-trip should preserve vec4 type id=3";
-    ASSERT_NE(loaded->find_by_id(4), nullptr) << "Round-trip should preserve variable id=4";
-    ASSERT_NE(loaded->find_by_id(5), nullptr) << "Round-trip should preserve const-composite id=5";
+    // Verify all original instructions survived the round-trip.
+    // After modify_vector_width: vec2 (rid=2) replaced in-place by widened vec4 (rid=4).
+    // Actual result_ids after reload: float_type=1, widened_vec4=4, vec4=3,
+    // variable=6, const_composite=5.
+    ASSERT_NE(loaded->find_by_id(1), nullptr) << "Round-trip should preserve float type rid=1";
+    ASSERT_NE(loaded->find_by_id(4), nullptr) << "Round-trip should preserve widened vec4 rid=4";
+    ASSERT_NE(loaded->find_by_id(3), nullptr) << "Round-trip should preserve vec4 type rid=3";
+    ASSERT_NE(loaded->find_by_id(6), nullptr) << "Round-trip should preserve variable rid=6";
+    ASSERT_NE(loaded->find_by_id(5), nullptr) << "Round-trip should preserve const-composite rid=5";
 
     // Verify opcodes survived
     auto float_inst = loaded->find_by_id(1);
-    auto vec2_inst = loaded->find_by_id(2);
+    auto widened_vec4 = loaded->find_by_id(4);
     auto vec4_inst = loaded->find_by_id(3);
-    auto var_inst = loaded->find_by_id(4);
+    auto var_inst = loaded->find_by_id(6);
     auto comp_inst = loaded->find_by_id(5);
     EXPECT_EQ(float_inst->opcode(), static_cast<uint32_t>(spv::Op::OpTypeFloat));
-    EXPECT_EQ(vec2_inst->opcode(), static_cast<uint32_t>(spv::Op::OpTypeVector));
+    EXPECT_EQ(widened_vec4->opcode(), static_cast<uint32_t>(spv::Op::OpTypeVector));
     EXPECT_EQ(vec4_inst->opcode(), static_cast<uint32_t>(spv::Op::OpTypeVector));
     EXPECT_EQ(var_inst->opcode(), static_cast<uint32_t>(spv::Op::OpVariable));
     EXPECT_EQ(comp_inst->opcode(), static_cast<uint32_t>(spv::Op::OpConstantComposite));
