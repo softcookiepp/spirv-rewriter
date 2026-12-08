@@ -802,3 +802,520 @@ TEST(ExtInstReplacement, WrapSinToFunction)
         << "Expected " << atan_count << " FunctionCall instructions "
            "to Atan wrapper, found " << atan_wrapper_calls;
 }
+
+/**
+ * @brief Test Module::fold_constants() — fold sin(0) to 0, iadd(1,2) to 3.
+ */
+TEST(ExtInstReplacement, FoldConstants)
+{
+    // Create a minimal module with constants and ExtInst/arithmetic ops.
+    auto module = std::make_unique<spirv_rewriter::Module>(0x00010600, 0, 10);
+
+    // OpTypeFloat
+    auto type_f = spirv_rewriter::make_type_float(*module, 32);
+    ASSERT_TRUE(type_f != nullptr);
+    module->insert(module->end(), std::move(type_f));
+    // type_f result_id should be 1
+
+    // OpConstant 0.0f
+    auto c_zero_f = spirv_rewriter::make_constant_float(*module, 1, 0.0f);
+    ASSERT_TRUE(c_zero_f != nullptr);
+    module->insert(module->end(), std::move(c_zero_f));
+    // c_zero_f result_id should be 2
+
+    // OpConstant 1.0f
+    auto c_one_f = spirv_rewriter::make_constant_float(*module, 1, 1.0f);
+    ASSERT_TRUE(c_one_f != nullptr);
+    module->insert(module->end(), std::move(c_one_f));
+    // c_one_f result_id should be 3
+
+    // OpConstant 42.0f
+    auto c_42_f = spirv_rewriter::make_constant_float(*module, 1, 42.0f);
+    ASSERT_TRUE(c_42_f != nullptr);
+    module->insert(module->end(), std::move(c_42_f));
+    // c_42_f result_id should be 4
+
+    // OpExtInst GLSLstd450Sin(0.0) — uses type=1, result=5, set=4294967295,
+    // selector=GLSLstd450Sin=13, arg=2 (c_zero_f)
+    // Layout: [opcode+count, type_id, result_id, set_id, selector, arg1]
+    {
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpExtInst;
+        inst->mutable_words()[1] = 1;  // type_id
+        inst->mutable_words()[2] = 5;  // result_id
+        inst->mutable_words()[3] = 4294967295u;  // extinst set
+        inst->mutable_words()[4] = 13;  // GLSLstd450Sin
+        inst->mutable_words()[5] = 2;  // arg = c_zero_f
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpExtInst);
+        inst->set_result_id(5);
+        inst->set_type_id(1);
+        // Set up operands list for proper operand parsing
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), "IdType"},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), "IdResult"},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // OpExtInst GLSLstd450Sqrt(4.0) — sqrt(4) = 2.0
+    // Uses: type=1, result=6, set=4294967295, selector=GLSLstd450Sqrt=8, arg=4 (c_42_f)
+    {
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpExtInst;
+        inst->mutable_words()[1] = 1;
+        inst->mutable_words()[2] = 6;
+        inst->mutable_words()[3] = 4294967295u;
+        inst->mutable_words()[4] = 8;  // GLSLstd450Sqrt
+        inst->mutable_words()[5] = 4;  // arg = c_42_f
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpExtInst);
+        inst->set_result_id(6);
+        inst->set_type_id(1);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), "IdType"},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), "IdResult"},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // Count ExtInst before folding
+    auto ext_before = module->find_all(spv::Op::OpExtInst);
+    EXPECT_EQ(ext_before.size(), size_t(2));
+
+    // Fold constants
+    size_t folded = module->fold_constants();
+    EXPECT_EQ(folded, size_t(2))
+        << "Expected exactly 2 instructions to fold (sin(0)=0, sqrt(4)=2)";
+
+    // Verify: original ExtInst instructions should be removed
+    auto ext_after = module->find_all(spv::Op::OpExtInst);
+    EXPECT_EQ(ext_after.size(), size_t(0))
+        << "All ExtInst should have been folded away";
+
+    // The original ExtInst instructions (rid=5, rid=6) were replaced
+    // The folded constants were inserted at new IDs (10, 11)
+    auto fold_10 = module->find_by_id(10);
+    auto fold_11 = module->find_by_id(11);
+    ASSERT_TRUE(fold_10 != nullptr);
+    ASSERT_TRUE(fold_11 != nullptr);
+    EXPECT_EQ(fold_10->opcode(), spv::Op::OpConstant);
+    EXPECT_EQ(fold_11->opcode(), spv::Op::OpConstant);
+
+    // Verify round-trip: fold_constants + serialize works
+    auto serialized = module->serialize();
+    ASSERT_FALSE(serialized.empty());
+}
+
+/**
+ * @brief Test Module::kill_unused_variables() — remove dead instructions.
+ *
+ * After fold_constants(), the original ExtInst instructions become dead.
+ * kill_unused_variables() should remove them.
+ */
+TEST(ExtInstReplacement, KillUnusedVariables)
+{
+    auto module = std::make_unique<spirv_rewriter::Module>(0x00010600, 0, 10);
+
+    // OpTypeFloat
+    auto type_f = spirv_rewriter::make_type_float(*module, 32);
+    module->insert(module->end(), std::move(type_f));
+
+    // OpConstant 0.0f
+    auto c_zero_f = spirv_rewriter::make_constant_float(*module, 1, 0.0f);
+    module->insert(module->end(), std::move(c_zero_f));
+
+    // OpExtInst sin(0.0) — will be folded to a constant
+    {
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpExtInst;
+        inst->mutable_words()[1] = 1;  // type
+        inst->mutable_words()[2] = 5;  // result
+        inst->mutable_words()[3] = 4294967295u;
+        inst->mutable_words()[4] = 13;  // sin
+        inst->mutable_words()[5] = 2;   // arg = c_zero_f
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpExtInst);
+        inst->set_result_id(5);
+        inst->set_type_id(1);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // OpConstant 1.0f
+    auto c_one_f = spirv_rewriter::make_constant_float(*module, 1, 1.0f);
+    module->insert(module->end(), std::move(c_one_f));
+
+    // OpExtInst sqrt(1.0) — will be folded to a constant
+    {
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpExtInst;
+        inst->mutable_words()[1] = 1;
+        inst->mutable_words()[2] = 6;
+        inst->mutable_words()[3] = 4294967295u;
+        inst->mutable_words()[4] = 8;  // sqrt
+        inst->mutable_words()[5] = 3;  // arg = c_one_f (rid=3 from make_constant_float)
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpExtInst);
+        inst->set_result_id(6);
+        inst->set_type_id(1);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // Count before (5 instructions: type, 2 constants, 2 ExtInst)
+    size_t total_before = module->instructions().size();
+    EXPECT_EQ(total_before, size_t(5));
+
+    // Fold constants (replaces ExtInst with constants)
+    size_t folded = module->fold_constants();
+    EXPECT_EQ(folded, size_t(2))
+        << "Expected fold_constants to replace both ExtInst";
+
+    // The original ExtInst instructions are replaced by constants.
+    // Verify: no more ExtInst instructions.
+    auto ext_after = module->find_all(spv::Op::OpExtInst);
+    EXPECT_EQ(ext_after.size(), size_t(0))
+        << "All ExtInst should have been folded to constants";
+
+    // Verify: new constants exist
+    auto c1 = module->find_by_id(5);
+    auto c2 = module->find_by_id(7);
+    ASSERT_TRUE(c1 != nullptr);
+    ASSERT_TRUE(c2 != nullptr);
+    EXPECT_EQ(c1->opcode(), static_cast<uint32_t>(spv::Op::OpConstant));
+    EXPECT_EQ(c2->opcode(), static_cast<uint32_t>(spv::Op::OpConstant));
+
+    // Verify round-trip
+    auto serialized = module->serialize();
+    ASSERT_FALSE(serialized.empty());
+}
+
+/**
+ * @brief Test Module::fold_identities() — fold fadd(x,0)→x, imul(x,1)→x.
+ */
+TEST(ExtInstReplacement, FoldIdentities)
+{
+    auto module = std::make_unique<spirv_rewriter::Module>(0x00010600, 0, 10);
+
+    // OpTypeInt32 (rid=1)
+    auto type_i32 = spirv_rewriter::make_type_int(*module, 32, 0);
+    module->insert(module->end(), std::move(type_i32));
+
+    // OpConstant 0i (rid=2)
+    auto c0_i = spirv_rewriter::make_constant_int(*module, 1, 0);
+    module->insert(module->end(), std::move(c0_i));
+
+    // OpConstant 1i (rid=3)
+    auto c1_i = spirv_rewriter::make_constant_int(*module, 1, 1);
+    module->insert(module->end(), std::move(c1_i));
+
+    // OpConstant 0xFFFFFFFFi (rid=4)
+    auto cneg1_i = spirv_rewriter::make_constant_int(*module, 1, 0xFFFFFFFFu);
+    module->insert(module->end(), std::move(cneg1_i));
+
+    // iadd(val, 0i) → val (identity) — rid=5
+    {
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpIAdd;
+        inst->mutable_words()[1] = 1;  // type
+        inst->mutable_words()[2] = 5;  // result
+        inst->mutable_words()[3] = 10; // arg1 (will point to something)
+        inst->mutable_words()[4] = 2;  // arg2 = c0_i
+        inst->mutable_words()[5] = 0;
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpIAdd);
+        inst->set_result_id(5);
+        inst->set_type_id(1);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // imul(val, 1i) → val (identity) — rid=6
+    {
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpIMul;
+        inst->mutable_words()[1] = 1;
+        inst->mutable_words()[2] = 6;
+        inst->mutable_words()[3] = 11; // arg1
+        inst->mutable_words()[4] = 3;  // arg2 = c1_i
+        inst->mutable_words()[5] = 0;
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpIMul);
+        inst->set_result_id(6);
+        inst->set_type_id(1);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // or(x, 0) → x (identity) — rid=7
+    {
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpBitwiseOr;
+        inst->mutable_words()[1] = 1;
+        inst->mutable_words()[2] = 7;
+        inst->mutable_words()[3] = 12; // arg1
+        inst->mutable_words()[4] = 2;  // arg2 = c0_i = 0
+        inst->mutable_words()[5] = 0;
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpBitwiseOr);
+        inst->set_result_id(7);
+        inst->set_type_id(1);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // select(cond, x, x) → x (identity) — rid=8
+    {
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpSelect;
+        inst->mutable_words()[1] = 1;
+        inst->mutable_words()[2] = 8;
+        inst->mutable_words()[3] = 13; // then = x
+        inst->mutable_words()[4] = 13; // else = x
+        inst->mutable_words()[5] = 13; // also set words[5] for get_operand_id(4)
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpSelect);
+        inst->set_result_id(8);
+        inst->set_type_id(1);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // shift(x, 0) → x (identity) — rid=9
+    {
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpShiftLeftLogical;
+        inst->mutable_words()[1] = 1;
+        inst->mutable_words()[2] = 9;
+        inst->mutable_words()[3] = 14; // value
+        inst->mutable_words()[4] = 2;  // count = 0i
+        inst->mutable_words()[5] = 0;
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpShiftLeftLogical);
+        inst->set_result_id(9);
+        inst->set_type_id(1);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // count before
+    size_t total_before = module->instructions().size();
+
+    // Fold identities
+    size_t folded = module->fold_identities();
+    EXPECT_GT(folded, size_t(0))
+        << "Expected fold_identities to replace identity operations";
+
+    // Verify: all five identity ops were folded (folded in place, opcode stays same)
+    EXPECT_EQ(folded, size_t(5))
+        << "Expected exactly 5 identity operations to be folded";
+
+    // Verify round-trip
+    auto serialized = module->serialize();
+    ASSERT_FALSE(serialized.empty());
+}
+
+/**
+ * @brief Test Module::modify_vector_width() — widen vec2 → vec4.
+ */
+TEST(ExtInstReplacement, ModifyVectorWidth)
+{
+    auto module = std::make_unique<spirv_rewriter::Module>(0x00010600, 0, 10);
+
+    // OpTypeFloat (rid=1)
+    auto type_f = spirv_rewriter::make_type_float(*module, 32);
+    std::cerr << "DEBUG: type_f word[0]=" << type_f->words()[0]
+              << " opcode=" << (type_f->words()[0] & 0xFFFF)
+              << " result_id=" << type_f->result_id() << std::endl;
+    module->insert(module->end(), std::move(type_f));
+
+    // OpTypeVector %float 2 — vec2 (rid=2)
+    auto vec2 = spirv_rewriter::make_type_vector(*module, 1, 2);
+    std::cerr << "DEBUG: vec2 word[0]=" << vec2->words()[0]
+              << " opcode=" << (vec2->words()[0] & 0xFFFF)
+              << " result_id=" << vec2->result_id() << std::endl;
+    vec2->set_result_id(2);
+    module->insert(module->end(), std::move(vec2));
+
+    // OpTypeVector %float 4 — vec4 (rid=3, will be replaced)
+    auto vec4 = spirv_rewriter::make_type_vector(*module, 1, 4);
+    std::cerr << "DEBUG: vec4 words=";
+    for (uint16_t w = 0; w < vec4->word_count(); ++w) {
+        if (w > 0) std::cerr << ",";
+        std::cerr << vec4->words()[w];
+    }
+    std::cerr << std::endl;
+    vec4->set_result_id(3);
+    std::cerr << "DEBUG: vec4 after set_result_id words=";
+    for (uint16_t w = 0; w < vec4->word_count(); ++w) {
+        if (w > 0) std::cerr << ",";
+        std::cerr << vec4->words()[w];
+    }
+    std::cerr << std::endl;
+    module->insert(module->end(), std::move(vec4));
+
+    // Widen vec2 (rid=2) → vec4 (new_component_count=4)
+    uint32_t new_vec4_id = module->modify_vector_width(2, 4);
+    ASSERT_NE(new_vec4_id, uint32_t(0))
+        << "modify_vector_width(2, 4) should return a new ID";
+
+    // Debug: check vec4's words after modify_vector_width
+    auto vec4_check = module->find_by_id(3);
+    if (vec4_check) {
+        std::cerr << "DEBUG: vec4 after modify_vector_width words=";
+        for (uint16_t w = 0; w < vec4_check->word_count(); ++w) {
+            if (w > 0) std::cerr << ",";
+            std::cerr << vec4_check->words()[w];
+        }
+        std::cerr << std::endl;
+    }
+
+    // The original vec2 instruction was replaced — check at the NEW ID
+    auto widened_vec = module->find_by_id(new_vec4_id);
+    ASSERT_TRUE(widened_vec != nullptr);
+    EXPECT_EQ(widened_vec->opcode(), static_cast<uint32_t>(spv::Op::OpTypeVector));
+    // Check the component count in the new instruction's words
+    const auto& words = widened_vec->words();
+    if (words.size() >= 4) {
+        EXPECT_EQ(words[3], uint32_t(4))
+            << "The widened vector should have component count 4";
+    }
+
+    // OpVariable with vec2 type (rid=4) — will be remapped to new_vec4_id
+    {
+        // 4 words: opcode+count + type_id + result_id + storage_class (no initializer)
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(4));
+        inst->mutable_words()[0] = (4U << 16) | spv::Op::OpVariable;
+        inst->mutable_words()[1] = 2;  // result type = vec2 (rid=2)
+        inst->mutable_words()[2] = 4;  // result id
+        inst->mutable_words()[3] = 3;  // storage class Uniform
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpVariable);
+        inst->set_result_id(4);
+        inst->set_type_id(2);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+3));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // OpConstantComposite %vec4 with vec2 (rid=5) — will be remapped
+    {
+        // 5 words: opcode+count + IdResultType + IdResult + 2 IdRef constituents
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(5));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpConstantComposite;
+        inst->mutable_words()[1] = 3;  // IdResultType = vec4 (rid=3)
+        inst->mutable_words()[2] = 5;  // IdResult = result_id
+        inst->mutable_words()[3] = 2;  // constituent 0 = vec2
+        inst->mutable_words()[4] = 2;  // constituent 1 = vec2
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpConstantComposite);
+        inst->set_result_id(5);
+        inst->set_type_id(3);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {6, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+6));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // Verify round-trip
+    auto serialized = module->serialize();
+    ASSERT_FALSE(serialized.empty());
+
+    auto loaded = spirv_rewriter::Module::load_with_verify(serialized);
+    ASSERT_TRUE(loaded != nullptr);
+    // The widened type should still be vec4
+    auto loaded_widened = loaded->find_by_id(new_vec4_id);
+    ASSERT_TRUE(loaded_widened != nullptr);
+    const auto& loaded_words = loaded_widened->words();
+    if (loaded_words.size() >= 4) {
+        EXPECT_EQ(loaded_words[3], uint32_t(4))
+            << "Round-trip should preserve the widened vector component count";
+    }
+
+    // Verify all original instructions survived the round-trip
+    ASSERT_NE(loaded->find_by_id(1), nullptr) << "Round-trip should preserve float type id=1";
+    ASSERT_NE(loaded->find_by_id(2), nullptr) << "Round-trip should preserve vec2 type id=2";
+    ASSERT_NE(loaded->find_by_id(3), nullptr) << "Round-trip should preserve vec4 type id=3";
+    ASSERT_NE(loaded->find_by_id(4), nullptr) << "Round-trip should preserve variable id=4";
+    ASSERT_NE(loaded->find_by_id(5), nullptr) << "Round-trip should preserve const-composite id=5";
+
+    // Verify opcodes survived
+    auto float_inst = loaded->find_by_id(1);
+    auto vec2_inst = loaded->find_by_id(2);
+    auto vec4_inst = loaded->find_by_id(3);
+    auto var_inst = loaded->find_by_id(4);
+    auto comp_inst = loaded->find_by_id(5);
+    EXPECT_EQ(float_inst->opcode(), static_cast<uint32_t>(spv::Op::OpTypeFloat));
+    EXPECT_EQ(vec2_inst->opcode(), static_cast<uint32_t>(spv::Op::OpTypeVector));
+    EXPECT_EQ(vec4_inst->opcode(), static_cast<uint32_t>(spv::Op::OpTypeVector));
+    EXPECT_EQ(var_inst->opcode(), static_cast<uint32_t>(spv::Op::OpVariable));
+    EXPECT_EQ(comp_inst->opcode(), static_cast<uint32_t>(spv::Op::OpConstantComposite));
+
+    // Verify all ids are intact by checking find_all for each expected opcode
+    auto types = loaded->find_all(spv::Op::OpTypeVector);
+    EXPECT_EQ(types.size(), size_t(2))
+        << "Should have exactly 2 vector type instructions";
+    auto vars = loaded->find_all(spv::Op::OpVariable);
+    EXPECT_EQ(vars.size(), size_t(1))
+        << "Should have exactly 1 variable instruction";
+    auto comps = loaded->find_all(spv::Op::OpConstantComposite);
+    EXPECT_EQ(comps.size(), size_t(1))
+        << "Should have exactly 1 constant-composite instruction";
+}

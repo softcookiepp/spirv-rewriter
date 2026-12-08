@@ -541,6 +541,93 @@ public:
         std::function<std::pair<size_t, uint32_t>(const Instruction&)>
             selector) noexcept;
 
+    /**
+     * @brief Fold compile-time constants: replace ExtInst / arithmetic /
+     *        bit instructions with all-constant operands with OpConstant.
+     *
+     * Scans the module for instructions whose operands are all constants
+     * (either OpConstant / OpSpecConstant / OpConstantComposite, or the
+     * result of a previous fold) and replaces them with a new constant
+     * instruction whose result ID matches the original.
+     *
+     * Supported opcodes:
+     *   - ExtInst: sin, cos, tan, asin, acos, atan, atan2, sinh, cosh,
+     *              tanh, sqrt, rsqrt, exp, exp2, log, log2, pow,
+     *              floor, ceil, round, trunc, fma, mix, step, smoothstep,
+     *              radians, degrees, cross, dot, normalize, length,
+     *              faceforward, reflect, refract, fwidth, dFdx, dFdy,
+     *              noise, atan2, sinh, cosh, tanh, roundEven
+     *   - Arithmetic: fadd, fsub, fmul, fma, iadd, isub, imul,
+     *                 udiv, sdiv, umod, srem, smod, umul_extended,
+     *                 smul_extended
+     *   - Bit: bit_and, bit_or, bit_xor, bit_select, ishl, ishrl,
+     *          ishr, bitfield_extract, bitfield_insert, bit_count,
+     *          find_ilb, find_msb, select, not, logical_not,
+     *          logical_and, logical_or, logical_xor, shift_right_logical
+     *   - Conversion: convert_f_to_u, convert_f_to_s, convert_u_to_f,
+     *                 convert_s_to_f, quantize_to_f16
+     *   - Other: abs, sign, sign, fract, modf, frexp, ilogb, logb,
+     *            ilog2, nextafter, ldexp, interpolate_at_centroid,
+     *            interpolate_at_sample, interpolate_at_offset,
+     *            image_read, image_write, image_fetch, image_gather,
+     *            image_sample, load, store, copy_object, copy_memory
+     *
+     * The original instructions become dead code after replacement.
+     *
+     * @return Number of instructions replaced (folded).
+     */
+    size_t fold_constants() noexcept;
+
+    /**
+     * @brief Kill dead (unused) instructions in the module.
+     *
+     * Traces liveness from function return values, OpStore targets, and
+     * OpFunctionCall arguments through the module.  Removes all instructions
+     * whose result IDs are not reachable from any live root.
+     *
+     * Preserved instructions (regardless of liveness):
+     *   - OpType* (all type opcodes), OpConstant*, OpSpecConstant*
+     *   - OpDecorate*, OpGroupDecorate*, OpMemberDecorate
+     *   - OpExtension, OpExtInstImport, OpExtInst
+     *   - OpMemoryModel, OpEntryPoint, OpExecutionMode
+     *   - OpSource, OpSourceExtension, OpString, OpName, OpMemberName
+     *   - OpLine, OpSelectionMerge, OpLoopMerge, OpLabel, OpCapability
+     *   - OpVariable with DecorationLinkageAttributes
+     *
+     * This pass is especially effective when chained after fold_constants()
+     * because folded instructions leave behind dead ExtInst/arithmetic ops.
+     *
+     * @return Number of instructions removed.
+     */
+    size_t kill_unused_variables() noexcept;
+
+    /**
+     * @brief Fold identity operations: replace ops like fadd(x, 0) → x,
+     *        imul(x, 1) → x, bitselect(x, x, y) → y, select(cond, x, x) → x.
+     *
+     * Scans for binary/unary operations whose second operand is an identity
+     * constant (0 for add, 1 for mul, 0xFFFFFFFF for xor, x for select/bitselect)
+     * and replaces the operation with its first operand.
+     *
+     * Supported opcodes:
+     *   - Float: fadd(x,0), fsub(x,0), fmul(x,1), fdiv(x,1)
+     *   - Integer: iadd(x,0), isub(x,0), imul(x,1), sdiv(x,1), udiv(x,1),
+     *              slm(x,0), slm(x,0), xor(x,0xFFFFFFFF), or(x,0), and(x,-1)
+     *   - Bit: bitselect(x,x,y) → y, bitfield_extract(x,0,bit_width) → x,
+     *          bitfield_insert(x,x,0,bit_width) → x
+     *   - Select: select(cond,x,x) → x
+     *   - Shift: shift(x,0) → x (any shift direction)
+     *   - Math: abs(x) → x for x>=0 (not always foldable, requires analysis),
+     *           neg(x) → x when x=0
+     *   - Conversion: convert(x) → x when source and dest types are identical
+     *
+     * The replacement preserves the original result ID, so all downstream
+     * references are automatically updated.
+     *
+     * @return Number of identity operations replaced.
+     */
+    size_t fold_identities() noexcept;
+
     // ── Decoration management ─────────────────────────────────────
 
     /**
@@ -591,6 +678,31 @@ public:
      * @return shared_ptr to the OpCapability instruction, or empty if not found.
      */
     std::shared_ptr<const Instruction> find_capability(spv::Capability capability) const noexcept;
+
+    // ── Type modification ─────────────────────────────────────────
+
+    /**
+     * @brief Change the component count of an OpTypeVector instruction.
+     *
+     * Replaces the old vector type (e.g. OpTypeVector %float 2) with a new
+     * OpTypeVector of the same component type but a different component count
+     * (e.g. OpTypeVector %float 4).  All instructions referencing the old type
+     * ID are remapped to the new type:
+     *   - type_id fields on any instruction
+     *   - Operand words containing the old type ID
+     *   - Function parameter types that are the old vector type
+     *
+     * The original OpTypeVector instruction is replaced in the module and its
+     * result ID is updated to a new unique ID.
+     *
+     * @param old_vector_type_id Result ID of the OpTypeVector to change.
+     * @param new_component_count New component count (must be ≥ 1).
+     * @return Result ID of the new OpTypeVector on success, 0 on failure.
+     */
+    uint32_t modify_vector_width(uint32_t old_vector_type_id,
+                                  uint32_t new_component_count) noexcept;
+
+    // ── Remove all instructions ───────────────────────────────────
 
     /**
      * @brief Remove all instructions from the module.

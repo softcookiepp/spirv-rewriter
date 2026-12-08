@@ -325,8 +325,17 @@ std::unique_ptr<Instruction>
 make_type_vector(Module& module, uint32_t component_type_id,
                  uint32_t component_count)
 {
-    return make_two_operand_type(module, 5, spv::Op::OpTypeVector,
-                                 component_type_id, component_count, true);
+    // OpTypeVector: [wc+Op, Result Id, Component Type, Component Count] = 4 words
+    // The SpirvTools parser reads words[1] as result_id and words[2] as component_type.
+    std::unique_ptr<Instruction> inst(new Instruction(4));
+    inst->mutable_words()[0] = (4U << 16) | spv::Op::OpTypeVector;
+    inst->mutable_words()[1] = find_next_id(module); // result id (SpirvTools parser reads this as result_id)
+    inst->mutable_words()[2] = component_type_id;    // component type (SpirvTools parser reads this as component_type)
+    inst->mutable_words()[3] = component_count;
+    inst->opcode() = static_cast<uint32_t>(spv::Op::OpTypeVector);
+    inst->set_result_id(inst->mutable_words()[1]);
+    inst->set_type_id(component_type_id);
+    return inst;
 }
 
 std::unique_ptr<Instruction>
@@ -767,14 +776,35 @@ MAKE_TERNARY(select, OpSelect)
 std::unique_ptr<Instruction>
 make_type_int(Module& module, uint32_t width, bool signedness)
 {
-    return make_two_operand_type(module, 4, spv::Op::OpTypeInt, width,
-                                 signedness ? 1u : 0u, false);
+    // OpTypeInt: [wc+Op, ResultId, ResultType(0), Width, Signedness] = 5 words
+    // The SpirvTools parser reads IdResultType from words[2] and LiteralInteger(width) from words[3].
+    std::unique_ptr<Instruction> inst(new Instruction(5));
+    inst->mutable_words()[0] = (5U << 16) | spv::Op::OpTypeInt;
+    inst->mutable_words()[1] = find_next_id(module);  // result_id
+    inst->mutable_words()[2] = 0;                     // result_type (0 for basic types)
+    inst->mutable_words()[3] = width;                 // width
+    inst->mutable_words()[4] = signedness ? 1u : 0u; // signedness
+    inst->opcode() = static_cast<uint32_t>(spv::Op::OpTypeInt);
+    inst->set_result_id(inst->mutable_words()[1]);
+    inst->set_type_id(0);
+    return inst;
 }
 
 std::unique_ptr<Instruction>
 make_type_float(Module& module, uint32_t bits)
 {
-    return make_two_operand_type(module, 4, spv::Op::OpTypeFloat, bits, 0u, false);
+    // OpTypeFloat: [wc+Op, ResultId, Width, FpEncoding=0] = 4 words
+    // The SpirvTools SPIR-V 1.6 parser reads width from words[2] when
+    // FpEncoding (words[3]) is 0 (unset).
+    std::unique_ptr<Instruction> inst(new Instruction(4));
+    inst->mutable_words()[0] = (4U << 16) | spv::Op::OpTypeFloat;
+    inst->mutable_words()[1] = find_next_id(module);  // result_id
+    inst->mutable_words()[2] = bits;                  // width (parser reads here when FpEnc=0)
+    inst->mutable_words()[3] = 0;                     // FpEncoding (0 = unset)
+    inst->opcode() = static_cast<uint32_t>(spv::Op::OpTypeFloat);
+    inst->set_result_id(inst->mutable_words()[1]);
+    inst->set_type_id(0);
+    return inst;
 }
 
 std::unique_ptr<Instruction>
