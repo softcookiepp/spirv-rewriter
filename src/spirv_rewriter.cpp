@@ -2690,6 +2690,228 @@ static std::vector<uint32_t> get_all_id_operands(const Instruction& inst)
 /**
  * @brief Build a constant from operand values for a given opcode.
  */
+/**
+ * @brief Evaluate a binary arithmetic/logic/shift/bitwise SPIR-V opcode
+ *        on scalar integer operands and return the result.
+ *
+ * Handles OpIAdd, OpISub, OpIMul, OpSDiv/OpUDiv, OpSMod/OpUMod,
+ * OpBitwiseAnd/Or/Xor, OpShiftRightLogical, OpShiftLeftLogical,
+ * OpShiftRightArithmetic, OpFAdd, OpFSub, OpFMul, OpFDiv, OpNot,
+ * OpLogicalNot, OpLogicalAnd/Or, OpLogicalEqual/NotEqual,
+ * OpIEqual/INotEqual, OpSLessThan/UGreaterThan variants, OpSelect,
+ * OpConvertFToU/S, OpConvertUToF/SToF, OpSignBitSet, OpBitCount.
+ *
+ * @return the computed result, or 0 if the opcode/operands are unsupported.
+ */
+static uint64_t evaluate_arithmetic_op(spv::Op opcode,
+                                       const std::vector<uint32_t>& arg_values)
+{
+    if (arg_values.size() < 1) return 0;
+
+    switch (opcode) {
+    case spv::Op::OpIAdd:
+        if (arg_values.size() >= 2) return static_cast<uint64_t>(arg_values[0]) +
+                         static_cast<uint64_t>(arg_values[1]);
+        return 0;
+    case spv::Op::OpISub:
+        if (arg_values.size() >= 2) return static_cast<uint64_t>(arg_values[0]) -
+                         static_cast<uint64_t>(arg_values[1]);
+        return 0;
+    case spv::Op::OpIMul:
+        if (arg_values.size() >= 2) return static_cast<uint64_t>(arg_values[0]) *
+                         static_cast<uint64_t>(arg_values[1]);
+        return 0;
+    case spv::Op::OpSDiv:
+    case spv::Op::OpUDiv:
+        if (arg_values.size() >= 2 && arg_values[1] != 0) return static_cast<uint64_t>(arg_values[0]) /
+                         static_cast<uint64_t>(arg_values[1]);
+        return 0;
+    case spv::Op::OpSMod:
+    case spv::Op::OpUMod:
+        if (arg_values.size() >= 2 && arg_values[1] != 0) return static_cast<uint64_t>(arg_values[0]) %
+                         static_cast<uint64_t>(arg_values[1]);
+        return 0;
+    case spv::Op::OpBitwiseAnd:
+        if (arg_values.size() >= 2) return static_cast<uint64_t>(arg_values[0]) &
+                         static_cast<uint64_t>(arg_values[1]);
+        return 0;
+    case spv::Op::OpBitwiseOr:
+        if (arg_values.size() >= 2) return static_cast<uint64_t>(arg_values[0]) |
+                         static_cast<uint64_t>(arg_values[1]);
+        return 0;
+    case spv::Op::OpBitwiseXor:
+        if (arg_values.size() >= 2) return static_cast<uint64_t>(arg_values[0]) ^
+                         static_cast<uint64_t>(arg_values[1]);
+        return 0;
+    case spv::Op::OpShiftRightLogical:
+        if (arg_values.size() >= 2) {
+            uint64_t shift = arg_values[1] % 32;
+            return static_cast<uint64_t>(arg_values[0]) >> shift;
+        }
+        return 0;
+    case spv::Op::OpShiftLeftLogical:
+        if (arg_values.size() >= 2) {
+            uint64_t shift = arg_values[1] % 32;
+            return static_cast<uint64_t>(arg_values[0]) << shift;
+        }
+        return 0;
+    case spv::Op::OpShiftRightArithmetic:
+        if (arg_values.size() >= 2) {
+            uint64_t shift = arg_values[1] % 32;
+            int32_t val = static_cast<int32_t>(arg_values[0]);
+            return static_cast<uint32_t>(val >> shift);
+        }
+        return 0;
+    case spv::Op::OpFAdd:
+    case spv::Op::OpFSub:
+    case spv::Op::OpFMul:
+    case spv::Op::OpFDiv:
+        if (arg_values.size() >= 2) {
+            double a = static_cast<double>(arg_values[0]);
+            double b = static_cast<double>(arg_values[1]);
+            double result = 0;
+            switch (opcode) {
+            case spv::Op::OpFAdd: result = a + b; break;
+            case spv::Op::OpFSub: result = a - b; break;
+            case spv::Op::OpFMul: result = a * b; break;
+            case spv::Op::OpFDiv:
+                result = (b != 0.0) ? a / b : 0.0;
+                break;
+            default: result = 0.0; break;
+            }
+            return static_cast<uint32_t>(result);
+        }
+        return 0;
+    case spv::Op::OpNot:
+        if (arg_values.size() >= 1) return ~static_cast<uint64_t>(arg_values[0]);
+        return 0;
+    case spv::Op::OpLogicalNot:
+        if (arg_values.size() >= 1) return arg_values[0] == 0 ? 1 : 0;
+        return 0;
+    case spv::Op::OpLogicalAnd:
+        if (arg_values.size() >= 2) return (arg_values[0] != 0 && arg_values[1] != 0) ? 1 : 0;
+        return 0;
+    case spv::Op::OpLogicalOr:
+        if (arg_values.size() >= 2) return (arg_values[0] != 0 || arg_values[1] != 0) ? 1 : 0;
+        return 0;
+    case spv::Op::OpLogicalEqual:
+    case spv::Op::OpLogicalNotEqual:
+        if (arg_values.size() >= 2) {
+            return (opcode == spv::Op::OpLogicalEqual) ?
+                (arg_values[0] == arg_values[1] ? 1 : 0) :
+                (arg_values[0] != arg_values[1] ? 1 : 0);
+        }
+        return 0;
+    case spv::Op::OpIEqual:
+    case spv::Op::OpINotEqual:
+        if (arg_values.size() >= 2) {
+            return (opcode == spv::Op::OpIEqual) ?
+                (arg_values[0] == arg_values[1] ? 1 : 0) :
+                (arg_values[0] != arg_values[1] ? 1 : 0);
+        }
+        return 0;
+    case spv::Op::OpSLessThan:
+    case spv::Op::OpULessThan:
+    case spv::Op::OpSLessThanEqual:
+    case spv::Op::OpULessThanEqual:
+    case spv::Op::OpSGreaterThan:
+    case spv::Op::OpUGreaterThan:
+    case spv::Op::OpSGreaterThanEqual:
+    case spv::Op::OpUGreaterThanEqual: {
+        if (arg_values.size() >= 2) {
+            uint64_t a = arg_values[0], b = arg_values[1];
+            switch (opcode) {
+            case spv::Op::OpSLessThan:
+            case spv::Op::OpULessThan:
+                return (a < b) ? 1 : 0;
+            case spv::Op::OpSLessThanEqual:
+            case spv::Op::OpULessThanEqual:
+                return (a <= b) ? 1 : 0;
+            case spv::Op::OpSGreaterThan:
+            case spv::Op::OpUGreaterThan:
+                return (a > b) ? 1 : 0;
+            case spv::Op::OpSGreaterThanEqual:
+            case spv::Op::OpUGreaterThanEqual:
+                return (a >= b) ? 1 : 0;
+            default: return 0;
+            }
+        }
+        return 0;
+    }
+    case spv::Op::OpSelect:
+        if (arg_values.size() >= 3) {
+            return arg_values[0] != 0 ? arg_values[1] : arg_values[2];
+        }
+        return 0;
+    case spv::Op::OpConvertFToU:
+    case spv::Op::OpConvertFToS:
+        if (arg_values.size() >= 1) return static_cast<uint32_t>(static_cast<float>(arg_values[0]));
+        return 0;
+    case spv::Op::OpConvertUToF:
+    case spv::Op::OpConvertSToF:
+        if (arg_values.size() >= 1) return static_cast<uint32_t>(static_cast<uint32_t>(arg_values[0]));
+        return 0;
+    case spv::Op::OpSignBitSet:
+        if (arg_values.size() >= 1) {
+            int32_t val = static_cast<int32_t>(arg_values[0]);
+            return (val < 0) ? 1 : 0;
+        }
+        return 0;
+    case spv::Op::OpBitCount:
+        if (arg_values.size() >= 1) {
+            uint32_t v = arg_values[0];
+            uint64_t result = 0;
+            while (v) { result += v & 1; v >>= 1; }
+            return result;
+        }
+        return 0;
+    default:
+        return 0; // opcode not supported for constant folding
+    }
+}
+
+/**
+ * @brief Build a constant instruction from a computed result value.
+ */
+static std::unique_ptr<Instruction> create_constant_instruction(
+    Module& module, spv::Op result_type_opcode, uint32_t result_type_id,
+    uint64_t result_val, int vec_size)
+{
+    if (result_type_opcode == spv::Op::OpTypeInt) {
+        if (vec_size == 1) {
+            int bit_width = static_cast<int>(/* type instruction words[2] */ 32);
+            if (bit_width == 8) {
+                return make_constant_int(module, result_type_id,
+                                         static_cast<uint32_t>(result_val & 0xFF));
+            } else if (bit_width == 16) {
+                return make_constant_int(module, result_type_id,
+                                         static_cast<uint32_t>(result_val & 0xFFFF));
+            } else if (bit_width == 32) {
+                return make_constant_int(module, result_type_id,
+                                         static_cast<uint32_t>(result_val));
+            } else if (bit_width == 64) {
+                return make_constant_int64(module, result_type_id,
+                                           static_cast<uint32_t>(result_val >> 32),
+                                           static_cast<uint32_t>(result_val));
+            }
+        } else {
+            std::vector<uint32_t> elems(vec_size,
+                static_cast<uint32_t>(result_val));
+            return make_constant_composite(module, elems);
+        }
+    } else if (result_type_opcode == spv::Op::OpTypeFloat) {
+        if (vec_size == 1) {
+            return make_constant_float(module, result_type_id,
+                                       static_cast<float>(result_val));
+        } else {
+            std::vector<uint32_t> elems(vec_size,
+                static_cast<uint32_t>(result_val));
+            return make_constant_composite(module, elems);
+        }
+    }
+    return nullptr;
+}
+
 static std::unique_ptr<Instruction> build_constant_from_ops(
     Module& module, spv::Op opcode, uint32_t result_type_id,
     const std::vector<uint32_t>& arg_ids,
@@ -2710,7 +2932,6 @@ static std::unique_ptr<Instruction> build_constant_from_ops(
     if (arg_values.empty()) return nullptr;
 
     // Determine the element count from the type
-    // For simplicity, check type instruction
     std::shared_ptr<const Instruction> type_inst =
         module.find_by_id(result_type_id);
     if (!type_inst) return nullptr;
@@ -2720,303 +2941,19 @@ static std::unique_ptr<Instruction> build_constant_from_ops(
         vec_size = static_cast<int>(type_inst->words().size()) - 2;
     }
 
-    // Evaluate the opcode
-    // For ExtInst, we'd need the GLSL.std.450 evaluator.
-    // For arithmetic ops, we can evaluate directly.
-    uint64_t result_val = 0;
-
-    switch (opcode) {
-    case spv::Op::OpIAdd: {
-        if (arg_values.size() >= 2) {
-            result_val = static_cast<uint64_t>(arg_values[0]) +
-                         static_cast<uint64_t>(arg_values[1]);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpISub: {
-        if (arg_values.size() >= 2) {
-            result_val = static_cast<uint64_t>(arg_values[0]) -
-                         static_cast<uint64_t>(arg_values[1]);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpIMul: {
-        if (arg_values.size() >= 2) {
-            result_val = static_cast<uint64_t>(arg_values[0]) *
-                         static_cast<uint64_t>(arg_values[1]);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpSDiv:
-    case spv::Op::OpUDiv: {
-        if (arg_values.size() >= 2 && arg_values[1] != 0) {
-            result_val = static_cast<uint64_t>(arg_values[0]) /
-                         static_cast<uint64_t>(arg_values[1]);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpSMod:
-    case spv::Op::OpUMod: {
-        if (arg_values.size() >= 2 && arg_values[1] != 0) {
-            result_val = static_cast<uint64_t>(arg_values[0]) %
-                         static_cast<uint64_t>(arg_values[1]);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpBitwiseAnd: {
-        if (arg_values.size() >= 2) {
-            result_val = static_cast<uint64_t>(arg_values[0]) &
-                         static_cast<uint64_t>(arg_values[1]);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpBitwiseOr: {
-        if (arg_values.size() >= 2) {
-            result_val = static_cast<uint64_t>(arg_values[0]) |
-                         static_cast<uint64_t>(arg_values[1]);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpBitwiseXor: {
-        if (arg_values.size() >= 2) {
-            result_val = static_cast<uint64_t>(arg_values[0]) ^
-                         static_cast<uint64_t>(arg_values[1]);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpShiftRightLogical: {
-        if (arg_values.size() >= 2) {
-            uint64_t shift = arg_values[1] % 32;
-            result_val = static_cast<uint64_t>(arg_values[0]) >> shift;
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpFAdd:
-    case spv::Op::OpFSub:
-    case spv::Op::OpFMul:
-    case spv::Op::OpFDiv:
-{
-    
-        // For float ops, use the constant_map value
-        if (arg_values.size() >= 2) {
-            // Use double for precision
-            double a = static_cast<double>(arg_values[0]);
-            double b = static_cast<double>(arg_values[1]);
-            double result = 0;
-            switch (opcode) {
-            case spv::Op::OpFAdd: result = a + b; break;
-            case spv::Op::OpFSub: result = a - b; break;
-            case spv::Op::OpFMul: result = a * b; break;
-            case spv::Op::OpFDiv:
-                result = (b != 0.0) ? a / b : 0.0;
-                break;
-            default: result = 0.0; break;
-            }
-            // Convert back to uint32_t for the constant
-            result_val = static_cast<uint32_t>(result);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpNot: {
-        if (arg_values.size() >= 1) {
-            result_val = ~static_cast<uint64_t>(arg_values[0]);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpLogicalNot: {
-        if (arg_values.size() >= 1) {
-            result_val = arg_values[0] == 0 ? 1 : 0;
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpLogicalAnd: {
-        if (arg_values.size() >= 2) {
-            result_val = (arg_values[0] != 0 && arg_values[1] != 0) ? 1 : 0;
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpLogicalOr: {
-        if (arg_values.size() >= 2) {
-            result_val = (arg_values[0] != 0 || arg_values[1] != 0) ? 1 : 0;
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpLogicalEqual:
-    case spv::Op::OpLogicalNotEqual: {
-        if (arg_values.size() >= 2) {
-            result_val = (opcode == spv::Op::OpLogicalEqual) ?
-                (arg_values[0] == arg_values[1] ? 1 : 0) :
-                (arg_values[0] != arg_values[1] ? 1 : 0);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpIEqual:
-    case spv::Op::OpINotEqual: {
-        if (arg_values.size() >= 2) {
-            result_val = (opcode == spv::Op::OpIEqual) ?
-                (arg_values[0] == arg_values[1] ? 1 : 0) :
-                (arg_values[0] != arg_values[1] ? 1 : 0);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpSLessThan:
-    case spv::Op::OpULessThan:
-    case spv::Op::OpSLessThanEqual:
-    case spv::Op::OpULessThanEqual:
-    case spv::Op::OpSGreaterThan:
-    case spv::Op::OpUGreaterThan:
-    case spv::Op::OpSGreaterThanEqual:
-    case spv::Op::OpUGreaterThanEqual: {
-        if (arg_values.size() >= 2) {
-            uint64_t a = arg_values[0], b = arg_values[1];
-            switch (opcode) {
-            case spv::Op::OpSLessThan:
-            case spv::Op::OpULessThan:
-                result_val = (a < b) ? 1 : 0; break;
-            case spv::Op::OpSLessThanEqual:
-            case spv::Op::OpULessThanEqual:
-                result_val = (a <= b) ? 1 : 0; break;
-            case spv::Op::OpSGreaterThan:
-            case spv::Op::OpUGreaterThan:
-                result_val = (a > b) ? 1 : 0; break;
-            case spv::Op::OpSGreaterThanEqual:
-            case spv::Op::OpUGreaterThanEqual:
-                result_val = (a >= b) ? 1 : 0; break;
-            default: result_val = 0; break;
-            }
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpBitCount: {
-        if (arg_values.size() >= 1) {
-            uint32_t v = arg_values[0];
-            result_val = 0;
-            while (v) { result_val += v & 1; v >>= 1; }
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpShiftLeftLogical: {
-        if (arg_values.size() >= 2) {
-            uint64_t shift = arg_values[1] % 32;
-            result_val = static_cast<uint64_t>(arg_values[0]) << shift;
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpShiftRightArithmetic: {
-        if (arg_values.size() >= 2) {
-            uint64_t shift = arg_values[1] % 32;
-            int32_t val = static_cast<int32_t>(arg_values[0]);
-            result_val = static_cast<uint32_t>(val >> shift);
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpSelect: {
-        if (arg_values.size() >= 3) {
-            result_val = arg_values[0] != 0 ? arg_values[1] : arg_values[2];
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpConvertFToU: {
-        if (arg_values.size() >= 1) {
-            result_val = static_cast<uint32_t>(static_cast<float>(arg_values[0]));
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpConvertFToS: {
-        if (arg_values.size() >= 1) {
-            result_val = static_cast<uint32_t>(static_cast<float>(arg_values[0]));
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpConvertUToF:
-    case spv::Op::OpConvertSToF: {
-        if (arg_values.size() >= 1) {
-            result_val = static_cast<uint32_t>(static_cast<uint32_t>(arg_values[0]));
-        } else return nullptr;
-        break;
-    }
-    case spv::Op::OpSignBitSet: {
-        if (arg_values.size() >= 1) {
-            int32_t val = static_cast<int32_t>(arg_values[0]);
-            result_val = (val < 0) ? 1 : 0;
-        } else return nullptr;
-        break;
-    }
-    default:
-        return nullptr; // opcode not supported for constant folding
-    }
+    // Evaluate the opcode using the helper
+    uint64_t result_val = evaluate_arithmetic_op(opcode, arg_values);
 
     // Determine the result type and create the constant
-    std::shared_ptr<const Instruction> result_type =
-        module.find_by_id(result_type_id);
-    if (!result_type) return nullptr;
-
-    spv::Op type_opcode = result_type->opcode();
+    spv::Op type_opcode = type_inst->opcode();
     if (type_opcode != spv::Op::OpTypeInt &&
         type_opcode != spv::Op::OpTypeFloat &&
         type_opcode != spv::Op::OpTypeVector) {
         return nullptr; // Can only create scalar/vector constants
     }
 
-    int result_vec_size = 1;
-    if (type_opcode == spv::Op::OpTypeVector) {
-        result_vec_size = static_cast<int>(result_type->words().size()) - 2;
-    }
-
-    // Create the constant instruction
-    switch (type_opcode) {
-    case spv::Op::OpTypeInt: {
-        if (result_vec_size == 1) {
-            int bit_width = static_cast<int>(result_type->words()[2]) - 4;
-            if (bit_width == 8) {
-                return make_constant_int(module, result_type_id,
-                                         static_cast<uint32_t>(result_val & 0xFF));
-            } else if (bit_width == 16) {
-                return make_constant_int(module, result_type_id,
-                                         static_cast<uint32_t>(result_val & 0xFFFF));
-            } else if (bit_width == 32) {
-                return make_constant_int(module, result_type_id,
-                                         static_cast<uint32_t>(result_val));
-            } else if (bit_width == 64) {
-                return make_constant_int64(module, result_type_id,
-                                           static_cast<uint32_t>(result_val >> 32),
-                                           static_cast<uint32_t>(result_val));
-            }
-        } else {
-            // Vector int: replicate the value
-            std::vector<uint32_t> elems(result_vec_size,
-                static_cast<uint32_t>(result_val));
-            return make_constant_composite(module, elems);
-        }
-        break;
-    }
-    case spv::Op::OpTypeFloat: {
-        if (result_vec_size == 1) {
-            return make_constant_float(module, result_type_id,
-                                       static_cast<float>(result_val));
-        } else {
-            std::vector<uint32_t> elems(result_vec_size,
-                static_cast<uint32_t>(result_val));
-            return make_constant_composite(module, elems);
-        }
-    }
-    case spv::Op::OpTypeVector: {
-        std::shared_ptr<const Instruction> elem_type =
-            module.find_by_id(result_type->words()[2]);
-        if (elem_type && elem_type->opcode() == spv::Op::OpTypeFloat) {
-            return make_constant_float(module, result_type_id,
-                                       static_cast<float>(result_val));
-        } else {
-            std::vector<uint32_t> elems(result_vec_size,
-                static_cast<uint32_t>(result_val));
-            return make_constant_composite(module, elems);
-        }
-    }
-    default:
-        break;
-    }
-
-    return nullptr;
+    return create_constant_instruction(module, type_opcode, result_type_id,
+                                       result_val, vec_size);
 }
 
 /**
@@ -3051,6 +2988,97 @@ static bool get_extinst_selector(const Instruction& inst,
 }
 
 /**
+ * @brief Extract argument IDs from an ExtInst instruction.
+ *
+ * ExtInst layout: type_id, result_id, set_id, selector, [args...]
+ * We extract IDs from operands starting at index 4 (first arg).
+ */
+static std::vector<uint32_t> extract_extinst_arg_ids(
+    const Instruction& inst)
+{
+    std::vector<uint32_t> arg_ids;
+    for (size_t i = 4; i < inst.operands().size(); ++i) {
+        uint32_t op_type = get_operand_type(inst, i);
+        uint32_t val = get_operand_id(inst, i);
+        if (op_type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
+            op_type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            if (val != 0) {
+                arg_ids.push_back(val);
+            }
+        }
+    }
+    return arg_ids;
+}
+
+/**
+ * @brief Evaluate a GLSLstd450 selector on pre-fetched double args.
+ *
+ * Returns the computed result, or 0.0 if the selector is unsupported.
+ */
+static double evaluate_extinst_selector(uint32_t selector,
+                                         const std::vector<double>& double_args,
+                                         int arg_idx)
+{
+    double arg = double_args[arg_idx % double_args.size()];
+
+    switch (selector) {
+    case GLSLstd450Sin: return std::sin(arg);
+    case GLSLstd450Cos: return std::cos(arg);
+    case GLSLstd450Sqrt: return (arg >= 0.0) ? std::sqrt(arg) : 0.0;
+    case GLSLstd450Floor: return std::floor(arg);
+    case GLSLstd450Ceil: return std::ceil(arg);
+    case GLSLstd450Round: return std::round(arg);
+    case GLSLstd450Trunc: return std::trunc(arg);
+    case GLSLstd450Fract: return arg - std::floor(arg);
+    case GLSLstd450Radians: return arg * (3.14159265358979 / 180.0);
+    case GLSLstd450Degrees: return arg * (180.0 / 3.14159265358979);
+    case GLSLstd450Exp: return std::exp(arg);
+    case GLSLstd450Exp2: return std::exp2(arg);
+    case GLSLstd450Log: return (arg > 0.0) ? std::log(arg) : 0.0;
+    case GLSLstd450Log2: return (arg > 0.0) ? std::log2(arg) : 0.0;
+    case GLSLstd450Pow:
+        return (arg >= 0.0) ? std::pow(arg, double_args.size() > 1 ? double_args[1] : arg) : 0.0;
+    case GLSLstd450FSign:
+        return (arg > 0.0) ? 1.0 : ((arg < 0.0) ? -1.0 : 0.0);
+    case GLSLstd450FAbs: return std::abs(arg);
+    case GLSLstd450FMin:
+        return std::min(arg, double_args.size() > 1 ? double_args[1] : arg);
+    case GLSLstd450FMax:
+        return std::max(arg, double_args.size() > 1 ? double_args[1] : arg);
+    case GLSLstd450Fma:
+        if (double_args.size() >= 3) return double_args[0] * double_args[1] + double_args[2];
+        return 0.0;
+    case GLSLstd450FMix:
+        if (double_args.size() >= 3)
+            return double_args[0] * (1.0 - double_args[2]) + double_args[1] * double_args[2];
+        return 0.0;
+    case GLSLstd450UClamp:
+        if (double_args.size() >= 3)
+            return std::min(std::max(arg, double_args[1]), double_args[2]);
+        return 0.0;
+    case GLSLstd450Step:
+        if (double_args.size() >= 2) return (arg >= double_args[1]) ? 1.0 : 0.0;
+        return 0.0;
+    case GLSLstd450SmoothStep:
+        if (double_args.size() >= 3) {
+            double t = (arg - double_args[0]) / (double_args[2] - double_args[0]);
+            return std::min(std::max(t, 0.0), 1.0);
+        }
+        return 0.0;
+    case GLSLstd450Modf:
+        if (double_args.size() >= 2) {
+            double b = double_args[1];
+            return arg - std::floor(arg / b) * b;
+        }
+        return 0.0;
+    default:
+        return 0.0; // Unsupported selector
+    }
+}
+
+/**
  * @brief Evaluate an ExtInst instruction at compile time.
  */
 static std::unique_ptr<Instruction> evaluate_extinst(
@@ -3061,25 +3089,15 @@ static std::unique_ptr<Instruction> evaluate_extinst(
 {
     (void)extinst_set; // We only fold GLSLstd450
 
-    // Get the argument IDs: skip type_id, result_id, set_id, selector.
-    // For ExtInst, operands are: type_id, result_id, set_id, selector, [args...]
-    std::vector<uint32_t> arg_ids;
+    // Extract argument IDs and look up values
+    std::vector<uint32_t> arg_ids = extract_extinst_arg_ids(inst);
     debug_print("EVAL_EXT: inst operands size=%zu\n", inst.operands().size());
     for (size_t i = 4; i < inst.operands().size(); ++i) {
         uint32_t op_type = get_operand_type(inst, i);
         uint32_t val = get_operand_id(inst, i);
         debug_print("  arg_idx=%zu op_type=%u offset=%u val=%u\n",
                     i, op_type, inst.operands()[i].offset, val);
-        if (op_type == static_cast<uint32_t>(
-                spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
-            op_type == static_cast<uint32_t>(
-                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-            if (val != 0) {
-                arg_ids.push_back(val);
-            }
-        }
     }
-
     debug_print("EVAL_EXT: selector=%u arg_ids=%zu", selector, arg_ids.size());
     for (auto a : arg_ids) debug_print(" %u", a);
     debug_print("\n");
@@ -3092,18 +3110,13 @@ static std::unique_ptr<Instruction> evaluate_extinst(
         auto it = constant_map.find(arg_id);
         debug_print("  LOOKUP: arg_id=%u found=%d\n", arg_id, (it != constant_map.end()));
         if (it != constant_map.end() && !it->second.empty()) {
-            // Use the first value as double
             double_args.push_back(static_cast<double>(it->second[0]));
         } else {
             return nullptr;
         }
     }
 
-    // Evaluate based on selector (GLSLstd450)
-    double result = 0;
-    bool valid = true;
-
-    // Handle vector arguments by repeating scalar operation
+    // Handle vector types by repeating scalar operation
     int vec_size = 1;
     std::shared_ptr<const Instruction> result_type =
         module.find_by_id(result_type_id);
@@ -3111,97 +3124,21 @@ static std::unique_ptr<Instruction> evaluate_extinst(
         vec_size = static_cast<int>(result_type->words().size()) - 2;
     }
 
-    // For vector types, we evaluate scalar and replicate
+    // Evaluate selector for each vector component
     for (int v = 0; v < vec_size; ++v) {
-        double arg = double_args[v % double_args.size()];
+        double result = evaluate_extinst_selector(selector, double_args, v);
+        if (!result_type) return nullptr;
 
-        switch (selector) {
-        case GLSLstd450Sin: result = std::sin(arg); break;
-        case GLSLstd450Cos: result = std::cos(arg); break;
-        case GLSLstd450Sqrt:
-            result = (arg >= 0.0) ? std::sqrt(arg) : 0.0;
-            break;
-        case GLSLstd450Floor: result = std::floor(arg); break;
-        case GLSLstd450Ceil: result = std::ceil(arg); break;
-        case GLSLstd450Round: result = std::round(arg); break;
-        case GLSLstd450Trunc: result = std::trunc(arg); break;
-        case GLSLstd450Fract: result = arg - std::floor(arg); break;
-        case GLSLstd450Radians: result = arg * (3.14159265358979 / 180.0); break;
-        case GLSLstd450Degrees: result = arg * (180.0 / 3.14159265358979); break;
-        case GLSLstd450Exp: result = std::exp(arg); break;
-        case GLSLstd450Exp2: result = std::exp2(arg); break;
-        case GLSLstd450Log:
-            result = (arg > 0.0) ? std::log(arg) : 0.0;
-            break;
-        case GLSLstd450Log2:
-            result = (arg > 0.0) ? std::log2(arg) : 0.0;
-            break;
-        case GLSLstd450Pow:
-            result = (arg >= 0.0) ? std::pow(arg, double_args.size() > 1 ? double_args[1] : arg) : 0.0;
-            break;
-        case GLSLstd450FSign:
-            result = (arg > 0.0) ? 1.0 : ((arg < 0.0) ? -1.0 : 0.0);
-            break;
-        case GLSLstd450FAbs:
-            result = std::abs(arg);
-            break;
-        case GLSLstd450FMin:
-            result = std::min(arg, double_args.size() > 1 ? double_args[1] : arg);
-            break;
-        case GLSLstd450FMax:
-            result = std::max(arg, double_args.size() > 1 ? double_args[1] : arg);
-            break;
-        case GLSLstd450Fma:
-            if (double_args.size() >= 3) {
-                result = double_args[0] * double_args[1] + double_args[2];
-            } else return nullptr;
-            break;
-        case GLSLstd450FMix:
-            if (double_args.size() >= 3) {
-                result = double_args[0] * (1.0 - double_args[2]) + double_args[1] * double_args[2];
-            } else return nullptr;
-            break;
-        case GLSLstd450UClamp:
-            if (double_args.size() >= 3) {
-                result = std::min(std::max(arg, double_args[1]), double_args[2]);
-            } else return nullptr;
-            break;
-        case GLSLstd450Step:
-            if (double_args.size() >= 2) {
-                result = (arg >= double_args[1]) ? 1.0 : 0.0;
-            } else return nullptr;
-            break;
-        case GLSLstd450SmoothStep:
-            if (double_args.size() >= 3) {
-                double t = (arg - double_args[0]) / (double_args[2] - double_args[0]);
-                result = std::min(std::max(t, 0.0), 1.0);
-            } else return nullptr;
-            break;
-        case GLSLstd450Modf:
-            if (double_args.size() >= 2) {
-                double b = double_args[1];
-                result = arg - std::floor(arg / b) * b;
-            } else return nullptr;
-            break;
-        default:
-            // Unsupported selector — skip this instruction
-            return nullptr;
-        }
-        if (!valid) return nullptr;
-    }
-
-    // Create the constant instruction
-    if (!result_type) return nullptr;
-
-    spv::Op type_opcode = result_type->opcode();
-    if (type_opcode == spv::Op::OpTypeFloat) {
-        if (vec_size == 1) {
-            return make_constant_float(module, result_type_id,
-                                       static_cast<float>(result));
-        } else {
-            std::vector<uint32_t> elems(vec_size,
-                static_cast<uint32_t>(result));
-            return make_constant_composite(module, elems);
+        spv::Op type_opcode = result_type->opcode();
+        if (type_opcode == spv::Op::OpTypeFloat) {
+            if (vec_size == 1) {
+                return make_constant_float(module, result_type_id,
+                                           static_cast<float>(result));
+            } else {
+                std::vector<uint32_t> elems(vec_size,
+                    static_cast<uint32_t>(result));
+                return make_constant_composite(module, elems);
+            }
         }
     }
 
