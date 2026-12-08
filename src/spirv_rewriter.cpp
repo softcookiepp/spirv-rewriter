@@ -1062,14 +1062,13 @@ std::shared_ptr<Instruction> Module::replace(
     }
 
     // Insert before the iterator (old instruction shifts down by 1).
-    std::cerr << "REPLACE: calling insert with it distance="
-              << std::distance(instructions_.begin(), it)
-              << ", size before=" << instructions_.size() << std::endl;
+    debug_print("REPLACE: calling insert with it distance=%td, size before=%zu\n",
+                std::distance(instructions_.begin(), it), instructions_.size());
     auto ret = insert(it, std::move(new_inst));
-    std::cerr << "REPLACE: after insert, ret distance="
-              << std::distance(instructions_.begin(), ret) << std::endl;
-    std::cerr << "REPLACE: new instruction at ret, result_id="
-              << ret->get()->result_id() << std::endl;
+    debug_print("REPLACE: after insert, ret distance=%td\n",
+                std::distance(instructions_.begin(), ret));
+    debug_print("REPLACE: new instruction at ret, result_id=%u\n",
+                ret->get()->result_id());
     it = ret;
 
     // Update bound_ for the new instruction's ID.
