@@ -45,6 +45,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -787,6 +788,9 @@ private:
     uint32_t generator_;
     uint32_t bound_;
     std::vector<std::unique_ptr<Instruction>> instructions_;
+    // Map from result_id to type_id — mirrors SPIRV-Tools' internal
+    // id_to_type_id used during binary parsing to detect duplicate IDs.
+    std::unordered_map<uint32_t, uint32_t> id_to_type_;
 };
 
 // ── Instruction builder forward declarations ─────────────────────────

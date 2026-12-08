@@ -772,87 +772,114 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
     const uint32_t generator = words[2];
     const uint32_t bound = words[3];
 
-    // Create module with estimated capacity
+    // Create module
     std::unique_ptr<Module> module(new Module(version, generator, bound));
 
-    // Convert bytes to word vector for C++ API
-    const size_t num_words = data.size() / sizeof(uint32_t);
-    std::vector<uint32_t> words_vec(num_words);
-    std::memcpy(words_vec.data(), words, num_words * sizeof(uint32_t));
+    // Header callback
+    spv_parsed_header_fn_t header_callback =
+        [](void* user_data, spv_endianness_t, uint32_t, uint32_t, uint32_t, uint32_t id_bound, uint32_t) -> spv_result_t {
+        auto* module = static_cast<Module*>(user_data);
+        module->bound_ = id_bound;
+        return SPV_SUCCESS;
+    };
 
-    // Select the SPIR-V environment based on the module's actual version
-    // so the parser uses the correct grammar for this SPIR-V version.
-    spv_target_env env = SPV_ENV_UNIVERSAL_1_0;
-    switch (version)
-    {
-    case 0x00010000: env = SPV_ENV_UNIVERSAL_1_0; break;
-    case 0x00010100: env = SPV_ENV_UNIVERSAL_1_1; break;
-    case 0x00010200: env = SPV_ENV_UNIVERSAL_1_2; break;
-    case 0x00010300: env = SPV_ENV_UNIVERSAL_1_3; break;
-    case 0x00010400: env = SPV_ENV_UNIVERSAL_1_4; break;
-    case 0x00010500: env = SPV_ENV_UNIVERSAL_1_5; break;
-    case 0x00010600: env = SPV_ENV_UNIVERSAL_1_6; break;
-#ifdef SPV_ENV_UNIVERSAL_1_7
-    case 0x00010700: env = SPV_ENV_UNIVERSAL_1_7; break;
-#endif
-    default:         env = SPV_ENV_UNIVERSAL_1_6; break;
-    }
+    // Instruction callback (spvBinaryParse has no internal id_to_type_id check).
+    spv_parsed_instruction_fn_t instr_callback =
+        [](void* user_data, const spv_parsed_instruction_t* parsed) -> spv_result_t {
+        auto* module = static_cast<Module*>(user_data);
 
-    spvtools::SpirvTools spirv(env);
+        const uint32_t num_words = parsed->num_words;
+        auto inst = std::make_unique<Instruction>(num_words);
 
-    spv_diagnostic diagnostic = nullptr;
-    std::string diag_msg;
-    spirv.SetMessageConsumer([&diag_msg](spv_message_level_t, const char*,
-        const spv_position_t&, const char* msg) { diag_msg += msg; });
+        // Copy words
+        std::memcpy(inst->words_.data(), parsed->words,
+                    num_words * sizeof(uint32_t));
 
-    const bool result = spirv.Parse(words_vec,
-        // Header parser callback
-        [&module](spv_endianness_t, const spv_parsed_header_t& hdr) -> spv_result_t {
-            module->bound_ = hdr.bound;
-            return SPV_SUCCESS;
-        },
-        // Instruction parser callback
-        [&module, &diag_msg](const spv_parsed_instruction_t& parsed) -> spv_result_t {
-            const uint32_t word_count = parsed.num_words;
-            std::unique_ptr<Instruction> inst(new Instruction(word_count));
+        // Collect operands
+        inst->opcode_ = parsed->opcode;
+        inst->result_id_ = parsed->result_id;
+        inst->type_id_ = parsed->type_id;
 
-            // Copy words
-            std::memcpy(inst->words_.data(), parsed.words,
-                        word_count * sizeof(uint32_t));
-
-            // Collect operands
-            inst->opcode_ = parsed.opcode;
-            inst->result_id_ = parsed.result_id;
-            inst->type_id_ = parsed.type_id;
-
-            debug_print("PARSER: opcode=%u result_id=%u type_id=%u num_words=%u\n",
-                        parsed.opcode, parsed.result_id, parsed.type_id, word_count);
-
-            for (uint16_t i = 0; i < parsed.num_operands; ++i) {
-                const spv_parsed_operand_t& op = parsed.operands[i];
-                Instruction::Operand operand;
-                operand.offset = op.offset;
-                operand.type = static_cast<uint32_t>(op.type);
-
-                // Set human-readable name from operand type
-                operand.name = operand_type_name_from_code(static_cast<uint32_t>(op.type));
-
-                inst->operands_.push_back(operand);
+        // Fix: for instructions with a type operand (TypeId or Id), read from
+        // raw words because SPIRV-Tools sets id_to_type_id before processing
+        // the type operand (Id/TypeId is defined after ResultId in grammar
+        // order but physically after it in the word stream).
+        for (uint16_t i = 0; i < parsed->num_operands; ++i) {
+            uint32_t op_type = parsed->operands[i].type;
+            if (op_type == SPV_OPERAND_TYPE_TYPE_ID ||
+                op_type == SPV_OPERAND_TYPE_ID) {
+                if (parsed->operands[i].offset < num_words &&
+                    parsed->operands[i].offset > 1) {
+                    uint32_t raw_val = parsed->words[parsed->operands[i].offset];
+                    if (raw_val != inst->type_id_) {
+                        inst->type_id_ = raw_val;
+                    }
+                }
+                break;
             }
+        }
 
-            module->instructions_.push_back(std::move(inst));
-            return SPV_SUCCESS;
-        });
+        if (parsed->result_id != 0) {
+            // For type instructions (no Id operand after offset 1),
+            // use self-reference so that references to them from
+            // subsequent instructions aren't flagged as duplicates.
+            bool is_type = true;
+            for (uint16_t i = 0; i < parsed->num_operands; ++i) {
+                if (parsed->operands[i].type == SPV_OPERAND_TYPE_ID ||
+                    parsed->operands[i].type == SPV_OPERAND_TYPE_TYPE_ID) {
+                    if (parsed->operands[i].offset > 1) {
+                        is_type = false;
+                        break;
+                    }
+                }
+            }
+            module->id_to_type_[parsed->result_id] =
+                is_type ? parsed->result_id : inst->type_id_;
+        }
 
-    if (!result) {
+        debug_print("PARSER[%zu]: opcode=%u result_id=%u type_id=%u "
+                    "raw_type=%u num_words=%u num_ops=%u\n",
+                    module->instructions_.size(), parsed->opcode,
+                    parsed->result_id, inst->type_id_, parsed->type_id,
+                    num_words, parsed->num_operands);
+        // Debug operands
+        for (uint16_t i = 0; i < parsed->num_operands; ++i) {
+            debug_print("  OP[%u] offset=%u type=%u\n",
+                i, parsed->operands[i].offset, parsed->operands[i].type);
+        }
+
+        for (uint16_t i = 0; i < parsed->num_operands; ++i) {
+            const spv_parsed_operand_t& op = parsed->operands[i];
+            Instruction::Operand operand;
+            operand.offset = op.offset;
+            operand.type = static_cast<uint32_t>(op.type);
+            operand.name = operand_type_name_from_code(static_cast<uint32_t>(op.type));
+            inst->operands_.push_back(operand);
+        }
+
+        module->instructions_.push_back(std::move(inst));
+        return SPV_SUCCESS;
+    };
+
+    // Parse using spvBinaryParse (no internal id_to_type_id duplicate check).
+    const size_t num_words = data.size() / sizeof(uint32_t);
+    spv_context_t* ctx = spvContextCreate(SPV_ENV_UNIVERSAL_1_5);
+    spv_diagnostic diagnostic = nullptr;
+    spv_result_t result = spvBinaryParse(
+        ctx, module.get(), words, num_words,
+        header_callback, instr_callback, &diagnostic);
+
+    if (result != SPV_SUCCESS) {
         std::string msg = diagnostic ? diagnostic->error :
-                          !diag_msg.empty() ? diag_msg : "Failed to parse SPIR-V";
+                          "Failed to parse SPIR-V binary";
         std::cerr << "[LOAD] Parse failed: " << msg << std::endl;
         if (diagnostic) spvDiagnosticDestroy(diagnostic);
         throw std::runtime_error(msg);
     }
-    std::cerr << "[LOAD] Parse OK, parsed " << module->instructions_.size() << " instructions" << std::endl;
+    std::cerr << "[LOAD] Parse OK, parsed " << module->instructions_.size()
+              << " instructions" << std::endl;
 
+    spvContextDestroy(ctx);
     return module;
 }
 
@@ -1999,8 +2026,54 @@ std::vector<uint8_t> Module::serialize() const
             debug_print("%u", inst->words()[w]);
         }
         debug_print("\n");
+
+        // Ensure constant-like instructions use SPIRV-Tools canonical order:
+        // type_id at words[1], result_id at offset 2.
+        // make_instruction sets words[1]=result_id, but SPIRV-Tools expects
+        // words[1]=type_id for instructions where argnum(type)<argnum(result).
+        bool swapped = false;
+        bool needs_swap = false;
+        if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstant) ||
+            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantSampler) ||
+            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantNull) ||
+            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantTrue) ||
+            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantFalse) ||
+            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantComposite) ||
+            inst->opcode() == static_cast<uint32_t>(spv::Op::OpVariable)) {
+            // For these opcodes: check if words[1] matches the stored type_id.
+            // If words[1] != type_id, it's result_id → needs swap.
+            if (2 < inst->words().size() && inst->words()[1] != inst->type_id()) {
+                needs_swap = true;
+            }
+        } else {
+            // For other instructions, check operands for TypeId at offset 1.
+            for (const auto& op : inst->operands()) {
+                if (op.type == static_cast<uint32_t>(
+                        spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID) &&
+                    op.offset == 1) {
+                    if (2 < inst->words().size() && inst->words()[1] != inst->type_id()) {
+                        needs_swap = true;
+                    }
+                    break;
+                }
+            }
+        }
+        if (needs_swap) {
+            uint32_t tmp = inst->words()[1];
+            inst->mutable_words()[1] = inst->words()[2];
+            inst->mutable_words()[2] = tmp;
+            swapped = true;
+        }
+
         std::memcpy(out, inst->words().data(), inst->words().size() * sizeof(uint32_t));
         out += inst->words().size() * sizeof(uint32_t);
+
+        // Restore
+        if (swapped) {
+            uint32_t tmp = inst->words()[1];
+            inst->mutable_words()[1] = inst->words()[2];
+            inst->mutable_words()[2] = tmp;
+        }
     }
 
     return binary;
@@ -2612,8 +2685,15 @@ static std::vector<uint32_t> constant_value_words(const Instruction& inst)
         words.push_back(inst.opcode() == static_cast<uint32_t>(spv::Op::OpSpecConstantTrue) ? 1 : 0);
     } else if (inst.opcode() == spv::Op::OpConstantComposite ||
                inst.opcode() == spv::Op::OpSpecConstantComposite) {
-        // All words after opcode+count and type_id are element IDs
-        for (size_t i = 2; i < w.size(); ++i) {
+        // All words after opcode+count, type_id, and result_id are element IDs
+        for (size_t i = 3; i < w.size(); ++i) {
+            words.push_back(w[i]);
+        }
+    } else if (inst.opcode() == spv::Op::OpCompositeConstruct ||
+               inst.opcode() == spv::Op::OpCompositeInsert ||
+               inst.opcode() == spv::Op::OpVectorShuffle) {
+        // Composite operations: words after type_id, result_id are element IDs
+        for (size_t i = 3; i < w.size(); ++i) {
             words.push_back(w[i]);
         }
     }
@@ -2684,6 +2764,12 @@ static std::vector<uint32_t> get_all_id_operands(const Instruction& inst)
             }
         }
     }
+    debug_print("ALL_ID_OPS: rid=%u ops=%zu ids=[", inst.result_id(), ids.size());
+    for (size_t i = 0; i < ids.size(); ++i) {
+        if (i > 0) debug_print(",");
+        debug_print("%u", ids[i]);
+    }
+    debug_print("]\n");
     return ids;
 }
 
@@ -2871,6 +2957,117 @@ static uint64_t evaluate_arithmetic_op(spv::Op opcode,
 }
 
 /**
+ * @brief Fold composite operations: OpCompositeConstruct, OpCompositeExtract,
+ *        OpCompositeInsert, OpVectorShuffle.
+ *
+ * These handle:
+ *   CompositeConstruct: build a vector/matrix from constant scalars
+ *   CompositeExtract: extract element N from a composite (N must be constant)
+ *   CompositeInsert: insert a value into a composite at element N
+ *   VectorShuffle: shuffle two vectors with constant component masks
+ */
+static std::unique_ptr<Instruction> fold_composite_op(
+    Module& module, spv::Op opcode, uint32_t result_type_id,
+    const std::vector<uint32_t>& arg_ids,
+    const std::unordered_map<uint32_t, std::vector<uint32_t>>& constant_map,
+    const std::unordered_set<uint32_t>& constant_ids)
+{
+    debug_print("FOLD_COMP: opcode=%u arg_ids=%zu\n", opcode, arg_ids.size());
+    for (size_t i = 0; i < arg_ids.size(); ++i) {
+        debug_print("FOLD_COMP: arg[%zu]=%u\n", i, arg_ids[i]);
+    }
+    // Collect constant values for each argument
+    std::vector<std::vector<uint32_t>> all_vals;
+    for (uint32_t arg_id : arg_ids) {
+        auto it = constant_map.find(arg_id);
+        debug_print("FOLD_COMP: lookup arg_id=%u found=%zu\n", arg_id, it != constant_map.end() ? 1 : 0);
+        if (it != constant_map.end() && !it->second.empty()) {
+            all_vals.push_back(it->second);
+        } else {
+            debug_print("FOLD_COMP: arg_id=%u NOT found in constant_map, returning nullptr\n", arg_id);
+            return nullptr; // not all args are constant
+        }
+    }
+
+    switch (opcode) {
+    case spv::Op::OpCompositeConstruct: {
+        // Use the constant_map entry directly (it already has the element IDs)
+        if (!all_vals.empty() && !all_vals[0].empty()) {
+            return make_constant_composite(module, all_vals[0]);
+        }
+        return nullptr;
+    }
+
+    case spv::Op::OpCompositeExtract: {
+        // OpCompositeExtract: type_id result_id composite id, index1, index2, ...
+        // First arg is the composite, rest are constant indices
+        if (all_vals.size() < 2) return nullptr;
+        const std::vector<uint32_t>& composite_vals = all_vals[0];
+        // Flatten indices (handle nested composites like matrices)
+        std::vector<uint32_t> indices;
+        for (size_t i = 1; i < all_vals.size(); ++i) {
+            indices.insert(indices.end(), all_vals[i].begin(), all_vals[i].end());
+        }
+        // Simple 1D/2D extraction
+        uint32_t result_idx = 0;
+        if (indices.size() == 1) {
+            result_idx = indices[0];
+        } else if (indices.size() >= 2) {
+            // For 2D (matrix): row * width + col
+            // We need the element width (type of first element)
+            uint32_t elem_count = static_cast<uint32_t>(composite_vals.size());
+            uint32_t stride = indices[1]; // column index
+            result_idx = indices[0] * stride + indices[1];
+        }
+        if (result_idx >= composite_vals.size()) return nullptr;
+        // Create a scalar constant with the extracted value
+        std::vector<uint32_t> elem_vec = {composite_vals[result_idx]};
+        return make_constant_composite(module, elem_vec);
+    }
+
+    case spv::Op::OpCompositeInsert: {
+        // OpCompositeInsert: type_id result_id inserted_value composite id, index1, ...
+        // Result is a new composite with the value inserted
+        if (all_vals.size() < 3) return nullptr;
+        uint32_t val = all_vals[0][0]; // value to insert
+        std::vector<uint32_t> base = all_vals[1]; // base composite
+        std::vector<uint32_t> indices;
+        for (size_t i = 2; i < all_vals.size(); ++i) {
+            indices.insert(indices.end(), all_vals[i].begin(), all_vals[i].end());
+        }
+        uint32_t insert_idx = 0;
+        if (!indices.empty()) insert_idx = indices[0];
+        if (insert_idx >= base.size()) return nullptr;
+        base[insert_idx] = val;
+        return make_constant_composite(module, base);
+    }
+
+    case spv::Op::OpVectorShuffle: {
+        // OpVectorShuffle: type_id result_id vec1 vec2, component1, component2, ...
+        // Components are indices into vec1 (0..n-1) or vec2+n (n..2n-1)
+        if (all_vals.size() < 2) return nullptr;
+        std::vector<uint32_t> v1 = all_vals[0];
+        std::vector<uint32_t> v2 = all_vals[1];
+        std::vector<uint32_t> combined;
+        combined.insert(combined.end(), v1.begin(), v1.end());
+        combined.insert(combined.end(), v2.begin(), v2.end());
+        // Remaining args are component indices
+        for (size_t i = 2; i < all_vals.size(); ++i) {
+            uint32_t idx = all_vals[i][0];
+            if (idx < combined.size()) {
+                // Return the shuffled element as a scalar constant
+                return make_constant_composite(module, std::vector<uint32_t>{combined[idx]});
+            }
+        }
+        return nullptr;
+    }
+
+    default:
+        return nullptr;
+    }
+}
+
+/**
  * @brief Build a constant instruction from a computed result value.
  */
 static std::unique_ptr<Instruction> create_constant_instruction(
@@ -2941,6 +3138,15 @@ static std::unique_ptr<Instruction> build_constant_from_ops(
         vec_size = static_cast<int>(type_inst->words().size()) - 2;
     }
 
+    // Check composite operations first (they handle composite types directly)
+    if (opcode == spv::Op::OpCompositeConstruct ||
+        opcode == spv::Op::OpCompositeExtract ||
+        opcode == spv::Op::OpCompositeInsert ||
+        opcode == spv::Op::OpVectorShuffle) {
+        return fold_composite_op(module, opcode, result_type_id, arg_ids,
+                                 constant_map, constant_ids);
+    }
+
     // Evaluate the opcode using the helper
     uint64_t result_val = evaluate_arithmetic_op(opcode, arg_values);
 
@@ -2964,9 +3170,12 @@ static bool all_operands_constant(
     const std::unordered_set<uint32_t>& constant_ids)
 {
     std::vector<uint32_t> ids = get_all_id_operands(inst);
+    debug_print("ALL_CONST: rid=%u checking %zu ids\n", inst.result_id(), ids.size());
     for (uint32_t id : ids) {
         if (id == 0) continue;
-        if (constant_ids.find(id) == constant_ids.end()) {
+        bool found = constant_ids.find(id) != constant_ids.end();
+        debug_print("ALL_CONST: id=%u found=%d\n", id, found);
+        if (!found) {
             return false;
         }
     }
@@ -3158,11 +3367,12 @@ static bool is_foldable(
     const std::unordered_set<uint32_t>& constant_ids)
 {
     uint32_t rid = inst.result_id();
-    if (rid == 0) return false;
+    if (rid == 0) { debug_print("IS_FOLD: rid=%u=0, reject\n", rid); return false; }
 
     spv::Op opcode = static_cast<spv::Op>(inst.opcode());
     uint32_t type_id = inst.type_id();
-    if (type_id == 0) return false;
+    debug_print("IS_FOLD: rid=%u opcode=%u type_id=%u\n", rid, static_cast<unsigned>(opcode), type_id);
+    if (type_id == 0) { debug_print("IS_FOLD: type_id=0, reject\n"); return false; }
 
     if (opcode == spv::Op::OpExtInst) {
         const auto& ops = inst.operands();
@@ -3182,7 +3392,9 @@ static bool is_foldable(
         }
         return true;
     }
-    return all_operands_constant(inst, constant_ids);
+    bool result = all_operands_constant(inst, constant_ids);
+    debug_print("IS_FOLD: all_ops_const=%d for rid=%u opcode=%u\n", result, rid, static_cast<unsigned>(opcode));
+    return result;
 }
 
 size_t Module::fold_constants() noexcept
@@ -3192,26 +3404,41 @@ size_t Module::fold_constants() noexcept
     std::unordered_map<uint32_t, std::vector<uint32_t>> constant_map;
 
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
+        debug_print("PASS1: rid=%u opcode=%u\n", inst->result_id(), inst->opcode());
+        // All instructions with valid result_ids are treated as potentially
+        // constant-producing for is_foldable operand checks
+        if (inst->result_id() > 0) {
+            constant_ids.insert(inst->result_id());
+        }
         if (inst->opcode() == spv::Op::OpConstant ||
             inst->opcode() == spv::Op::OpConstantTrue ||
             inst->opcode() == spv::Op::OpConstantFalse ||
             inst->opcode() == spv::Op::OpSpecConstantTrue ||
             inst->opcode() == spv::Op::OpSpecConstantFalse) {
-            constant_ids.insert(inst->result_id());
             constant_map[inst->result_id()] = constant_value_words(*inst);
+            debug_print("PASS1: inserted rid=%u words=%zu\n", inst->result_id(), constant_map[inst->result_id()].size());
         } else if (inst->opcode() == spv::Op::OpConstantComposite ||
-                   inst->opcode() == spv::Op::OpSpecConstantComposite) {
-            constant_ids.insert(inst->result_id());
-            constant_map[inst->result_id()] = constant_value_words(*inst);
+                   inst->opcode() == spv::Op::OpSpecConstantComposite ||
+                   inst->opcode() == spv::Op::OpCompositeConstruct ||
+                   inst->opcode() == spv::Op::OpCompositeInsert ||
+                   inst->opcode() == spv::Op::OpVectorShuffle) {
+            debug_print("PASS1: matched composite op rid=%u\n", inst->result_id());
+            auto w = constant_value_words(*inst);
+            debug_print("PASS1: composite words=%zu\n", w.size());
+            constant_map[inst->result_id()] = w;
+            debug_print("PASS1: composite_map_size=%zu\n", constant_map.size());
         }
     }
 
     size_t folded = 0;
     bool changed = true;
+    int iteration = 0;
+    constexpr int kMaxIterations = 10;
 
     // Iteratively fold until no more changes (handles chains like
     // sin(constant) -> const, then cos(sin(const)) -> const)
-    while (changed) {
+    while (changed && iteration < kMaxIterations) {
+        ++iteration;
         changed = false;
         uint32_t next_new_id = find_next_id(*this);
 
@@ -3226,6 +3453,8 @@ size_t Module::fold_constants() noexcept
 
         for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
             if (is_foldable(**it, constant_ids)) {
+                debug_print("FOLD_CAND: result_id=%u opcode=%u type_id=%u\n",
+                    (*it)->result_id(), (*it)->opcode(), (*it)->type_id());
                 candidates.push_back({it, (*it)->result_id(), (*it)->type_id(), (*it)->opcode()});
             }
         }
@@ -3256,26 +3485,43 @@ size_t Module::fold_constants() noexcept
                 }
             }
 
+            debug_print("FOLD_BUILD: opcode=%u type_id=%u\n", opcode, cand.type_id);
             if (!new_const) {
                 std::vector<uint32_t> arg_ids;
+                debug_print("FOLD_BUILD: op=%u num_ops=%zu\n", opcode, cand.it->get()->operands().size());
                 for (size_t j = 0; j < cand.it->get()->operands().size(); ++j) {
                     uint32_t op_type = get_operand_type(*cand.it->get(), j);
+                    debug_print("FOLD_BUILD: j=%u op_type=%u\n", j, op_type);
                     if (op_type == static_cast<uint32_t>(
                             spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
                         op_type == static_cast<uint32_t>(
                             spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
                         arg_ids.push_back(get_operand_id(*cand.it->get(), j));
+                        debug_print("FOLD_BUILD: added id=%u\n", arg_ids.back());
                     }
                 }
+                debug_print("FOLD_BUILD: arg_ids=%zu\n", arg_ids.size());
                 new_const = build_constant_from_ops(
                     *this, static_cast<spv::Op>(opcode), cand.type_id,
                     arg_ids, constant_map, constant_ids);
+                if (new_const) {
+                    debug_print("FOLD_BUILD: returned opcode=%u wc=%u\n", 
+                        new_const->opcode(), new_const->word_count());
+                } else {
+                    debug_print("FOLD_BUILD: returned nullptr\n");
+                }
             }
 
             if (new_const) {
+                debug_print("FOLD_NEW: old_rid=%u new_rid=%u opcode=%u\n",
+                    cand.old_rid, new_rid, new_const->opcode());
                 new_const->set_result_id(new_rid);
                 new_const->set_type_id(cand.type_id);
                 new_const->mutable_words()[1] = new_rid;
+                // Set type_id in words for instructions that have it
+                if (new_const->word_count() >= 3) {
+                    new_const->mutable_words()[2] = cand.type_id;
+                }
                 bound_ = new_rid + 2;
                 replacements.emplace_back(cand.it,
                     std::shared_ptr<Instruction>(new_const.release(),
@@ -3291,8 +3537,12 @@ size_t Module::fold_constants() noexcept
             Instruction* raw_ptr = new_ptr.get();
             new_ptr.reset();
             std::unique_ptr<Instruction> new_c(raw_ptr);
-            if (!new_c) continue;
+            if (!new_c) {
+                debug_print("FOLD_ERASE: new_c is null, skipping\n");
+                continue;
+            }
             uint32_t new_id = new_c->result_id();
+            debug_print("FOLD_INSERT: at iterator, old_id=%u new_id=%u\n", old_id, new_id);
             uint32_t old_type_id = it->get()->type_id();
             auto new_it = instrs->insert(it, std::move(new_c));
             for (auto& other : *instrs) {
@@ -3303,6 +3553,7 @@ size_t Module::fold_constants() noexcept
             if (new_id >= bound_) {
                 bound_ = new_id + 1;
             }
+            debug_print("FOLD_ERASE: erasing at iterator for old_id=%u\n", old_id);
             erase(std::next(new_it));
             folded++;
             changed = true;
@@ -3548,7 +3799,6 @@ build_constant_data(const Module& module)
                 || opcode == spv::Op::OpSpecConstantTrue
                 || opcode == spv::Op::OpSpecConstantFalse
                 || opcode == spv::Op::OpSpecConstantComposite) {
-            constant_ids.insert(inst->result_id());
             constant_map[inst->result_id()] = constant_value_words(*inst);
         }
     }

@@ -943,12 +943,48 @@ std::unique_ptr<Instruction>
 make_constant_composite(Module& module,
                         std::span<const uint32_t> element_ids)
 {
-    const uint16_t wc = static_cast<uint16_t>(2 + element_ids.size());
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpConstantComposite);
-    for (size_t i = 0; i < element_ids.size(); ++i) {
-        inst->words()[2 + i] = element_ids[i];
+    if (element_ids.empty()) return nullptr;
+
+    // Look up the type of the first element to derive the composite type.
+    auto first_inst = module.find_by_id(element_ids[0]);
+    if (!first_inst) return nullptr;
+    uint32_t elem_type_id = first_inst->type_id();
+
+    // Create the composite type (OpTypeArray for scalar array, OpTypeVector for vec).
+    // Find array stride and length from the module.
+    uint32_t composite_type_id = spirv_rewriter::find_next_id(module);
+    size_t len = element_ids.size();
+
+    // Use OpTypeArray: %array_type = OpTypeArray %elem_type %len
+    {
+        std::unique_ptr<Instruction> arr_type(new Instruction(4));
+        arr_type->mutable_words()[0] = (4U << 16) | static_cast<uint32_t>(spv::Op::OpTypeArray);
+        arr_type->mutable_words()[1] = composite_type_id;  // result_id (internal order)
+        arr_type->mutable_words()[2] = composite_type_id;       // type_id (internal order)
+        arr_type->mutable_words()[3] = len;
+        arr_type->opcode() = static_cast<uint32_t>(spv::Op::OpTypeArray);
+        arr_type->set_result_id(composite_type_id);
+        arr_type->set_type_id(composite_type_id);
+
+        Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), "IdResult"},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), "IdType"},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_LITERAL_INTEGER), "Length"},
+        };
+        arr_type->set_operands(std::vector<Instruction::Operand>(ops, ops+3));
+        module.insert(module.end(), std::move(arr_type));
     }
+
+    const uint16_t wc = static_cast<uint16_t>(2 + element_ids.size());
+    std::unique_ptr<Instruction> inst(new Instruction(wc));
+    inst->mutable_words()[0] = (static_cast<uint32_t>(wc) << 16) | static_cast<uint32_t>(spv::Op::OpConstantComposite);
+    inst->mutable_words()[1] = composite_type_id;  // type_id
+    for (size_t i = 0; i < element_ids.size(); ++i) {
+        inst->mutable_words()[2 + i] = element_ids[i];
+    }
+    inst->opcode() = static_cast<uint32_t>(spv::Op::OpConstantComposite);
+    inst->set_result_id(find_next_id(module));
+    inst->set_type_id(composite_type_id);
     return inst;
 }
 
@@ -1208,7 +1244,7 @@ make_composite_construct(Module& module,
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpCompositeConstruct);
     for (size_t i = 0; i < element_ids.size(); ++i) {
-        inst->words()[2 + i] = element_ids[i];
+        inst->words()[3 + i] = element_ids[i];
     }
     return inst;
 }

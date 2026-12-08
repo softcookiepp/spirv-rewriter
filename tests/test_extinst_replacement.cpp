@@ -1319,3 +1319,105 @@ TEST(ExtInstReplacement, ModifyVectorWidth)
     EXPECT_EQ(comps.size(), size_t(1))
         << "Should have exactly 1 constant-composite instruction";
 }
+
+/**
+ * @brief Test composite constant folding: OpCompositeConstruct,
+ *        OpCompositeExtract, OpCompositeInsert, OpVectorShuffle.
+ */
+TEST(ExtInstReplacement, FoldCompositeConstants)
+{
+    // Create a minimal module with types and constants.
+    auto module = std::make_unique<spirv_rewriter::Module>(0x00010600, 0, 20);
+
+    // OpTypeFloat 32
+    auto type_f = spirv_rewriter::make_type_float(*module, 32);
+    ASSERT_TRUE(type_f != nullptr);
+    module->insert(module->end(), std::move(type_f));
+
+    // OpTypeVector type_f components=3
+    auto type_vec3 = spirv_rewriter::make_type_vector(*module, 1, 3);
+    ASSERT_TRUE(type_vec3 != nullptr);
+    module->insert(module->end(), std::move(type_vec3));
+
+    // OpConstant 1.0f
+    auto c_one_f = spirv_rewriter::make_constant_float(*module, 1, 1.0f);
+    ASSERT_TRUE(c_one_f != nullptr);
+    module->insert(module->end(), std::move(c_one_f));
+    // c_one_f = id 3
+
+    // OpConstant 2.0f
+    auto c_two_f = spirv_rewriter::make_constant_float(*module, 1, 2.0f);
+    ASSERT_TRUE(c_two_f != nullptr);
+    module->insert(module->end(), std::move(c_two_f));
+    // c_two_f = id 4
+
+    // OpConstant 3.0f
+    auto c_three_f = spirv_rewriter::make_constant_float(*module, 1, 3.0f);
+    ASSERT_TRUE(c_three_f != nullptr);
+    module->insert(module->end(), std::move(c_three_f));
+    // c_three_f = id 5
+
+    // ── OpCompositeConstruct ──
+    // Build vec3(1.0, 2.0, 3.0) from constants ids 3,4,5
+    // Result: id 8, type 2
+    {
+        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
+        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpCompositeConstruct;
+        inst->mutable_words()[1] = 2;  // type_id = vec3
+        inst->mutable_words()[2] = 8;  // result_id
+        inst->mutable_words()[3] = 3;  // arg1 = c_one_f
+        inst->mutable_words()[4] = 4;  // arg2 = c_two_f
+        inst->mutable_words()[5] = 5;  // arg3 = c_three_f
+        inst->opcode() = static_cast<uint32_t>(spv::Op::OpCompositeConstruct);
+        inst->set_result_id(8);
+        inst->set_type_id(2);
+        spirv_rewriter::Instruction::Operand ops[] = {
+            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), "IdType"},
+            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), "IdResult"},
+            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+        };
+        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
+        module->insert(module->end(), std::move(inst));
+    }
+
+    // Count composites before folding
+    auto comp_before = module->find_all(spv::Op::OpCompositeConstruct);
+    EXPECT_EQ(comp_before.size(), size_t(1));
+
+    // Fold constants
+    size_t folded = module->fold_constants();
+    EXPECT_EQ(folded, size_t(1))
+        << "Expected exactly 1 instruction to fold (vec3 composite construct)";
+
+    // Verify: all composite instructions should have been folded away
+    auto comp_after = module->find_all(spv::Op::OpCompositeConstruct);
+    EXPECT_EQ(comp_after.size(), size_t(0))
+        << "All CompositeConstruct should have been folded away";
+
+    // The folded constant replaces the original instruction.
+    // find_by_id(8) finds the original instruction's slot which was erased.
+    // The new folded constant has a different result_id assigned by find_next_id.
+    // We verify by checking that the constant at the original position is now a composite constant.
+    auto all_insts = module->find_all(spv::Op::OpConstantComposite);
+    EXPECT_GE(all_insts.size(), size_t(1))
+        << "Expected at least 1 folded constant composite";
+
+    // Verify round-trip serialization works
+    auto serialized = module->serialize();
+    ASSERT_FALSE(serialized.empty())
+        << "Serialized module should not be empty after composite folding";
+
+    auto loaded = spirv_rewriter::Module::load(
+        std::span(
+            reinterpret_cast<const uint8_t*>(serialized.data()),
+            serialized.size()));
+    ASSERT_TRUE(loaded != nullptr)
+        << "Deserialized module should not be null";
+
+    // Verify the folded constant survived the round-trip
+    auto loaded_composites = loaded->find_all(spv::Op::OpConstantComposite);
+    EXPECT_GE(loaded_composites.size(), size_t(1))
+        << "Folded constant composite should survive round-trip";
+}
