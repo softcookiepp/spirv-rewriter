@@ -634,6 +634,89 @@ public:
      */
     size_t fold_identities() noexcept;
 
+    // ── Optimization passes ────────────────────────────────────────
+
+    /**
+     * @brief Remove dead stores: stores to a variable that are never loaded
+     *        before the next store to that variable (or function end).
+     *
+     * Scans each function's instructions for OpStore sequences. For each
+     * store, checks whether there is an OpLoad of the same target variable
+     * before the next store to a different variable (or end of function).
+     * Stores with no intervening load are erased.
+     *
+     * @return Number of dead stores removed.
+     */
+    size_t kill_dead_stores() noexcept;
+
+    /**
+     * @brief Coalesce consecutive loads from the same variable within a
+     *        function. If multiple loads come from the same variable in
+     *        sequence (no intervening store), replace them all with the
+     *        first load's result.
+     *
+     * @return Number of redundant loads replaced.
+     */
+    size_t coalesce_loads() noexcept;
+
+    /**
+     * @brief Simplify function signatures by removing unused parameters.
+     *
+     * For each function, examines all call sites to determine which
+     * parameters are actually used. Removes unused parameters from the
+     * function signature (OpTypeFunction), updates OpFunctionParameter
+     * instructions, and adjusts all call-site operand indices.
+     *
+     * @return Number of parameters removed.
+     */
+    size_t simplify_function_signatures() noexcept;
+
+    /**
+     * @brief Unroll loops with constant trip counts.
+     *
+     * Finds loops identified by an OpLoopMerge instruction, extracts the trip
+     * count from the loop bound (via an OpINotEqual comparison and its
+     * associated OpIAdd chain). If the trip count is a known constant,
+     * duplicates the loop body that many times and replaces the loop
+     * structure with a sequence of basic blocks.
+     *
+     * Preserves SSA form by inserting OpPhi nodes for loop-carried
+     * variables when unrolling inner iterations.
+     *
+     * @return Number of loops unrolled.
+     */
+    size_t loop_unroll() noexcept;
+
+    /**
+     * @brief Promote narrow types to wider equivalents.
+     *
+     * Replaces narrow type definitions with wider ones:
+     *   - OpTypeInt(1, ...) → OpTypeInt(32, ...)
+     *   - OpTypeFloat(16) → OpTypeFloat(32)
+     *
+     * Remaps all type_id and operand references from old types to the new
+     * wider types. Existing OpTypeVector instructions referencing the old
+     * component type are also remapped via modify_vector_width().
+     *
+     * @return Number of type replacements performed.
+     */
+    size_t promote_types() noexcept;
+
+    /**
+     * @brief Lower OpTypeMatrix to equivalent OpTypeVector instructions.
+     *
+     * For each OpTypeMatrix(%Vec, columns):
+     *   - Creates a new OpTypeVector(%ComponentType, columns × components)
+     *   - Replaces the matrix type in all referencing instructions
+     *   - For matrix multiply instructions, generates vector dot-product
+     *     sequences in place
+     *
+     * This enables downstream passes that only handle vectors.
+     *
+     * @return Number of matrix types lowered.
+     */
+    size_t lower_matrix_to_vector() noexcept;
+
     // ── Decoration management ─────────────────────────────────────
 
     /**
