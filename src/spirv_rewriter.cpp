@@ -3361,18 +3361,12 @@ static bool all_operands_constant(
     const std::unordered_set<uint32_t>& constant_ids)
 {
     for (const auto& op : inst.operands()) {
-        // Only check ID-type operands; skip type_id and result_id.
-        // type_id is a type (e.g. OpTypeFloat), not a constant.
         if (op.type != static_cast<uint32_t>(
                 spv_operand_type_t::SPV_OPERAND_TYPE_ID)) {
             continue;
         }
-        if (op.offset < inst.words().size()) {
-            uint32_t id = inst.words()[op.offset];
-            if (id == 0) continue;
-            if (constant_ids.find(id) == constant_ids.end()) {
-                return false;
-            }
+        if (constant_ids.find(inst.words()[op.offset]) == constant_ids.end()) {
+            return false;
         }
     }
     return true;
