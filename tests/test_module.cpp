@@ -497,10 +497,10 @@ TEST(SPIRVModule, CreateInstruction) {
 }
 
 TEST(SPIRVModule, CreateInstructionBadInput) {
-    // Too short
-    constexpr uint32_t short_words[] = {0x00010000u};
+    // Empty span → nullptr.
+    constexpr uint32_t empty_words[] = {};
     auto bad = spirv_rewriter::Module::create_instruction(
-        std::span<const uint32_t>(short_words, 1));
+        std::span<const uint32_t>(empty_words, 0));
     EXPECT_EQ(bad, nullptr);
 }
 

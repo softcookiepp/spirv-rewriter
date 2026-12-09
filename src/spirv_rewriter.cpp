@@ -1694,7 +1694,7 @@ bool Module::erase_by_id(const uint32_t id) noexcept
 std::unique_ptr<Instruction>
 Module::create_instruction(const std::span<const uint32_t> words)
 {
-    if (words.size() < 2) return nullptr;
+    if (words.size() < 1) return nullptr;
     const uint32_t raw = words[0];
     const uint32_t opcode_val = raw & 0xFFFF;
     const uint32_t word_count_raw = raw >> 16;
@@ -1709,7 +1709,7 @@ Module::create_instruction(const std::span<const uint32_t> words)
         word_count = static_cast<uint32_t>(words.size());
     }
 
-    if (word_count < 2 || word_count != words.size()) {
+    if (word_count < 1 || word_count != words.size()) {
         return nullptr;
     }
 
@@ -1724,13 +1724,13 @@ Module::create_instruction(const std::span<const uint32_t> words)
     if (ctx) {
         // Build a tiny module header so spvBinaryParse can parse the
         // instruction correctly.
-        std::vector<uint32_t> buf(4 + static_cast<size_t>(word_count));
+        std::vector<uint32_t> buf(5 + static_cast<size_t>(word_count));
         buf[0] = 0x07230203u;              // magic
         buf[1] = 0x00010000u;              // SPIR-V 1.0
         buf[2] = 0x00000000u;              // generator
-        buf[3] = 0x00000001u;              // bound
+        buf[3] = 0x00010000u;              // bound=65536 (large enough)
         buf[4] = 0x00000001u;              // 1 instruction
-        std::memcpy(&buf[4], words.data(), word_count * sizeof(uint32_t));
+        std::memcpy(&buf[5], words.data(), word_count * sizeof(uint32_t));
 
         spv_parsed_instruction_t parsed = {};
         spv_parsed_instruction_fn_t cb =
@@ -1739,7 +1739,7 @@ Module::create_instruction(const std::span<const uint32_t> words)
                 *(spv_parsed_instruction_t*)user_data = *pi;
                 return SPV_SUCCESS;
             };
-        spvBinaryParse(ctx, nullptr, buf.data(), buf.size(), nullptr, cb,
+        spvBinaryParse(ctx, &parsed, buf.data(), buf.size(), nullptr, cb,
                        nullptr);
         if (parsed.num_operands > 0) {
 #ifdef SPIRV_REWRITER_DEBUG
@@ -2063,10 +2063,32 @@ uint32_t Module::modify_vector_width(
     if (!old_vec || old_vec->opcode() != static_cast<uint32_t>(spv::Op::OpTypeVector))
         return 0;
 
-    // 2. Extract component type (words[2] = component_type_id).
+    // 2. Extract component type.
+    //    For 5-word layout: [wc+Op, result_type, result_id, component_type,
+    //    component_count] → component_type at words[3].
+    //    For 4-word layout (SPIRV-Tools implicit): [wc+Op, result_id,
+    //    type_id, component_type, count] → component_type at words[3].
+    //    For make_type_vector's compact layout: [wc+Op, result_id,
+    //    component_type, count] → component_type at words[2].
     const auto& old_words = old_vec->words();
-    if (old_words.size() < 4) return 0;
-    uint32_t component_type_id = old_words[2];
+    if (old_words.size() < 3) return 0;
+
+    // Try to find component_type via operands (type=SPV_OPERAND_TYPE_ID at
+    // offset > 2 is the canonical ID_REF).  Fall back to words[2] for
+    // compact 4-word vectors created by make_type_vector.
+    uint32_t component_type_id = 0;
+    for (const auto& op : old_vec->operands()) {
+        if (op.type == static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+            op.offset > 2 && op.offset < old_words.size()) {
+            component_type_id = old_words[op.offset];
+            break;
+        }
+    }
+    if (component_type_id == 0) {
+        // Fallback: for 4-word compact vectors, component_type is at words[2].
+        component_type_id = old_words[2];
+    }
 
     // 3. If scalarizing (new_component_count == 1), create a new scalar
     //    component type if the old component is itself a vector.
@@ -2077,8 +2099,9 @@ uint32_t Module::modify_vector_width(
         if (comp_inst && comp_inst->opcode() == static_cast<uint32_t>(spv::Op::OpTypeVector)) {
             // Old component is a vector (e.g. vec4<vec2> → vec4<float>).
             // Recursively scalarize: find the underlying scalar.
+            // Standard layout: [wc+Op, result_type, result_id, component_type, component_count]
             const auto& comp_words = comp_inst->words();
-            uint32_t inner_id = comp_words.size() >= 4 ? comp_words[2] : 0;
+            uint32_t inner_id = comp_words.size() >= 4 ? comp_words[3] : 0;
 
             auto inner_inst = find_by_id(inner_id);
             if (inner_inst) {
@@ -2087,8 +2110,8 @@ uint32_t Module::modify_vector_width(
                 }
                 else if (inner_inst->opcode() == static_cast<uint32_t>(spv::Op::OpTypeInt)) {
                     // Create a matching scalar int.
-                    uint32_t width = comp_words.size() >= 4 ? comp_words[3] : 32;
-                    uint32_t signedness = comp_words.size() >= 5 ? comp_words[4] : 1;
+                    uint32_t width = comp_words.size() >= 5 ? comp_words[4] : 32;
+                    uint32_t signedness = comp_words.size() >= 6 ? comp_words[5] : 1;
                     new_component_id = make_type_int(*this, width, signedness != 0)->result_id();
                 }
                 else {
