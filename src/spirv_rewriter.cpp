@@ -3229,7 +3229,13 @@ static std::unique_ptr<Instruction> create_constant_instruction(
 {
     if (result_type_opcode == spv::Op::OpTypeInt) {
         if (vec_size == 1) {
-            int bit_width = static_cast<int>(/* type instruction words[2] */ 32);
+            // Look up bit width from the actual type instruction.
+            std::shared_ptr<const Instruction> type_inst =
+                module.find_by_id(result_type_id);
+            int bit_width = 32; // fallback
+            if (type_inst && type_inst->words().size() >= 3) {
+                bit_width = static_cast<int>(type_inst->words()[2]);
+            }
             if (bit_width == 8) {
                 return make_constant_int(module, result_type_id,
                                          static_cast<uint32_t>(result_val & 0xFF));
