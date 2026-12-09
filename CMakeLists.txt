@@ -67,6 +67,7 @@ add_library(spirv-rewriter STATIC
     src/spirv_rewriter_pass.cpp
     src/spirv_rewriter_pass_precise.cpp
     src/spirv_rewriter_pass_invert.cpp
+    src/spirv_rewriter_pass_descriptor.cpp
     src/spirv_rewriter_instruction.cpp
     src/spirv_rewriter_entry_point.cpp
     src/spirv_rewriter_capabilities.cpp
@@ -114,6 +115,7 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         tests/test_extinst_replacement.cpp
         tests/test_pass_precise.cpp
         tests/test_pass_invert.cpp
+        tests/test_pass_descriptor.cpp
     )
 
     target_link_libraries(test-spirv-rewriter
