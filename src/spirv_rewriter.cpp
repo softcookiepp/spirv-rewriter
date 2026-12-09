@@ -2884,6 +2884,38 @@ static uint32_t get_operand_id(const Instruction& inst, size_t operand_idx)
     return 0;
 }
 
+// Build constant map from current module state (for use by multiple passes).
+static uint32_t get_val32(const std::vector<uint32_t>& vals, size_t idx) {
+    return (idx < vals.size()) ? vals[idx] : 0xFFFFFFFFu;
+}
+
+static std::pair<std::unordered_set<uint32_t>,
+                 std::unordered_map<uint32_t, std::vector<uint32_t>>>
+build_constant_data(const Module& module)
+{
+    std::unordered_set<uint32_t> constant_ids;
+    std::unordered_map<uint32_t, std::vector<uint32_t>> constant_map;
+    for (const auto& inst : module.instructions()) {
+        spv::Op opcode = static_cast<spv::Op>(inst->opcode());
+        bool is_constant = opcode == spv::Op::OpConstant
+                        || opcode == spv::Op::OpConstantTrue
+                        || opcode == spv::Op::OpConstantFalse
+                        || opcode == spv::Op::OpSpecConstant
+                        || opcode == spv::Op::OpSpecConstantTrue
+                        || opcode == spv::Op::OpSpecConstantFalse
+                        || opcode == spv::Op::OpConstantComposite
+                        || opcode == spv::Op::OpSpecConstantComposite
+                        || opcode == spv::Op::OpCompositeConstruct
+                        || opcode == spv::Op::OpCompositeInsert
+                        || opcode == spv::Op::OpVectorShuffle;
+        if (is_constant && inst->result_id() > 0) {
+            constant_ids.insert(inst->result_id());
+            constant_map[inst->result_id()] = constant_value_words(*inst);
+        }
+    }
+    return {constant_ids, constant_map};
+}
+
 /**
  * @brief Get the type of an operand at a given operand index.
  */
@@ -3564,34 +3596,7 @@ static bool is_foldable(
 size_t Module::fold_constants() noexcept
 {
     // Pass 1: Build the set of constant-producing IDs and their values
-    std::unordered_set<uint32_t> constant_ids;
-    std::unordered_map<uint32_t, std::vector<uint32_t>> constant_map;
-
-    for (const std::unique_ptr<Instruction>& inst : instructions_) {
-        debug_print("PASS1: rid=%u opcode=%u\n", inst->result_id(), inst->opcode());
-        if (inst->result_id() > 0) {
-            if (inst->opcode() == spv::Op::OpConstant ||
-                inst->opcode() == spv::Op::OpConstantTrue ||
-                inst->opcode() == spv::Op::OpConstantFalse ||
-                inst->opcode() == spv::Op::OpSpecConstantTrue ||
-                inst->opcode() == spv::Op::OpSpecConstantFalse) {
-                constant_ids.insert(inst->result_id());
-                constant_map[inst->result_id()] = constant_value_words(*inst);
-                debug_print("PASS1: inserted rid=%u words=%zu\n", inst->result_id(), constant_map[inst->result_id()].size());
-            } else if (inst->opcode() == spv::Op::OpConstantComposite ||
-                       inst->opcode() == spv::Op::OpSpecConstantComposite ||
-                       inst->opcode() == spv::Op::OpCompositeConstruct ||
-                       inst->opcode() == spv::Op::OpCompositeInsert ||
-                       inst->opcode() == spv::Op::OpVectorShuffle) {
-                debug_print("PASS1: matched composite op rid=%u\n", inst->result_id());
-                auto w = constant_value_words(*inst);
-                debug_print("PASS1: composite words=%zu\n", w.size());
-                constant_ids.insert(inst->result_id());
-                constant_map[inst->result_id()] = w;
-                debug_print("PASS1: composite_map_size=%zu\n", constant_map.size());
-            }
-        }
-    }
+    auto [constant_ids, constant_map] = build_constant_data(*this);
 
     size_t folded = 0;
     bool changed = true;
@@ -3940,34 +3945,6 @@ size_t Module::kill_unused_variables() noexcept
 }
 
 // ── Module::fold_identities ───────────────────────────────────────────
-
-namespace {
-// Build constant map from current module state (for use by multiple passes).
-static uint32_t get_val32(const std::vector<uint32_t>& vals, size_t idx) {
-    return (idx < vals.size()) ? vals[idx] : 0xFFFFFFFFu;
-}
-
-static std::pair<std::unordered_set<uint32_t>,
-                 std::unordered_map<uint32_t, std::vector<uint32_t>>>
-build_constant_data(const Module& module)
-{
-    std::unordered_set<uint32_t> constant_ids;
-    std::unordered_map<uint32_t, std::vector<uint32_t>> constant_map;
-    for (const auto& inst : module.instructions()) {
-        spv::Op opcode = static_cast<spv::Op>(inst->opcode());
-        if (opcode == spv::Op::OpConstant || opcode == spv::Op::OpConstantTrue
-                || opcode == spv::Op::OpConstantFalse
-                || opcode == spv::Op::OpConstantComposite
-                || opcode == spv::Op::OpSpecConstant
-                || opcode == spv::Op::OpSpecConstantTrue
-                || opcode == spv::Op::OpSpecConstantFalse
-                || opcode == spv::Op::OpSpecConstantComposite) {
-            constant_map[inst->result_id()] = constant_value_words(*inst);
-        }
-    }
-    return {constant_ids, constant_map};
-}
-} // namespace
 
 size_t Module::fold_identities() noexcept
 {
