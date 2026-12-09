@@ -3496,16 +3496,10 @@ static std::unique_ptr<Instruction> evaluate_extinst(
 
     // Extract argument IDs and look up values
     std::vector<uint32_t> arg_ids = extract_extinst_arg_ids(inst);
-    debug_print("EVAL_EXT: inst operands size=%zu\n", inst.operands().size());
     for (size_t i = 4; i < inst.operands().size(); ++i) {
-        uint32_t op_type = get_operand_type(inst, i);
-        uint32_t val = get_operand_id(inst, i);
-        debug_print("  arg_idx=%zu op_type=%u offset=%u val=%u\n",
-                    i, op_type, inst.operands()[i].offset, val);
+        (void)get_operand_type(inst, i);
+        (void)get_operand_id(inst, i);
     }
-    debug_print("EVAL_EXT: selector=%u arg_ids=%zu", selector, arg_ids.size());
-    for (auto a : arg_ids) debug_print(" %u", a);
-    debug_print("\n");
 
     if (arg_ids.empty()) return nullptr;
 
@@ -3513,7 +3507,6 @@ static std::unique_ptr<Instruction> evaluate_extinst(
     std::vector<double> double_args;
     for (uint32_t arg_id : arg_ids) {
         auto it = constant_map.find(arg_id);
-        debug_print("  LOOKUP: arg_id=%u found=%d\n", arg_id, (it != constant_map.end()));
         if (it != constant_map.end() && !it->second.empty()) {
             double_args.push_back(static_cast<double>(it->second[0]));
         } else {
