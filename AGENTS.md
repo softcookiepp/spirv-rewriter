@@ -16,6 +16,7 @@ All code lives in the `spirv_rewriter` namespace. Public headers live under `inc
   - **SPIRV-Headers** — SPIR-V grammar and header definitions (header-only)
   - **SPIRV-Tools** — Parsing, validation, binary utilities (static library)
   - **GoogleTest** — Test framework (only built when `SPIRV_REWRITER_BUILD_TESTS` is ON)
+- **Do not modify files inside `third_party/` submodules.** Treat them as read-only dependencies — if you need to change behavior, patch via CMake override flags, local wrapper headers, or a thin local source file that wraps the dependency.
 
 ## Style Guide
 
