@@ -1769,6 +1769,12 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
         if (old_is_type) {
             new_type_id = new_id;  // replaced a type, remap to new type
         }
+        // If the old instruction's type_id itself pointed to old_id
+        // (e.g. a variable whose type_id happens to equal its own result_id
+        // after a previous remap), update it to new_id as well.
+        if (new_type_id == old_id) {
+            new_type_id = new_id;
+        }
         debug_print("REMAP_TYPE: type_id %u -> %u (old_type=%u, old_is_type=%d) w.size()=%u type_id_offset=%u\n",
                     inst.type_id_, new_type_id, old_type_id, old_is_type, w.size(), type_id_offset);
         if (type_id_offset < w.size()) {
@@ -2886,7 +2892,7 @@ static uint32_t get_operand_id(const Instruction& inst, size_t operand_idx)
 
 // Build constant map from current module state (for use by multiple passes).
 static uint32_t get_val32(const std::vector<uint32_t>& vals, size_t idx) {
-    return (idx < vals.size()) ? vals[idx] : 0xFFFFFFFFu;
+    return (idx < vals.size()) ? vals[idx] : 0u;
 }
 
 static std::pair<std::unordered_set<uint32_t>,
@@ -3720,6 +3726,78 @@ size_t Module::fold_constants() noexcept
     return folded;
 }
 
+// ── Helpers ──────────────────────────────────────────────────────────────
+
+static bool is_persistent_opcode(spv::Op opcode) noexcept
+{
+    switch (opcode) {
+    // Types
+    case spv::Op::OpTypeInt:
+    case spv::Op::OpTypeFloat:
+    case spv::Op::OpTypeVector:
+    case spv::Op::OpTypeMatrix:
+    case spv::Op::OpTypeArray:
+    case spv::Op::OpTypeRuntimeArray:
+    case spv::Op::OpTypeStruct:
+    case spv::Op::OpTypePointer:
+    case spv::Op::OpTypeFunction:
+    case spv::Op::OpTypeImage:
+    case spv::Op::OpTypeSampler:
+    case spv::Op::OpTypeSampledImage:
+        return true;
+    // Constants
+    case spv::Op::OpConstant:
+    case spv::Op::OpConstantTrue:
+    case spv::Op::OpConstantFalse:
+    case spv::Op::OpConstantComposite:
+    case spv::Op::OpConstantSampler:
+    case spv::Op::OpConstantNull:
+    case spv::Op::OpSpecConstant:
+    case spv::Op::OpSpecConstantTrue:
+    case spv::Op::OpSpecConstantFalse:
+    case spv::Op::OpSpecConstantComposite:
+    case spv::Op::OpSpecConstantOp:
+        return true;
+    // Decorations
+    case spv::Op::OpDecorate:
+    case spv::Op::OpDecorateId:
+    case spv::Op::OpDecorationGroup:
+    case spv::Op::OpGroupDecorate:
+    case spv::Op::OpGroupMemberDecorate:
+    case spv::Op::OpMemberDecorate:
+    case spv::Op::OpDecorateStringGOOGLE:
+        return true;
+    // Module declarations
+    case spv::Op::OpExtension:
+    case spv::Op::OpExtInstImport:
+    case spv::Op::OpMemoryModel:
+    case spv::Op::OpEntryPoint:
+    case spv::Op::OpExecutionMode:
+        return true;
+    // Debug / string
+    case spv::Op::OpSource:
+    case spv::Op::OpSourceExtension:
+    case spv::Op::OpString:
+    case spv::Op::OpName:
+    case spv::Op::OpMemberName:
+    case spv::Op::OpLine:
+        return true;
+    // Control / labels
+    case spv::Op::OpSelectionMerge:
+    case spv::Op::OpLoopMerge:
+    case spv::Op::OpLabel:
+    case spv::Op::OpCapability:
+    case spv::Op::OpNop:
+        return true;
+    // Variables
+    case spv::Op::OpVariable:
+    case spv::Op::OpUndef:
+        return true;
+    default:
+        return false;
+    }
+}
+
 // ── Module::kill_unused_variables ───────────────────────────────────────
 
 size_t Module::kill_unused_variables() noexcept
@@ -3831,65 +3909,13 @@ size_t Module::kill_unused_variables() noexcept
         }
     }
 
-    // Opcodes that always survive regardless of liveness.
-    static const std::unordered_set<uint32_t> keep_opcodes = {
-        static_cast<uint32_t>(spv::Op::OpTypeInt),
-        static_cast<uint32_t>(spv::Op::OpTypeFloat),
-        static_cast<uint32_t>(spv::Op::OpTypeVector),
-        static_cast<uint32_t>(spv::Op::OpTypeMatrix),
-        static_cast<uint32_t>(spv::Op::OpTypeArray),
-        static_cast<uint32_t>(spv::Op::OpTypeRuntimeArray),
-        static_cast<uint32_t>(spv::Op::OpTypeStruct),
-        static_cast<uint32_t>(spv::Op::OpTypePointer),
-        static_cast<uint32_t>(spv::Op::OpTypeFunction),
-        static_cast<uint32_t>(spv::Op::OpTypeImage),
-        static_cast<uint32_t>(spv::Op::OpTypeSampler),
-        static_cast<uint32_t>(spv::Op::OpTypeSampledImage),
-        static_cast<uint32_t>(spv::Op::OpConstant),
-        static_cast<uint32_t>(spv::Op::OpConstantTrue),
-        static_cast<uint32_t>(spv::Op::OpConstantFalse),
-        static_cast<uint32_t>(spv::Op::OpConstantComposite),
-        static_cast<uint32_t>(spv::Op::OpConstantSampler),
-        static_cast<uint32_t>(spv::Op::OpConstantNull),
-        static_cast<uint32_t>(spv::Op::OpSpecConstant),
-        static_cast<uint32_t>(spv::Op::OpSpecConstantTrue),
-        static_cast<uint32_t>(spv::Op::OpSpecConstantFalse),
-        static_cast<uint32_t>(spv::Op::OpSpecConstantComposite),
-        static_cast<uint32_t>(spv::Op::OpSpecConstantOp),
-        static_cast<uint32_t>(spv::Op::OpDecorate),
-        static_cast<uint32_t>(spv::Op::OpDecorateId),
-        static_cast<uint32_t>(spv::Op::OpDecorationGroup),
-        static_cast<uint32_t>(spv::Op::OpGroupDecorate),
-        static_cast<uint32_t>(spv::Op::OpGroupMemberDecorate),
-        static_cast<uint32_t>(spv::Op::OpMemberDecorate),
-        static_cast<uint32_t>(spv::Op::OpDecorateStringGOOGLE),
-        static_cast<uint32_t>(spv::Op::OpExtension),
-        static_cast<uint32_t>(spv::Op::OpExtInstImport),
-        static_cast<uint32_t>(spv::Op::OpMemoryModel),
-        static_cast<uint32_t>(spv::Op::OpEntryPoint),
-        static_cast<uint32_t>(spv::Op::OpExecutionMode),
-        static_cast<uint32_t>(spv::Op::OpSource),
-        static_cast<uint32_t>(spv::Op::OpSourceExtension),
-        static_cast<uint32_t>(spv::Op::OpString),
-        static_cast<uint32_t>(spv::Op::OpName),
-        static_cast<uint32_t>(spv::Op::OpMemberName),
-        static_cast<uint32_t>(spv::Op::OpLine),
-        static_cast<uint32_t>(spv::Op::OpSelectionMerge),
-        static_cast<uint32_t>(spv::Op::OpLoopMerge),
-        static_cast<uint32_t>(spv::Op::OpLabel),
-        static_cast<uint32_t>(spv::Op::OpCapability),
-        static_cast<uint32_t>(spv::Op::OpNop),
-        static_cast<uint32_t>(spv::Op::OpVariable),
-        static_cast<uint32_t>(spv::Op::OpUndef),
-    };
-
     size_t erased = 0;
     for (auto it = instructions_.begin(); it != instructions_.end(); ) {
         Instruction& inst = **it;
         spv::Op opcode = static_cast<spv::Op>(inst.opcode());
         uint32_t rid = inst.result_id();
 
-        if (keep_opcodes.count(static_cast<uint32_t>(opcode))) {
+        if (is_persistent_opcode(opcode)) {
             ++it;
             continue;
         }
@@ -3988,7 +4014,7 @@ size_t Module::fold_identities() noexcept
             || opcode == spv::Op::OpUDiv || opcode == spv::Op::OpSRem
             || opcode == spv::Op::OpSMod || opcode == spv::Op::OpUMod) {
             const auto& ops = inst.operands();
-            if (ops.size() >= 3) {
+            if (ops.size() >= 4) {
                 uint32_t op0 = get_operand_id(inst, 0);
                 uint32_t op1 = get_operand_id(inst, 1);
                 uint32_t op2 = get_operand_id(inst, 2); // arg1
