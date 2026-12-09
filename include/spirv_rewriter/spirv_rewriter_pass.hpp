@@ -59,6 +59,7 @@
 namespace spirv_rewriter {
 
 class Module;
+class PassManager;
 
 /**
  * @brief A single SPIR-V transformation pass.

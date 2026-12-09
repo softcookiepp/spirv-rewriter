@@ -25,7 +25,7 @@
  * @brief SPIR-V extension instruction builders (INTEL).
  */
 
-#include "spirv_rewriter/spirv_rewriter_instruction.hpp"
+#include "spirv_rewriter/spirv_rewriter_instruction_intel.hpp"
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
 
 namespace spirv_rewriter {

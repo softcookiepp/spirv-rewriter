@@ -35,6 +35,10 @@
  */
 
 #include <spirv_rewriter/spirv_rewriter.hpp>
+#include <spirv_rewriter/spirv_rewriter_instruction_khr.hpp>
+#include <spirv_rewriter/spirv_rewriter_instruction_nv.hpp>
+#include <spirv_rewriter/spirv_rewriter_instruction_ext.hpp>
+#include <spirv_rewriter/spirv_rewriter_instruction_intel.hpp>
 #include <gtest/gtest.h>
 
 // ── Test helper ─────────────────────────────────────────────────────

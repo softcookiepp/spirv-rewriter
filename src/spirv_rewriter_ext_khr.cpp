@@ -25,7 +25,7 @@
  * @brief SPIR-V extension instruction builders (KHR).
  */
 
-#include "spirv_rewriter/spirv_rewriter_instruction.hpp"
+#include "spirv_rewriter/spirv_rewriter_instruction_khr.hpp"
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
 
 namespace spirv_rewriter {

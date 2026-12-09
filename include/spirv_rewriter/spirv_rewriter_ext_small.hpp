@@ -25,12 +25,13 @@
  * @brief SPIR-V extension instruction builders (NonUniformAMD, VALVE, GOOGLE, QCOM, AMDX, ARM).
  */
 
-#include "spirv_rewriter/spirv_rewriter_instruction.hpp"
+#ifndef SPIRV_REWRITER_EXT_SMALL_HPP
+#define SPIRV_REWRITER_EXT_SMALL_HPP
+
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
+#include "spirv_rewriter/spirv_rewriter_builders.hpp"
 
-namespace spirv_rewriter {
-
-// ── Shared static helpers (used by KHR + NV ray tracing) ───────────────
+// ── Shared static helpers (used by KHR + NV ray tracing) ───────────
 
 /**
  * @brief Create any ray-query void op: OpIgnoreIntersection, OpTerminateRay, etc.
@@ -973,7 +974,5 @@ make_graph_end_arm(Module& module)
     return make_instruction(module, wc, spv::Op::OpGraphEndARM);
 }
 
+#endif // SPIRV_REWRITER_EXT_SMALL_HPP
 
-
-
-} // namespace spirv_rewriter

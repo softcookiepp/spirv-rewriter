@@ -57,6 +57,11 @@
 
 namespace spirv_rewriter {
 
+// Forward-declare Instruction/Module so ext_small and builders can use
+// std::unique_ptr<Instruction> and Module& before the full definitions.
+class Instruction;
+class Module;
+
 // ── Forward declarations ─────────────────────────────────────────
 
 /**
@@ -874,6 +879,10 @@ inline void debug_print(const char* format, ...) noexcept
 #endif
     (void)format;
 }
+
+// Include extension helpers inside namespace so they see Instruction/Module.
+// Must come after full Instruction/Module definition in core.hpp.
+#include "spirv_rewriter/spirv_rewriter_ext_small.hpp"
 
 } // namespace spirv_rewriter
 

@@ -51,6 +51,8 @@
 
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
 
+#include <functional>
+
 namespace spirv_rewriter {
 
 /**
@@ -132,6 +134,38 @@ bool remove_entry_point(Module& module, uint32_t function_id);
  * @return true if the entry point was found and removed.
  */
 bool remove_entry_point_by_name(Module& module, std::string_view name);
+
+// ── Extension instruction wrapping ───────────────────────────────────
+
+/**
+ * @brief Wrap all matching OpExtInst instructions with a wrapper function.
+ *
+ * Finds OpExtInst instructions whose selector matches the given value,
+ * builds a wrapper function containing a copy of the original instruction
+ * body, then replaces each match with an OpFunctionCall to the wrapper.
+ *
+ * @param module The module to modify.
+ * @param extinst_set The OpExtInst set ID to match.
+ * @param selector The function selector within the set to match.
+ * @return ID of the created wrapper function, or 0 if no matches found.
+ */
+uint32_t wrap_instructions(Module& module, uint32_t extinst_set,
+                           uint32_t selector) noexcept;
+
+/**
+ * @brief Wrap all matching instructions with a wrapper function.
+ *
+ * Finds instructions matching the predicate, builds a wrapper function
+ * containing a copy of the original instruction body, then replaces each
+ * match with an OpFunctionCall to the wrapper.
+ *
+ * @param module The module to modify.
+ * @param predicate A function that returns true for instructions to wrap.
+ * @return ID of the created wrapper function, or 0 if no matches found.
+ */
+uint32_t wrap_matching_instructions(Module& module,
+                                    std::function<bool(const Instruction&)>
+                                        predicate) noexcept;
 
 } // namespace spirv_rewriter
 
