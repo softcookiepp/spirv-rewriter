@@ -65,6 +65,7 @@ add_subdirectory(${TART_DIR} ${CMAKE_BINARY_DIR}/third_party/tart-build)
 add_library(spirv-rewriter STATIC
     src/spirv_rewriter.cpp
     src/spirv_rewriter_pass.cpp
+    src/spirv_rewriter_pass_precise.cpp
     src/spirv_rewriter_instruction.cpp
     src/spirv_rewriter_entry_point.cpp
     src/spirv_rewriter_capabilities.cpp
@@ -110,6 +111,7 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         tests/test_functions.cpp
         tests/test_runtime_validation.cpp
         tests/test_extinst_replacement.cpp
+        tests/test_pass_precise.cpp
     )
 
     target_link_libraries(test-spirv-rewriter
