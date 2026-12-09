@@ -3322,14 +3322,19 @@ static bool all_operands_constant(
     const Instruction& inst,
     const std::unordered_set<uint32_t>& constant_ids)
 {
-    std::vector<uint32_t> ids = get_all_id_operands(inst);
-    debug_print("ALL_CONST: rid=%u checking %zu ids\n", inst.result_id(), ids.size());
-    for (uint32_t id : ids) {
-        if (id == 0) continue;
-        bool found = constant_ids.find(id) != constant_ids.end();
-        debug_print("ALL_CONST: id=%u found=%d\n", id, found);
-        if (!found) {
-            return false;
+    for (const auto& op : inst.operands()) {
+        // Only check ID-type operands; skip type_id and result_id.
+        // type_id is a type (e.g. OpTypeFloat), not a constant.
+        if (op.type != static_cast<uint32_t>(
+                spv_operand_type_t::SPV_OPERAND_TYPE_ID)) {
+            continue;
+        }
+        if (op.offset < inst.words().size()) {
+            uint32_t id = inst.words()[op.offset];
+            if (id == 0) continue;
+            if (constant_ids.find(id) == constant_ids.end()) {
+                return false;
+            }
         }
     }
     return true;
@@ -3558,28 +3563,27 @@ size_t Module::fold_constants() noexcept
 
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
         debug_print("PASS1: rid=%u opcode=%u\n", inst->result_id(), inst->opcode());
-        // All instructions with valid result_ids are treated as potentially
-        // constant-producing for is_foldable operand checks
         if (inst->result_id() > 0) {
-            constant_ids.insert(inst->result_id());
-        }
-        if (inst->opcode() == spv::Op::OpConstant ||
-            inst->opcode() == spv::Op::OpConstantTrue ||
-            inst->opcode() == spv::Op::OpConstantFalse ||
-            inst->opcode() == spv::Op::OpSpecConstantTrue ||
-            inst->opcode() == spv::Op::OpSpecConstantFalse) {
-            constant_map[inst->result_id()] = constant_value_words(*inst);
-            debug_print("PASS1: inserted rid=%u words=%zu\n", inst->result_id(), constant_map[inst->result_id()].size());
-        } else if (inst->opcode() == spv::Op::OpConstantComposite ||
-                   inst->opcode() == spv::Op::OpSpecConstantComposite ||
-                   inst->opcode() == spv::Op::OpCompositeConstruct ||
-                   inst->opcode() == spv::Op::OpCompositeInsert ||
-                   inst->opcode() == spv::Op::OpVectorShuffle) {
-            debug_print("PASS1: matched composite op rid=%u\n", inst->result_id());
-            auto w = constant_value_words(*inst);
-            debug_print("PASS1: composite words=%zu\n", w.size());
-            constant_map[inst->result_id()] = w;
-            debug_print("PASS1: composite_map_size=%zu\n", constant_map.size());
+            if (inst->opcode() == spv::Op::OpConstant ||
+                inst->opcode() == spv::Op::OpConstantTrue ||
+                inst->opcode() == spv::Op::OpConstantFalse ||
+                inst->opcode() == spv::Op::OpSpecConstantTrue ||
+                inst->opcode() == spv::Op::OpSpecConstantFalse) {
+                constant_ids.insert(inst->result_id());
+                constant_map[inst->result_id()] = constant_value_words(*inst);
+                debug_print("PASS1: inserted rid=%u words=%zu\n", inst->result_id(), constant_map[inst->result_id()].size());
+            } else if (inst->opcode() == spv::Op::OpConstantComposite ||
+                       inst->opcode() == spv::Op::OpSpecConstantComposite ||
+                       inst->opcode() == spv::Op::OpCompositeConstruct ||
+                       inst->opcode() == spv::Op::OpCompositeInsert ||
+                       inst->opcode() == spv::Op::OpVectorShuffle) {
+                debug_print("PASS1: matched composite op rid=%u\n", inst->result_id());
+                auto w = constant_value_words(*inst);
+                debug_print("PASS1: composite words=%zu\n", w.size());
+                constant_ids.insert(inst->result_id());
+                constant_map[inst->result_id()] = w;
+                debug_print("PASS1: composite_map_size=%zu\n", constant_map.size());
+            }
         }
     }
 
