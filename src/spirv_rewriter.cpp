@@ -1025,32 +1025,37 @@ std::shared_ptr<Instruction> Module::replace(
     const uint32_t old_type_id = it->get()->type_id();
     const uint32_t replaced_opcode_raw = it->get()->opcode();
     // Determine if the replaced instruction is a type instruction.
-    // Check that the opcode is NOT OpVariable, OpFunction, OpLabel,
-    // OpConstant, OpConstantComposite, OpConstantTrue, OpConstantFalse,
-    // OpConstantSampler, OpConstantNull, or OpFunctionCall
-    // to distinguish from type-like opcodes (e.g. OpTypeReserveId = 36
-    // shares its opcode value with OpVariable = 59 in the old enum).
+    // Check that the opcode is NOT one of the 12 non-type opcodes below.
     const uint32_t opcode = it->get()->opcode();
     debug_print("REPLACE: replaced opcode=%u, old_type_id=%u\n", opcode, old_type_id);
+    // Data-driven non-type opcode check (sorted by enum value for binary search).
+    static constexpr std::array<spv::Op, 12> non_type_opcode_values = {{
+        spv::Op::OpConstantTrue,
+        spv::Op::OpConstantFalse,
+        spv::Op::OpConstant,
+        spv::Op::OpConstantComposite,
+        spv::Op::OpConstantSampler,
+        spv::Op::OpConstantNull,
+        spv::Op::OpFunction,
+        spv::Op::OpFunctionCall,
+        spv::Op::OpVariable,
+        spv::Op::OpLoad,
+        spv::Op::OpStore,
+        spv::Op::OpLabel,
+    }};
+
     bool old_is_type = true;
-    switch (opcode) {
-    case static_cast<uint32_t>(spv::Op::OpVariable):
-    case static_cast<uint32_t>(spv::Op::OpFunction):
-    case static_cast<uint32_t>(spv::Op::OpLabel):
-    case static_cast<uint32_t>(spv::Op::OpConstant):
-    case static_cast<uint32_t>(spv::Op::OpConstantComposite):
-    case static_cast<uint32_t>(spv::Op::OpConstantTrue):
-    case static_cast<uint32_t>(spv::Op::OpConstantFalse):
-    case static_cast<uint32_t>(spv::Op::OpConstantSampler):
-    case static_cast<uint32_t>(spv::Op::OpConstantNull):
-    case static_cast<uint32_t>(spv::Op::OpFunctionCall):
-    case static_cast<uint32_t>(spv::Op::OpStore):
-    case static_cast<uint32_t>(spv::Op::OpLoad):
-        old_is_type = false;
-        break;
-    default:
-        old_is_type = true;
-        break;
+    {
+        auto it2 = std::lower_bound(
+            non_type_opcode_values.begin(),
+            non_type_opcode_values.end(),
+            static_cast<spv::Op>(opcode),
+            [](spv::Op lhs, spv::Op rhs) noexcept {
+                return lhs < rhs;
+            });
+        if (it2 != non_type_opcode_values.end() && *it2 == static_cast<spv::Op>(opcode)) {
+            old_is_type = false;
+        }
     }
 
     // Insert before the iterator (old instruction shifts down by 1).
