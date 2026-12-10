@@ -3171,23 +3171,27 @@ static uint64_t evaluate_arithmetic_op(spv::Op opcode,
     case spv::Op::OpFAdd:
     case spv::Op::OpFSub:
     case spv::Op::OpFMul:
-    case spv::Op::OpFDiv:
+    case spv::Op::OpFDiv: {
         if (arg_values.size() >= 2) {
-            double a = static_cast<double>(arg_values[0]);
-            double b = static_cast<double>(arg_values[1]);
-            double result = 0;
-            switch (opcode) {
-            case spv::Op::OpFAdd: result = a + b; break;
-            case spv::Op::OpFSub: result = a - b; break;
-            case spv::Op::OpFMul: result = a * b; break;
-            case spv::Op::OpFDiv:
-                result = (b != 0.0) ? a / b : 0.0;
-                break;
-            default: result = 0.0; break;
+            constexpr std::array<spv::Op, 4> fop_values = {{
+                spv::Op::OpFAdd, spv::Op::OpFSub, spv::Op::OpFMul, spv::Op::OpFDiv
+            }};
+            auto it = std::lower_bound(
+                fop_values.begin(), fop_values.end(), opcode,
+                [](spv::Op lhs, spv::Op rhs) noexcept { return lhs < rhs; });
+            const size_t idx = it != fop_values.end() && *it == opcode
+                ? static_cast<size_t>(std::distance(fop_values.begin(), it)) : 0;
+            const double a = static_cast<double>(arg_values[0]);
+            const double b = static_cast<double>(arg_values[1]);
+            switch (idx) {
+            case 0: return static_cast<uint32_t>(a + b);
+            case 1: return static_cast<uint32_t>(a - b);
+            case 2: return static_cast<uint32_t>(a * b);
+            default: return static_cast<uint32_t>(b != 0.0 ? a / b : 0.0);
             }
-            return static_cast<uint32_t>(result);
         }
         return 0;
+    }
     case spv::Op::OpNot:
         if (arg_values.size() >= 1) return ~static_cast<uint64_t>(arg_values[0]);
         return 0;
@@ -3225,21 +3229,23 @@ static uint64_t evaluate_arithmetic_op(spv::Op opcode,
     case spv::Op::OpSGreaterThanEqual:
     case spv::Op::OpUGreaterThanEqual: {
         if (arg_values.size() >= 2) {
-            uint64_t a = arg_values[0], b = arg_values[1];
-            switch (opcode) {
-            case spv::Op::OpSLessThan:
-            case spv::Op::OpULessThan:
-                return (a < b) ? 1 : 0;
-            case spv::Op::OpSLessThanEqual:
-            case spv::Op::OpULessThanEqual:
-                return (a <= b) ? 1 : 0;
-            case spv::Op::OpSGreaterThan:
-            case spv::Op::OpUGreaterThan:
-                return (a > b) ? 1 : 0;
-            case spv::Op::OpSGreaterThanEqual:
-            case spv::Op::OpUGreaterThanEqual:
-                return (a >= b) ? 1 : 0;
-            default: return 0;
+            constexpr std::array<spv::Op, 8> cmp_values = {{
+                spv::Op::OpSLessThan, spv::Op::OpSLessThanEqual,
+                spv::Op::OpSGreaterThan, spv::Op::OpSGreaterThanEqual,
+                spv::Op::OpULessThan, spv::Op::OpULessThanEqual,
+                spv::Op::OpUGreaterThan, spv::Op::OpUGreaterThanEqual
+            }};
+            auto it = std::lower_bound(
+                cmp_values.begin(), cmp_values.end(), opcode,
+                [](spv::Op lhs, spv::Op rhs) noexcept { return lhs < rhs; });
+            const size_t idx = it != cmp_values.end() && *it == opcode
+                ? static_cast<size_t>(std::distance(cmp_values.begin(), it)) : 0;
+            const uint64_t a = arg_values[0], b = arg_values[1];
+            switch (idx % 4) {
+            case 0: return (a < b) ? 1 : 0;
+            case 1: return (a <= b) ? 1 : 0;
+            case 2: return (a > b) ? 1 : 0;
+            default: return (a >= b) ? 1 : 0;
             }
         }
         return 0;
