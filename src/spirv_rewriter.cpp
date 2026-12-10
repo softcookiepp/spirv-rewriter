@@ -1326,20 +1326,27 @@ std::shared_ptr<const Instruction> Module::find_function(uint32_t id) const noex
 
 namespace {
 
+// Block-terminator opcodes (sorted for binary search).
+static constexpr std::array<spv::Op, 7> terminator_opcode_values = {{
+    spv::Op::OpBranch,
+    spv::Op::OpBranchConditional,
+    spv::Op::OpKill,
+    spv::Op::OpReturn,
+    spv::Op::OpReturnValue,
+    spv::Op::OpSwitch,
+    spv::Op::OpUnreachable,
+}};
+
 static bool is_block_terminator(spv::Op op) noexcept
 {
-    switch (op) {
-        case spv::Op::OpBranch:
-        case spv::Op::OpBranchConditional:
-        case spv::Op::OpReturn:
-        case spv::Op::OpReturnValue:
-        case spv::Op::OpSwitch:
-        case spv::Op::OpKill:
-        case spv::Op::OpUnreachable:
-            return true;
-        default:
-            return false;
-    }
+    auto it = std::lower_bound(
+        terminator_opcode_values.begin(),
+        terminator_opcode_values.end(),
+        op,
+        [](spv::Op lhs, spv::Op rhs) noexcept {
+            return lhs < rhs;
+        });
+    return it != terminator_opcode_values.end() && *it == op;
 }
 
 // Process a terminator instruction, adding predecessor edges to the
