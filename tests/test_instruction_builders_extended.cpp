@@ -75,15 +75,18 @@ TEST(BuilderExt, MakeTypeMatrix)
     auto mod = load_test_module();
     ASSERT_NE(mod, nullptr);
 
-    auto float_type = spirv_rewriter::make_type_float(*mod, 32);
-    ASSERT_NE(float_type, nullptr);
-    uint32_t float_id = float_type->result_id();
+    // Create a 4-wide float vector type
+    auto v4float = spirv_rewriter::make_type_vector(*mod,
+        spirv_rewriter::make_type_float(*mod, 32)->result_id(), 4);
+    ASSERT_NE(v4float, nullptr);
 
-    auto mat = spirv_rewriter::make_type_matrix(*mod, float_id, 4);
+    // Create a 4x4 matrix with that vector as columns
+    auto mat = spirv_rewriter::make_type_matrix(*mod, v4float->result_id(), 4);
     ASSERT_NE(mat, nullptr);
     EXPECT_EQ(mat->opcode(), spv::Op::OpTypeMatrix);
-    EXPECT_EQ(mat->words()[2], float_id);
-    EXPECT_EQ(mat->words()[3], 4u);
+    EXPECT_EQ(mat->words()[1], v4float->result_id());  // IdResultType
+    EXPECT_NE(mat->words()[2], 0u);                     // IdResult (non-zero)
+    EXPECT_EQ(mat->words()[4], 4u);                     // column count
     EXPECT_EQ(mat->word_count(), 5u);
 }
 

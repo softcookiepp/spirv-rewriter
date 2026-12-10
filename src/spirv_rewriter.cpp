@@ -812,6 +812,14 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
         inst->result_id_ = parsed->result_id;
         inst->type_id_ = parsed->type_id;
 
+        // Debug: print parsed words for OpTypeMatrix
+        if (parsed->opcode == 24) {
+            std::cerr << "[LOAD] OpTypeMatrix parsed words:";
+            for (int i = 0; i < num_words; ++i)
+                std::cerr << " w[" << i << "]=" << parsed->words[i];
+            std::cerr << std::endl;
+        }
+
         // Fix: for instructions with a type operand (TypeId or Id), read from
         // raw words because SPIRV-Tools sets id_to_type_id before processing
         // the type operand (Id/TypeId is defined after ResultId in grammar
@@ -854,6 +862,9 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
                     module->instructions_.size(), parsed->opcode,
                     parsed->result_id, inst->type_id_, parsed->type_id,
                     num_words, parsed->num_operands);
+        if (parsed->opcode == 24) {
+            std::cerr << "PARSER INST[" << module->instructions_.size() << "] after callback: words[1]=" << inst->words()[1] << " words[2]=" << inst->words()[2] << " words[3]=" << inst->words()[3] << " words[4]=" << inst->words()[4] << std::endl;
+        }
         // Debug operands
         for (uint16_t i = 0; i < parsed->num_operands; ++i) {
             debug_print("  OP[%u] offset=%u type=%u\n",
@@ -870,11 +881,17 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
         }
 
         module->instructions_.push_back(std::move(inst));
+        std::cerr << "[LOAD] callback #" << module->instructions_.size() << " result_id=" << parsed->result_id << " num_words=" << parsed->num_words << std::endl;
         return SPV_SUCCESS;
     };
 
     // Parse using spvBinaryParse (no internal id_to_type_id duplicate check).
     const size_t num_words = data.size() / sizeof(uint32_t);
+    std::cerr << "[LOAD] binary size=" << data.size() << " num_words=" << num_words << std::endl;
+    // Debug first 10 words of binary
+    for (size_t i = 0; i < std::min(num_words, (size_t)10); ++i) {
+        std::cerr << "[LOAD] w" << i << "=" << data[i*4] << std::endl;
+    }
     spv_context_t* ctx = spvContextCreate(SPV_ENV_UNIVERSAL_1_5);
     spv_diagnostic diagnostic = nullptr;
     spv_result_t result = spvBinaryParse(
@@ -2313,8 +2330,6 @@ std::vector<uint8_t> Module::serialize() const
     std::memcpy(binary.data(), header, sizeof(header));
 
     // Bulk-copy instruction words into the binary in one pass.
-    debug_print("[SERIALIZE] total_inst_words=%zu total_size=%zu\n",
-                total_instruction_words, total_size);
     uint8_t* out = binary.data() + Module::HeaderSize * sizeof(uint32_t);
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
         // Fix word count in first word to match actual words().size()
@@ -2359,12 +2374,23 @@ std::vector<uint8_t> Module::serialize() const
                 }
             }
         }
+        debug_print("[SERIALIZE] instr result_id=%u opcode=%u PRE-SWAP: words[1]=%u words[2]=%u type_id=%u needs_swap=%d\n",
+                    inst->result_id(), inst->opcode(),
+                    inst->words()[1],
+                    inst->words()[2] < inst->words().size() ? inst->words()[2] : 0,
+                    inst->type_id(), needs_swap);
+
         if (needs_swap) {
             uint32_t tmp = inst->words()[1];
             inst->mutable_words()[1] = inst->words()[2];
             inst->mutable_words()[2] = tmp;
             swapped = true;
         }
+
+        debug_print("[SERIALIZE] instr result_id=%u opcode=%u words[0]=%u words[1]=%u words[2]=%u\n",
+                    inst->result_id(), inst->opcode(),
+                    inst->words()[0], inst->words()[1],
+                    inst->words()[2] < inst->words().size() ? inst->words()[2] : 0);
 
         std::memcpy(out, inst->words().data(), inst->words().size() * sizeof(uint32_t));
         out += inst->words().size() * sizeof(uint32_t);
@@ -5129,7 +5155,8 @@ size_t Module::promote_types() noexcept
 size_t Module::lower_matrix_to_vector() noexcept
 {
     size_t lowered = 0;
-    auto matrix_types = find_all_mut(static_cast<spv::Op>(24));
+    uint32_t prev_new_vec_id = 0;  // track previous iteration's new_vec for fixup
+    auto matrix_types = find_all_mut(static_cast<spv::Op>(17));
     debug_print("[LOWER_MAT] found %zu matrix types\n", matrix_types.size());
     for (auto& mat_inst : matrix_types) {
         if (mat_inst->words().size() < 4) continue;
@@ -5153,10 +5180,6 @@ size_t Module::lower_matrix_to_vector() noexcept
         // validates (it requires a matrix-type left operand).
         auto new_vec = make_type_vector(*this, component_type_id, total_components);
         uint32_t new_vec_id = new_vec->result_id();
-        debug_print("[LOWER_MAT] new_vec created: opcode=%u result_id=%u words=[%u,%u,%u,%u]\n",
-                    new_vec->opcode(), new_vec->result_id(),
-                    new_vec->words()[0], new_vec->words()[1],
-                    new_vec->words()[2], new_vec->words()[3]);
 
         // Insert new_vec first so it appears in the instruction list for
         // find_next_id when we build new_mat.
@@ -5175,10 +5198,6 @@ size_t Module::lower_matrix_to_vector() noexcept
         // mat2x2 so MatrixTimesVector validates (column type == result type).
         auto new_mat = make_type_matrix(*this, component_vec_id, column_count);
         uint32_t new_mat_id = new_mat->result_id();
-        debug_print("[LOWER_MAT] new_mat created: opcode=%u result_id=%u words=[%u,%u,%u,%u]\n",
-                    new_mat->opcode(), new_mat->result_id(),
-                    new_mat->words()[0], new_mat->words()[1],
-                    new_mat->words()[2], new_mat->words()[3]);
 
         // Find iterator to the old matrix type so we can replace it in-place.
         // This preserves definition-before-reference ordering in the module.
@@ -5199,51 +5218,94 @@ size_t Module::lower_matrix_to_vector() noexcept
                     old_mat_id, bound(), new_mat_id, new_vec_id, bound());
 
         auto referencing = find_all_referencing_mut(old_mat_id);
-        debug_print("[LOWER_MAT] remap %u -> %u, found %zu refs\n",
-                    old_mat_id, new_mat_id, referencing.size());
         for (auto& ref : referencing) {
             // Skip the old instruction itself — its result_id stays at old_mat_id
             // while new_mat_id is the new matrix type's ID. Erasing it later
             // avoids any collision.
             if (ref->result_id() == old_mat_id) continue;
-            uint32_t old_tid = ref->type_id();
-            uint32_t old_rid = ref->result_id();
             remap_id_references(*ref, old_mat_id, new_mat_id, true, 0);
-            debug_print("[LOWER_MAT]   inst type_id=%u (was %u) result_id=%u (was %u) words[2]=%u\n",
-                        ref->type_id(), old_tid, ref->result_id(), old_rid,
-                        ref->words().size() > 2 ? ref->words()[2] : 0);
             // Fix word count to match actual words size after remap
             if (static_cast<uint16_t>(ref->words().size()) != ref->word_count()) {
                 ref->mutable_words()[0] = (static_cast<uint32_t>(ref->words().size()) << 16) | ref->opcode();
             }
-            debug_print("[LOWER_MAT]   AFTER: words[0]=%u words[1]=%u words[2]=%u words[3]=%u\n",
-                        ref->words().size() > 0 ? ref->words()[0] : 0,
-                        ref->words().size() > 1 ? ref->words()[1] : 0,
-                        ref->words().size() > 2 ? ref->words()[2] : 0,
-                        ref->words().size() > 3 ? ref->words()[3] : 0);
         }
 
         // Erase the old matrix type now, before scanning arrays
         // (so we don't hold shared_ptrs across the erase)
         erase_by_id(old_mat_id);
 
+        // Remap all references from the old vector type to the new one.
+        // Without this, OpTypeRuntimeArray / OpTypePointer etc. still
+        // point at the erased old_vec_id and fail validation.
+        {
+            uint32_t current_bound = bound_;
+            uint32_t old_type_id = 0;
+            auto old_vec = find_by_id(component_vec_id);
+            if (old_vec) old_type_id = old_vec->type_id();
+            for (auto& instr : instructions_) {
+                // Skip the old instruction itself — its result_id changes below,
+                // and erasing it later would fail to find it by the old ID.
+                if (instr->result_id() == component_vec_id) continue;
+                remap_id_references(*instr, component_vec_id, new_vec_id,
+                                    true, old_type_id);
+                // For type remaps, the catch-all loop in remap_id_references
+                // replaces ALL operand words matching old_id — this can
+                // accidentally remap execution-mode IDs, etc.  Revert
+                // replacements in operands whose type is not ID/TypeId.
+                if (instr->opcode() == static_cast<uint32_t>(spv::Op::OpExecutionMode)) {
+                    for (auto& op : instr->operands_) {
+                        uint32_t spv_type = op.type;
+                        if (spv_type != static_cast<uint32_t>(
+                                spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                            spv_type != static_cast<uint32_t>(
+                                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID) &&
+                            spv_type != static_cast<uint32_t>(
+                                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+                            std::span<uint32_t> w = instr->mutable_words();
+                            if (op.offset < w.size() && w[op.offset] == new_vec_id) {
+                                w[op.offset] = component_vec_id;
+                            }
+                        }
+                    }
+                }
+                if (static_cast<uint16_t>(instr->words().size()) != instr->word_count()) {
+                    instr->mutable_words()[0] = (static_cast<uint32_t>(instr->words().size()) << 16) | instr->opcode();
+                }
+            }
+            bound_ = std::max(bound_, current_bound);
+        }
+
+        // Fix up matrix column types that were changed by the catch-all
+        // remap: any matrix whose column_type was the old_vec_id is now
+        // pointing to the new_vec (because the catch-all replaced it).
+        // Subsequent iterations' new matrices still reference old_vec_id
+        // in their column_type; remap those too so they point to the
+        // current new_vec instead.
+        for (auto& instr : instructions_) {
+            if (instr->opcode() != static_cast<uint32_t>(spv::Op::OpTypeMatrix)) continue;
+            std::span<uint32_t> w = instr->mutable_words();
+            if (w.size() >= 3 && (w[2] == component_vec_id || w[2] == prev_new_vec_id)) {
+                w[2] = new_vec_id;
+            }
+        }
+        prev_new_vec_id = new_vec_id;
+
+        // Erase the old vector type — the new_vec replaces it.
+        // Without this, the SPIRV-Tools parser sees duplicate ID 17
+        // (old vector + new matrix's IdRef reference).
+        erase_by_id(component_vec_id);
+
         // Now update OpTypeArray members that might reference the matrix type
         // (arrays created before the remap may still hold a ref to old_mat_id)
         auto array_types = find_all_mut(static_cast<spv::Op>(33));
         for (auto& arr : array_types) {
             std::vector<uint32_t> awords(arr->words().begin(), arr->words().end());
-            for (size_t w = 0; w < awords.size(); ++w) {
-                if (awords[w] == old_mat_id) {
-                    awords[w] = new_vec_id;
+            for (size_t w_idx = 0; w_idx < awords.size(); ++w_idx) {
+                if (awords[w_idx] == old_mat_id) {
+                    awords[w_idx] = new_vec_id;
+
+                    arr->mutable_words()[w_idx] = awords[w_idx];
                 }
-            }
-            std::vector<uint32_t> mw_copy(arr->words().begin(), arr->words().end());
-            for (size_t w = 0; w < mw_copy.size() && w < awords.size(); ++w) {
-                mw_copy[w] = awords[w];
-            }
-            std::span<uint32_t> mw_ref = arr->mutable_words();
-            for (size_t w = 0; w < mw_ref.size() && w < mw_copy.size(); ++w) {
-                mw_ref[w] = mw_copy[w];
             }
             arr->refresh_id_fields();
             // Fix word count to match actual words size
@@ -5252,31 +5314,7 @@ size_t Module::lower_matrix_to_vector() noexcept
             }
         }
 
-        // Debug: check result_id=31 words after OpTypeArray loop
-        auto inst31 = find_by_id(31);
-        if (inst31) {
-            debug_print("[LOWER_MAT] AFTER_ARRAY: result_id=31 words[0]=%u opcode=%u\n",
-                        inst31->words()[0], inst31->opcode());
-        }
-
         ++lowered;
-    }
-
-    // Debug: dump all result IDs
-    for (const auto& inst : instructions_) {
-        debug_print("[LOWER_MAT] FINAL: result_id=%u opcode=%u words().size()=%zu\n",
-                    inst->result_id(), inst->opcode(), inst->words().size());
-    }
-    // Debug: dump the very last instruction specifically
-    if (!instructions_.empty()) {
-        auto& last = instructions_.back();
-        debug_print("[LOWER_MAT] LAST inst: result_id=%u opcode=%u words=[",
-                    last->result_id(), last->opcode());
-        for (size_t i = 0; i < last->words().size(); ++i) {
-            if (i > 0) debug_print(",");
-            debug_print("%u", last->words()[i]);
-        }
-        debug_print("] words().size()=%zu\n", last->words().size());
     }
 
     return lowered;

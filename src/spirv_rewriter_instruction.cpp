@@ -808,11 +808,30 @@ make_type_float(Module& module, uint32_t bits)
 }
 
 std::unique_ptr<Instruction>
-make_type_matrix(Module& module, uint32_t component_type_id,
+make_type_matrix(Module& module, uint32_t component_vec_id,
                  uint32_t column_count)
 {
-    return make_two_operand_type(module, 5, spv::Op::OpTypeMatrix,
-                                 component_type_id, column_count, false);
+    // SPIR-V 1.1/1.2 OpTypeMatrix: [wc+Op, IdResult, IdRef(ColumnType), LitInt]
+    // = 4 words.  IdResultType is NOT part of this opcode in 1.1/1.2.
+    uint32_t column_type_id = component_vec_id;  // fallback
+    auto vec = module.find_by_id(component_vec_id);
+    if (vec && vec->opcode() == static_cast<uint32_t>(spv::Op::OpTypeVector)
+        && vec->words().size() > 2)
+    {
+        // component type is at words[2] in a standard 4-word OpTypeVector
+        column_type_id = vec->words()[2];
+    }
+
+    uint32_t result_id = find_next_id(module);
+    std::unique_ptr<Instruction> inst(new Instruction(4));
+    inst->mutable_words()[0] = (4U << 16) | static_cast<uint32_t>(spv::Op::OpTypeMatrix);
+    inst->mutable_words()[1] = result_id;          // IdResult
+    inst->mutable_words()[2] = column_type_id;     // IdRef (column type)
+    inst->mutable_words()[3] = column_count;       // LiteralInteger
+    inst->opcode() = static_cast<uint32_t>(spv::Op::OpTypeMatrix);
+    inst->set_result_id(result_id);
+    inst->set_type_id(column_type_id);
+    return inst;
 }
 
 std::unique_ptr<Instruction>
