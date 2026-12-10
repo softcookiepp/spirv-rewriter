@@ -5158,13 +5158,13 @@ size_t Module::lower_matrix_to_vector() noexcept
     uint32_t prev_new_vec_id = 0;  // track previous iteration's new_vec for fixup
     auto matrix_types = find_all_mut(static_cast<spv::Op>(17));
     debug_print("[LOWER_MAT] found %zu matrix types\n", matrix_types.size());
-    for (auto& mat_inst : matrix_types) {
+    for (std::shared_ptr<Instruction>& mat_inst : matrix_types) {
         if (mat_inst->words().size() < 4) continue;
 
         uint32_t component_vec_id = mat_inst->words()[2];
         uint32_t column_count = mat_inst->words()[3];
 
-        auto comp_vec = find_by_id(component_vec_id);
+        std::shared_ptr<Instruction> comp_vec = find_by_id(component_vec_id);
         if (!comp_vec || comp_vec->opcode() != static_cast<uint32_t>(spv::Op::OpTypeVector))
             continue;
 
@@ -5178,12 +5178,14 @@ size_t Module::lower_matrix_to_vector() noexcept
         // Also create a new matrix type with the same column count but
         // wider column type so that GLSLstd450 MatrixTimesVector still
         // validates (it requires a matrix-type left operand).
-        auto new_vec = make_type_vector(*this, component_type_id, total_components);
+        std::unique_ptr<Instruction> new_vec =
+            make_type_vector(*this, component_type_id, total_components);
         uint32_t new_vec_id = new_vec->result_id();
 
         // Insert new_vec first so it appears in the instruction list for
         // find_next_id when we build new_mat.
-        auto mat_it = instructions_.begin();
+        std::vector<std::unique_ptr<Instruction>>::iterator mat_it =
+            instructions_.begin();
         for (; mat_it != instructions_.end(); ++mat_it) {
             if ((*mat_it)->result_id() == mat_inst->result_id()) {
                 break;
@@ -5196,12 +5198,14 @@ size_t Module::lower_matrix_to_vector() noexcept
         // Build new matrix type: same column_count and column type as original.
         // The underlying data layout changes (flat vec4) but the type stays
         // mat2x2 so MatrixTimesVector validates (column type == result type).
-        auto new_mat = make_type_matrix(*this, component_vec_id, column_count);
+        std::unique_ptr<Instruction> new_mat =
+            make_type_matrix(*this, component_vec_id, column_count);
         uint32_t new_mat_id = new_mat->result_id();
 
         // Find iterator to the old matrix type so we can replace it in-place.
         // This preserves definition-before-reference ordering in the module.
-        auto mat_it2 = instructions_.begin();
+        std::vector<std::unique_ptr<Instruction>>::iterator mat_it2 =
+            instructions_.begin();
         for (; mat_it2 != instructions_.end(); ++mat_it2) {
             if ((*mat_it2)->result_id() == mat_inst->result_id()) {
                 break;
@@ -5217,8 +5221,8 @@ size_t Module::lower_matrix_to_vector() noexcept
         debug_print("[LOWER_MAT] OLD_MAT result_id=%u BOUND=%u NEW_MAT result_id=%u NEW_VEC result_id=%u NEW_BOUND=%u\n",
                     old_mat_id, bound(), new_mat_id, new_vec_id, bound());
 
-        auto referencing = find_all_referencing_mut(old_mat_id);
-        for (auto& ref : referencing) {
+        std::vector<std::shared_ptr<Instruction>> referencing = find_all_referencing_mut(old_mat_id);
+        for (std::shared_ptr<Instruction>& ref : referencing) {
             // Skip the old instruction itself — its result_id stays at old_mat_id
             // while new_mat_id is the new matrix type's ID. Erasing it later
             // avoids any collision.
@@ -5240,9 +5244,9 @@ size_t Module::lower_matrix_to_vector() noexcept
         {
             uint32_t current_bound = bound_;
             uint32_t old_type_id = 0;
-            auto old_vec = find_by_id(component_vec_id);
+            std::shared_ptr<Instruction> old_vec = find_by_id(component_vec_id);
             if (old_vec) old_type_id = old_vec->type_id();
-            for (auto& instr : instructions_) {
+            for (std::unique_ptr<Instruction>& instr : instructions_) {
                 // Skip the old instruction itself — its result_id changes below,
                 // and erasing it later would fail to find it by the old ID.
                 if (instr->result_id() == component_vec_id) continue;
@@ -5253,7 +5257,7 @@ size_t Module::lower_matrix_to_vector() noexcept
                 // accidentally remap execution-mode IDs, etc.  Revert
                 // replacements in operands whose type is not ID/TypeId.
                 if (instr->opcode() == static_cast<uint32_t>(spv::Op::OpExecutionMode)) {
-                    for (auto& op : instr->operands_) {
+                    for (Instruction::Operand& op : instr->operands_) {
                         uint32_t spv_type = op.type;
                         if (spv_type != static_cast<uint32_t>(
                                 spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
@@ -5281,7 +5285,7 @@ size_t Module::lower_matrix_to_vector() noexcept
         // Subsequent iterations' new matrices still reference old_vec_id
         // in their column_type; remap those too so they point to the
         // current new_vec instead.
-        for (auto& instr : instructions_) {
+        for (std::unique_ptr<Instruction>& instr : instructions_) {
             if (instr->opcode() != static_cast<uint32_t>(spv::Op::OpTypeMatrix)) continue;
             std::span<uint32_t> w = instr->mutable_words();
             if (w.size() >= 3 && (w[2] == component_vec_id || w[2] == prev_new_vec_id)) {
@@ -5297,8 +5301,8 @@ size_t Module::lower_matrix_to_vector() noexcept
 
         // Now update OpTypeArray members that might reference the matrix type
         // (arrays created before the remap may still hold a ref to old_mat_id)
-        auto array_types = find_all_mut(static_cast<spv::Op>(33));
-        for (auto& arr : array_types) {
+        std::vector<std::shared_ptr<Instruction>> array_types = find_all_mut(static_cast<spv::Op>(33));
+        for (std::shared_ptr<Instruction>& arr : array_types) {
             std::vector<uint32_t> awords(arr->words().begin(), arr->words().end());
             for (size_t w_idx = 0; w_idx < awords.size(); ++w_idx) {
                 if (awords[w_idx] == old_mat_id) {
