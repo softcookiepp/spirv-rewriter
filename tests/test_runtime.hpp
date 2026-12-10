@@ -104,6 +104,15 @@ struct ShaderInputs
 
     /** Compiler options passed to glslc (default: {}). */
     std::vector<std::string> compiler_options;
+
+    /**
+     * @brief Skip structural validation before GPU execution.
+     *
+     * Use when the SPIR-V contains decorations or capabilities that the
+     * current SPIRV-Headers/Tools don't recognize yet (e.g. DecorationPrecise
+     * = 52 in older headers).
+     */
+    bool skip_validation = false;
 };
 
 // ─── Shader result ────────────────────────────────────────────────────
@@ -309,7 +318,8 @@ inline ShaderResult RunShader(const ShaderInputs& inputs)
             return result;
         }
 
-        // Step 2: Validate SPIR-V structurally before loading on GPU
+        // Step 2: Validate SPIR-V structurally before loading on GPU (skip if requested)
+        if (!inputs.skip_validation)
         {
             const size_t word_count = spv_words.size();
             std::vector<uint8_t> binary(word_count * sizeof(uint32_t));

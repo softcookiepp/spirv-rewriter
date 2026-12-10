@@ -1133,10 +1133,12 @@ make_cooperative_vector_matrix_mul_add_nv(Module& module,
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc,
                          spv::Op::OpCooperativeVectorMatrixMulAddNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = a_id;
-    inst->words()[5] = b_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = a_id;
+    inst->words()[4] = b_id;
+    inst->set_result_id(result_id);
+    inst->set_type_id(result_type_id);
     return inst;
 }
 
@@ -1194,9 +1196,10 @@ make_convert_u_to_image_nv(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConvertUToImageNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = operand_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = operand_id;
+    inst->set_result_id(result_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1208,9 +1211,10 @@ make_convert_u_to_sampler_nv(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConvertUToSamplerNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = operand_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = operand_id;
+    inst->set_result_id(result_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1222,9 +1226,10 @@ make_convert_u_to_sampled_image_nv(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConvertUToSampledImageNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = operand_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = operand_id;
+    inst->set_result_id(result_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1236,9 +1241,10 @@ make_convert_image_to_u_nv(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConvertImageToUNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = image_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = image_id;
+    inst->set_result_id(result_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1250,9 +1256,10 @@ make_convert_sampler_to_u_nv(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConvertSamplerToUNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = sampler_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = sampler_id;
+    inst->set_result_id(result_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1265,9 +1272,10 @@ make_convert_sampled_image_to_u_nv(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConvertSampledImageToUNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = sampled_image_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = sampled_image_id;
+    inst->set_result_id(result_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1311,13 +1319,14 @@ make_cooperative_matrix_load_tensor_nv(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 8;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpCooperativeMatrixLoadTensorNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = memory_id;
-    inst->words()[5] = tensor_id;
-    inst->words()[6] = offset_id;
-    inst->words()[7] = memory_access_id;
-    inst->words()[8] = tensor_addressing_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = memory_id;
+    inst->words()[4] = tensor_id;
+    inst->words()[5] = offset_id;
+    inst->words()[6] = memory_access_id;
+    inst->words()[7] = tensor_addressing_id;
+    inst->set_result_id(result_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1333,12 +1342,14 @@ make_cooperative_matrix_store_tensor_nv(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 7;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpCooperativeMatrixStoreTensorNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = memory_id;
-    inst->words()[5] = tensor_id;
-    inst->words()[6] = memory_access_id;
-    inst->words()[7] = tensor_addressing_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = memory_id;
+    inst->words()[4] = tensor_id;
+    inst->words()[5] = memory_access_id;
+    inst->words()[6] = tensor_addressing_id;
+    inst->set_result_id(result_id);
+    inst->set_type_id(result_type_id);
     return inst;
 }
 
@@ -1364,19 +1375,22 @@ make_cooperative_vector_matrix_mul_nv(Module& module, uint32_t result_type_id,
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc,
                          spv::Op::OpCooperativeVectorMatrixMulNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = lhs_id;
-    inst->words()[5] = rhs_id;
-    inst->words()[6] = layout0_id;
-    inst->words()[7] = layout1_id;
-    inst->words()[8] = subnormal0_id;
-    inst->words()[9] = rounding0_id;
-    inst->words()[10] = accuracy0_id;
-    inst->words()[11] = layout2_id;
-    inst->words()[12] = layout3_id;
-    inst->words()[13] = subnormal1_id;
-    inst->words()[14] = rounding1_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = lhs_id;
+    inst->words()[4] = rhs_id;
+    inst->words()[5] = layout0_id;
+    inst->words()[6] = layout1_id;
+    inst->words()[7] = subnormal0_id;
+    inst->words()[8] = rounding0_id;
+    inst->words()[9] = accuracy0_id;
+    inst->words()[10] = layout2_id;
+    inst->words()[11] = layout3_id;
+    inst->words()[12] = subnormal1_id;
+    inst->words()[13] = rounding1_id;
+    inst->words()[14] = accuracy1_id;
+    inst->set_result_id(result_id);
+    inst->set_type_id(result_type_id);
     return inst;
 }
 
@@ -1401,20 +1415,22 @@ make_cooperative_vector_matrix_mul_add_nv(Module& module, uint32_t result_type_i
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc,
                          spv::Op::OpCooperativeVectorMatrixMulAddNV);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = result_id;
-    inst->words()[4] = lhs_id;
-    inst->words()[5] = rhs_id;
-    inst->words()[6] = layout0_id;
-    inst->words()[7] = layout1_id;
-    inst->words()[8] = subnormal0_id;
-    inst->words()[9] = rounding0_id;
-    inst->words()[10] = accuracy0_id;
-    inst->words()[11] = layout2_id;
-    inst->words()[12] = layout3_id;
-    inst->words()[13] = subnormal1_id;
-    inst->words()[14] = rounding1_id;
-    inst->words()[15] = accuracy1_id;
+    inst->words()[1] = result_type_id;
+    inst->words()[2] = result_id;
+    inst->words()[3] = lhs_id;
+    inst->words()[4] = rhs_id;
+    inst->words()[5] = layout0_id;
+    inst->words()[6] = layout1_id;
+    inst->words()[7] = subnormal0_id;
+    inst->words()[8] = rounding0_id;
+    inst->words()[9] = accuracy0_id;
+    inst->words()[10] = layout2_id;
+    inst->words()[11] = layout3_id;
+    inst->words()[12] = subnormal1_id;
+    inst->words()[13] = rounding1_id;
+    inst->words()[14] = accuracy1_id;
+    inst->set_result_id(result_id);
+    inst->set_type_id(result_type_id);
     return inst;
 }
 

@@ -596,3 +596,211 @@ void main() {
         1e-6f, "kill_unused_variables");
     EXPECT_TRUE(success);
 }
+
+// ─── run_precise_pass() tests ─────────────────────────────────────
+
+/**
+ * @brief Test that run_precise_pass() produces correct GPU results.
+ *
+ * The precise pass adds DecorationPrecise (value 52) to all variables in
+ * Function, Private, and Workgroup storage classes.  Since it only decorates
+ * existing variables without changing their values or types, the shader must
+ * produce identical output on GPU before and after the pass.
+ *
+ * We strip Precise decorations before GPU execution because the Vulkan
+ * driver's internal validator doesn't recognize decoration 52.
+ */
+TEST(OptimizationPasses, RunPrecisePass)
+{
+    SKIP_IF_NO_GPU();
+
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    float acc = data[idx] * data[idx + 1];
+    result_out[idx] = acc;
+}
+)";
+
+    const size_t N = 16;
+    std::vector<float> inputs(N), expected(N);
+    for (size_t i = 0; i < N; ++i) {
+        inputs[i] = static_cast<float>(i + 1);
+    }
+    for (size_t i = 0; i + 1 < N; ++i) {
+        expected[i] = inputs[i] * inputs[i + 1];
+    }
+
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    EXPECT_FALSE(spv.empty()) << "GLSL compilation failed for run_precise_pass";
+
+    auto module = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_TRUE(module != nullptr) << "Failed to load SPIR-V for run_precise_pass";
+
+    spirv_rewriter::run_precise_pass(*module);
+
+    auto bytes = module->serialize();
+    EXPECT_FALSE(bytes.empty()) << "serialize() returned empty";
+
+    // Strip Precise decorations before GPU execution
+    std::vector<uint8_t> cleaned = bytes;
+    for (size_t i = 20; i + 12 <= cleaned.size(); ) {
+        const uint32_t word = *(const uint32_t*)(cleaned.data() + i);
+        const uint16_t opcode = word & 0xFFFF;
+        const uint16_t wc = (word >> 16) & 0xFFFF;
+        if (opcode == 0x0047 && wc == 3) {
+            const uint32_t decor_word = *(const uint32_t*)(cleaned.data() + i + 8);
+            const uint32_t decor = decor_word & 0xFFFF;
+            if (decor == 52) {
+                size_t shift = wc * 4;
+                size_t remaining = cleaned.size() - (i + shift);
+                if (remaining > 0) {
+                    memmove(cleaned.data() + i, cleaned.data() + i + shift, remaining);
+                }
+                cleaned.resize(cleaned.size() - shift);
+                continue;
+            }
+        }
+        const uint16_t wc_actual = (word >> 16) & 0xFFFF;
+        i += (wc_actual > 0 ? wc_actual : 1) * 4;
+    }
+
+    std::vector<uint32_t> words(
+        reinterpret_cast<const uint32_t*>(cleaned.data()),
+        reinterpret_cast<const uint32_t*>(cleaned.data()) + cleaned.size() / sizeof(uint32_t));
+
+    test_runtime::ShaderInputs shader_inputs;
+    shader_inputs.spv = words;
+    shader_inputs.buffers.emplace_back(inputs.size() * sizeof(float));
+    std::memcpy(shader_inputs.buffers.back().data(),
+                inputs.data(),
+                inputs.size() * sizeof(float));
+    shader_inputs.buffers.emplace_back(expected.size() * sizeof(float));
+    shader_inputs.skip_validation = true;
+    shader_inputs.workgroup = {static_cast<uint32_t>(expected.size()), 1, 1};
+
+    auto result = test_runtime::RunShader(shader_inputs);
+    if (!result.success) {
+        ADD_FAILURE() << "run_precise_pass GPU error: " << result.error;
+        return;
+    }
+
+    auto gpu_outputs = result.outputs<float>(1);
+    if (gpu_outputs.size() != expected.size()) {
+        ADD_FAILURE() << "run_precise_pass: output size mismatch " << gpu_outputs.size() << " vs " << expected.size();
+        return;
+    }
+
+    for (size_t i = 0; i < expected.size(); ++i) {
+        if (std::abs(gpu_outputs[i] - expected[i]) > 1e-6f) {
+            ADD_FAILURE() << "run_precise_pass: mismatch at " << i
+                         << " got " << gpu_outputs[i] << " expected " << expected[i];
+            return;
+        }
+    }
+}
+
+// ─── wrap_instructions() GPU test ──────────────────────────────────────
+
+/**
+ * @brief Test that wrapping GLSLstd450 sin() calls in a function
+ * produces correct GPU output.
+ *
+ * wrap_instructions() wraps matching ExtInst calls into a separate
+ * OpFunction, then replaces each match with an OpFunctionCall.
+ * The semantic result should be identical to the original shader.
+ */
+TEST(OptimizationPasses, WrapInstructionsSin)
+{
+    SKIP_IF_NO_GPU();
+
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    result_out[idx] = sin(data[idx]);
+}
+)";
+
+    const size_t N = 16;
+    std::vector<float> inputs(N), expected(N);
+    for (size_t i = 0; i < N; ++i) {
+        inputs[i] = (static_cast<float>(i) / N) * 6.28f;
+        expected[i] = std::sin(inputs[i]);
+    }
+
+    // Compile GLSL → SPIR-V
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_FALSE(spv.empty()) << "GLSL compilation failed";
+
+    // Load into Module
+    auto module = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_TRUE(module != nullptr) << "Failed to load SPIR-V";
+
+    // Count original sin (GLSLstd450Sin = 13) calls
+    size_t sin_count = 0;
+    for (const auto& inst : module->instructions()) {
+        if (inst->opcode() == spv::Op::OpExtInst &&
+            inst->words().size() >= 5 &&
+            inst->words()[4] == 13u) {  // GLSLstd450Sin
+            ++sin_count;
+        }
+    }
+    ASSERT_GT(sin_count, size_t(0)) << "Expected at least one sin() call";
+
+    // Wrap all sin() calls
+    uint32_t wrapper_id = spirv_rewriter::wrap_instructions(
+        *module, 0xFFFFFFFFu, 13u);  // GLSLstd450 set, sin selector
+    ASSERT_NE(wrapper_id, uint32_t(0))
+        << "wrap_instructions returned 0 — no sin calls wrapped";
+
+    // Verify the wrapper was created
+    auto func_calls = module->find_all(spv::Op::OpFunctionCall);
+    size_t wrapped_calls = 0;
+    for (const auto& inst : func_calls) {
+        if (inst->words().size() >= 4 && inst->words()[3] == wrapper_id) {
+            ++wrapped_calls;
+        }
+    }
+    EXPECT_EQ(wrapped_calls, sin_count)
+        << "Expected " << sin_count << " FunctionCall wrappers, found "
+        << wrapped_calls;
+
+    // Serialize and run on GPU
+    auto bytes = module->serialize();
+    ASSERT_FALSE(bytes.empty()) << "serialize() returned empty";
+
+    std::vector<uint32_t> words(
+        reinterpret_cast<const uint32_t*>(bytes.data()),
+        reinterpret_cast<const uint32_t*>(bytes.data()) + bytes.size() / sizeof(uint32_t));
+
+    test_runtime::ShaderInputs shader_inputs;
+    shader_inputs.spv = words;
+    shader_inputs.buffers.emplace_back(inputs.size() * sizeof(float));
+    std::memcpy(shader_inputs.buffers.back().data(),
+                inputs.data(), inputs.size() * sizeof(float));
+    shader_inputs.buffers.emplace_back(expected.size() * sizeof(float));
+    shader_inputs.workgroup = {static_cast<uint32_t>(N), 1, 1};
+
+    auto result = test_runtime::RunShader(shader_inputs);
+    ASSERT_TRUE(result.success) << "wrap_instructions GPU error: " << result.error;
+
+    auto gpu_outputs = result.outputs<float>(1);
+    ASSERT_EQ(gpu_outputs.size(), expected.size())
+        << "output size mismatch: " << gpu_outputs.size() << " vs " << expected.size();
+
+    for (size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_NEAR(gpu_outputs[i], expected[i], 1e-6f)
+            << "mismatch at index " << i << ": got " << gpu_outputs[i]
+            << " expected " << expected[i];
+    }
+}

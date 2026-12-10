@@ -47,6 +47,9 @@
 
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
 #include "spirv_rewriter/spirv_rewriter_pass.hpp"
+#include "spirv_rewriter/spirv_rewriter_pass_descriptor.hpp"
+#include "spirv_rewriter/spirv_rewriter_pass_invert.hpp"
+#include "spirv_rewriter/spirv_rewriter_pass_precise.hpp"
 #include "spirv_rewriter/spirv_rewriter_instruction.hpp"
 #include "spirv_rewriter/spirv_rewriter_entry_point.hpp"
 #include "spirv_rewriter/spirv_rewriter_capabilities.hpp"

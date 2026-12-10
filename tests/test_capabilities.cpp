@@ -169,7 +169,7 @@ TEST(CapabilityTest, AnalyzeCapabilities_MissingImageBasic)
     module.insert(module.begin(), std::move(cap_inst));
 
     // Add OpImageRead (requires Shader + ImageBasic)
-    auto img_read = make_instruction(module, 7, spv::Op::OpImageRead);
+    auto img_read = make_instruction(module, 8, spv::Op::OpImageRead);
     img_read->words()[2] = 1;  // result type
     img_read->words()[3] = 2;  // image
     img_read->words()[4] = 3;  // coords
@@ -263,7 +263,7 @@ TEST(CapabilityTest, AddMissingCapabilities_AddsMissing)
     module.insert(module.begin(), std::move(cap_inst));
 
     // Add OpImageRead (requires Shader + ImageBasic)
-    auto img_read = make_instruction(module, 7, spv::Op::OpImageRead);
+    auto img_read = make_instruction(module, 8, spv::Op::OpImageRead);
     img_read->words()[2] = 1;  // result type
     img_read->words()[3] = 2;  // image
     img_read->words()[4] = 3;  // coords
@@ -347,7 +347,7 @@ TEST(CapabilityTest, AddMissingCapabilities_PreservesOrder)
     module.insert(module.begin(), std::move(matrix_cap));
 
     // Add an OpImageRead (requires ImageBasic)
-    auto img_read = make_instruction(module, 7, spv::Op::OpImageRead);
+    auto img_read = make_instruction(module, 8, spv::Op::OpImageRead);
     img_read->words()[2] = 3;
     img_read->words()[3] = 4;
     img_read->words()[4] = 5;
@@ -384,7 +384,7 @@ TEST(CapabilityTest, AddMissingCapabilities_AfterRemoveUnused)
     module.insert(module.begin(), std::move(img_cap));
 
     // Add OpImageRead (requires Shader + ImageBasic)
-    auto img_read = make_instruction(module, 7, spv::Op::OpImageRead);
+    auto img_read = make_instruction(module, 8, spv::Op::OpImageRead);
     img_read->words()[2] = 1;
     img_read->words()[3] = 2;
     img_read->words()[4] = 3;
