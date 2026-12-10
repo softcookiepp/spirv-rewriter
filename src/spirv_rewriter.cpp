@@ -3563,58 +3563,48 @@ static double evaluate_extinst_selector(uint32_t selector,
 {
     double arg = double_args[arg_idx % double_args.size()];
 
-    switch (selector) {
-    case GLSLstd450Sin: return std::sin(arg);
-    case GLSLstd450Cos: return std::cos(arg);
-    case GLSLstd450Sqrt: return (arg >= 0.0) ? std::sqrt(arg) : 0.0;
-    case GLSLstd450Floor: return std::floor(arg);
-    case GLSLstd450Ceil: return std::ceil(arg);
-    case GLSLstd450Round: return std::round(arg);
-    case GLSLstd450Trunc: return std::trunc(arg);
-    case GLSLstd450Fract: return arg - std::floor(arg);
-    case GLSLstd450Radians: return arg * (3.14159265358979 / 180.0);
-    case GLSLstd450Degrees: return arg * (180.0 / 3.14159265358979);
-    case GLSLstd450Exp: return std::exp(arg);
-    case GLSLstd450Exp2: return std::exp2(arg);
-    case GLSLstd450Log: return (arg > 0.0) ? std::log(arg) : 0.0;
-    case GLSLstd450Log2: return (arg > 0.0) ? std::log2(arg) : 0.0;
-    case GLSLstd450Pow:
-        return (arg >= 0.0) ? std::pow(arg, double_args.size() > 1 ? double_args[1] : arg) : 0.0;
-    case GLSLstd450FSign:
-        return (arg > 0.0) ? 1.0 : ((arg < 0.0) ? -1.0 : 0.0);
-    case GLSLstd450FAbs: return std::abs(arg);
-    case GLSLstd450FMin:
-        return std::min(arg, double_args.size() > 1 ? double_args[1] : arg);
-    case GLSLstd450FMax:
-        return std::max(arg, double_args.size() > 1 ? double_args[1] : arg);
-    case GLSLstd450Fma:
-        if (double_args.size() >= 3) return double_args[0] * double_args[1] + double_args[2];
-        return 0.0;
-    case GLSLstd450FMix:
-        if (double_args.size() >= 3)
-            return double_args[0] * (1.0 - double_args[2]) + double_args[1] * double_args[2];
-        return 0.0;
-    case GLSLstd450UClamp:
-        if (double_args.size() >= 3)
-            return std::min(std::max(arg, double_args[1]), double_args[2]);
-        return 0.0;
-    case GLSLstd450Step:
-        if (double_args.size() >= 2) return (arg >= double_args[1]) ? 1.0 : 0.0;
-        return 0.0;
-    case GLSLstd450SmoothStep:
-        if (double_args.size() >= 3) {
-            double t = (arg - double_args[0]) / (double_args[2] - double_args[0]);
-            return std::min(std::max(t, 0.0), 1.0);
-        }
-        return 0.0;
-    case GLSLstd450Modf:
-        if (double_args.size() >= 2) {
-            double b = double_args[1];
-            return arg - std::floor(arg / b) * b;
-        }
-        return 0.0;
-    default:
-        return 0.0; // Unsupported selector
+    constexpr std::array<GLSLstd450, 25> selector_values = {{
+        GLSLstd450Floor, GLSLstd450Fma, GLSLstd450FMax, GLSLstd450FMin,
+        GLSLstd450FMix, GLSLstd450FSign, GLSLstd450FAbs,
+        GLSLstd450UClamp, GLSLstd450Step, GLSLstd450SmoothStep,
+        GLSLstd450Trunc, GLSLstd450Fract, GLSLstd450Modf,
+        GLSLstd450Radians, GLSLstd450Degrees, GLSLstd450Exp, GLSLstd450Exp2,
+        GLSLstd450Log, GLSLstd450Log2, GLSLstd450Pow,
+        GLSLstd450Sin, GLSLstd450Cos, GLSLstd450Sqrt, GLSLstd450Ceil,
+        GLSLstd450Round
+    }};
+    auto it = std::lower_bound(
+        selector_values.begin(), selector_values.end(),
+        static_cast<GLSLstd450>(selector),
+        [](GLSLstd450 lhs, GLSLstd450 rhs) noexcept { return lhs < rhs; });
+    const size_t idx = it != selector_values.end() && *it == static_cast<GLSLstd450>(selector)
+        ? static_cast<size_t>(std::distance(selector_values.begin(), it)) : static_cast<size_t>(-1);
+    switch (idx) {
+    case 0: return std::floor(arg);
+    case 1: return (double_args.size() >= 3) ? double_args[0] * double_args[1] + double_args[2] : 0.0;
+    case 2: return std::max(arg, double_args.size() > 1 ? double_args[1] : arg);
+    case 3: return std::min(arg, double_args.size() > 1 ? double_args[1] : arg);
+    case 4: return (double_args.size() >= 3) ? double_args[0] * (1.0 - double_args[2]) + double_args[1] * double_args[2] : 0.0;
+    case 5: return (arg > 0.0) ? 1.0 : ((arg < 0.0) ? -1.0 : 0.0);
+    case 6: return std::abs(arg);
+    case 7: return (double_args.size() >= 3) ? std::min(std::max(arg, double_args[1]), double_args[2]) : 0.0;
+    case 8: return (double_args.size() >= 2) ? (arg >= double_args[1]) ? 1.0 : 0.0 : 0.0;
+    case 9: return (double_args.size() >= 3) ? (std::min(std::max((arg - double_args[0]) / (double_args[2] - double_args[0]), 0.0), 1.0)) : 0.0;
+    case 10: return std::trunc(arg);
+    case 11: return arg - std::floor(arg);
+    case 12: return (double_args.size() >= 2) ? arg - std::floor(arg / double_args[1]) * double_args[1] : 0.0;
+    case 13: return arg * (3.14159265358979 / 180.0);
+    case 14: return arg * (180.0 / 3.14159265358979);
+    case 15: return std::exp(arg);
+    case 16: return std::exp2(arg);
+    case 17: return (arg > 0.0) ? std::log(arg) : 0.0;
+    case 18: return (arg > 0.0) ? std::log2(arg) : 0.0;
+    case 19: return (arg >= 0.0) ? std::pow(arg, double_args.size() > 1 ? double_args[1] : arg) : 0.0;
+    case 20: return std::sin(arg);
+    case 21: return std::cos(arg);
+    case 22: return (arg >= 0.0) ? std::sqrt(arg) : 0.0;
+    case 23: return std::ceil(arg);
+    default: return std::round(arg);
     }
 }
 
