@@ -21,11 +21,14 @@
 // SOFTWARE.
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -44,500 +47,433 @@ namespace spirv_rewriter {
 
 namespace {
 
+// Data-driven operand type lookup (sorted by enum value for binary search).
+struct OperandTypeEntry {
+    spv_operand_type_t code;
+    const char* name;
+};
+
+constexpr std::array<OperandTypeEntry, 116> operand_type_table = {{
+    {spv_operand_type_t::SPV_OPERAND_TYPE_ACCESS_SHAPE, "AccessShape"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_ACCESS_QUALIFIER, "AccessQualifier"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_ADDRESSING_MODEL, "AddressingModel"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_BUILT_IN, "BuiltIn"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_CAPABILITY, "Capability"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_COMPOSITE_TYPE, "ClDebug100CompositeType"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_INFO_FLAGS, "ClDebug100Flags"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_OPERATION, "ClDebug100Operation"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_BASE_TYPE_ATTRIBUTE_ENCODING, "ClDebug100BaseTypeAttrEncoding"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_IMPORTED_ENTITY, "ClDebug100ImportedEntity"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_TYPE_QUALIFIER, "ClDebug100TypeQualifier"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_COMPONENT_TYPE, "ComponentType"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_COOPERATIVE_MATRIX_LAYOUT, "CooperativeMatrixLayout"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_COOPERATIVE_MATRIX_OPERANDS, "CooperativeMatrixOperands"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_COOPERATIVE_MATRIX_REDUCE, "CooperativeMatrixReduce"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_COOPERATIVE_MATRIX_USE, "CooperativeMatrixUse"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_COOPERATIVE_VECTOR_MATRIX_LAYOUT, "CooperativeVectorMatrixLayout"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_DEBUG_BASE_TYPE_ATTRIBUTE_ENCODING, "DebugBaseTypeAttrEncoding"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_DEBUG_COMPOSITE_TYPE, "DebugCompositeType"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_DEBUG_INFO_FLAGS, "DebugInfoFlags"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_DEBUG_OPERATION, "DebugOperation"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_DEBUG_TYPE_QUALIFIER, "DebugTypeQualifier"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_DIMENSIONALITY, "Dimensionality"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_EXECUTION_MODEL, "ExecutionModel"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_EXECUTION_MODE, "ExecutionMode"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_EXTENSION_INSTRUCTION_NUMBER, "LiteralExtensionInstructionNumber"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_FPENCODING, "FpEncoding"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_FPDENORM_MODE, "FpDenormMode"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_FPOPERATION_MODE, "FpOperationMode"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_FP_FAST_MATH_MODE, "FpFastMathMode"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_FP_ROUNDING_MODE, "FpRoundingMode"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_FRAGMENT_SHADING_RATE, "FragmentShadingRate"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_FUNCTION_CONTROL, "FunctionControl"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_FUNCTION_PARAMETER_ATTRIBUTE, "FunctionParameterAttribute"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_GATHER_MODES, "GatherModes"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_HOST_ACCESS_QUALIFIER, "HostAccessQualifier"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_ID, "Id"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_IMAGE, "Image"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_IMAGE_CHANNEL_DATA_TYPE, "ImageChannelDataType"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_IMAGE_CHANNEL_ORDER, "ImageChannelOrder"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_INITIALIZATION_MODE_QUALIFIER, "InitializationModeQualifier"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_KERNEL_ENQ_FLAGS, "KernelEnqFlags"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_KERNEL_PROPERTY_FLAGS, "KernelPropertyFlags"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_KERNEL_PROFILING_INFO, "KernelProfilingInfo"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_LINKAGE_TYPE, "LinkageType"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_LITERAL_FLOAT, "LiteralFloat"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_LITERAL_INTEGER, "LiteralInteger"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_LITERAL_STRING, "LiteralString"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_LOAD_CACHE_CONTROL, "LoadCacheControl"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_LOOP_CONTROL, "LoopControl"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_MATRIX_MULTIPLY_ACCUMULATE_OPERANDS, "MatrixMultiplyAccumulateOperands"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_MEMORY_ACCESS, "MemoryAccess"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_MEMORY_MODEL, "MemoryModel"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_MEMORY_SEMANTICS_ID, "IdMemorySemantics"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_NAMED_MAXIMUM_NUMBER_OF_REGISTERS, "NamedMaxRegCount"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_ACCESS_QUALIFIER, "OptionalAccessQualifier"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_CAPABILITY, "OptionalCapability"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_COOPERATIVE_MATRIX_OPERANDS, "OptionalCooperativeMatrixOperands"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_CIV, "OptionalConstantId"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_FPENCODING, "OptionalFpEncoding"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_ID, "OptionalId"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_IMAGE, "OptionalImage"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_LITERAL_INTEGER, "OptionalLiteralInt"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_LITERAL_NUMBER, "OptionalLiteralNumber"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_LITERAL_STRING, "OptionalLiteralString"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_MATRIX_MULTIPLY_ACCUMULATE_OPERANDS, "OptionalMatrixMultiplyAccumulateOperands"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_MEMORY_ACCESS, "OptionalMemoryAccess"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_PACKED_VECTOR_FORMAT, "OptionalPackedVectorFormat"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_RAW_ACCESS_CHAIN_OPERANDS, "OptionalRawAccessChainOperands"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_TENSOR_OPERANDS, "OptionalTensorOperands"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_PACKED_VECTOR_FORMAT, "PackedVectorFormat"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_RAW_ACCESS_CHAIN_OPERANDS, "RawAccessChainOperands"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_RAY_FLAGS, "RayFlags"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_RAY_QUERY_CANDIDATE_INTERSECTION_TYPE, "RayQueryCandidateIntersectionType"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_RAY_QUERY_COMMITTED_INTERSECTION_TYPE, "RayQueryCommittedIntersectionType"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_RAY_QUERY_INTERSECTION, "RayQueryIntersection"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID, "IdResult"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SAMPLER_ADDRESSING_MODE, "SamplerAddressingMode"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SAMPLER_FILTER_MODE, "SamplerFilterMode"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SAMPLER_IMAGE_FORMAT, "SamplerImageFormat"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SCOPE_ID, "IdScope"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SELECTION_CONTROL, "SelectionControl"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_BUILD_IDENTIFIER_FLAGS, "ShaderDebug100BuildIdentifierFlags"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_COMPOSITE_TYPE, "ShaderDebug100CompositeType"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_INFO_FLAGS, "ShaderDebug100InfoFlags"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_OPERATION, "ShaderDebug100Operation"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_TYPE_QUALIFIER, "ShaderDebug100TypeQualifier"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_IMPORTED_ENTITY, "ShaderDebug100ImportedEntity"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_BASE_TYPE_ATTRIBUTE_ENCODING, "ShaderDebug100BaseTypeAttrEncoding"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SOURCE_LANGUAGE, "SourceLanguage"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_SPEC_CONSTANT_OP_NUMBER, "LiteralSpecConstantOpNumber"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS, "StorageClass"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_STORE_CACHE_CONTROL, "StoreCacheControl"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_TENSOR_ADDRESSING_OPERANDS, "TensorAddressingOperands"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_TENSOR_CLAMP_MODE, "TensorClampMode"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_TENSOR_OPERANDS, "TensorOperands"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_TYPED_LITERAL_NUMBER, "LiteralTypedNumber"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID, "IdType"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_VARIABLE_CAPABILITY, "VariableCapability"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_VARIABLE_ID, "VariableId"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_VARIABLE_ID_LITERAL_INTEGER, "VariableIdLiteralInt"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_VARIABLE_LITERAL_INTEGER, "VariableLiteralInt"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_VARIABLE_LITERAL_INTEGER_ID, "VariableLiteralIntId"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_NONE, "None"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_QUANTIZATION_MODES, "QuantizationModes"},
+    {spv_operand_type_t::SPV_OPERAND_TYPE_OVERFLOW_MODES, "OverflowModes"},
+}};
+
+static bool operand_type_less(spv_operand_type_t lhs, const OperandTypeEntry& rhs) noexcept {
+    return lhs < rhs.code;
+}
+
+static bool operand_type_entry_less(const OperandTypeEntry& lhs, spv_operand_type_t rhs) noexcept {
+    return lhs.code < rhs;
+}
+
 // Map SPIRV-Tools operand type codes to human-readable names.
 const char* operand_type_name_from_code(uint32_t code) noexcept
 {
-    switch (static_cast<spv_operand_type_t>(code)) {
-    case spv_operand_type_t::SPV_OPERAND_TYPE_NONE:
-        return "None";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_ID:
-        return "Id";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID:
-        return "IdType";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID:
-        return "IdResult";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_MEMORY_SEMANTICS_ID:
-        return "IdMemorySemantics";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SCOPE_ID:
-        return "IdScope";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_LITERAL_INTEGER:
-        return "LiteralInteger";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_EXTENSION_INSTRUCTION_NUMBER:
-        return "LiteralExtensionInstructionNumber";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SPEC_CONSTANT_OP_NUMBER:
-        return "LiteralSpecConstantOpNumber";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_TYPED_LITERAL_NUMBER:
-        return "LiteralTypedNumber";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_LITERAL_FLOAT:
-        return "LiteralFloat";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_LITERAL_STRING:
-        return "LiteralString";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SOURCE_LANGUAGE:
-        return "SourceLanguage";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_EXECUTION_MODEL:
-        return "ExecutionModel";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_ADDRESSING_MODEL:
-        return "AddressingModel";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_MEMORY_MODEL:
-        return "MemoryModel";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_EXECUTION_MODE:
-        return "ExecutionMode";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_STORAGE_CLASS:
-        return "StorageClass";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_DIMENSIONALITY:
-        return "Dimensionality";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SAMPLER_ADDRESSING_MODE:
-        return "SamplerAddressingMode";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SAMPLER_FILTER_MODE:
-        return "SamplerFilterMode";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SAMPLER_IMAGE_FORMAT:
-        return "SamplerImageFormat";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_IMAGE_CHANNEL_ORDER:
-        return "ImageChannelOrder";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_IMAGE_CHANNEL_DATA_TYPE:
-        return "ImageChannelDataType";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_FP_ROUNDING_MODE:
-        return "FpRoundingMode";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_LINKAGE_TYPE:
-        return "LinkageType";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_ACCESS_QUALIFIER:
-        return "AccessQualifier";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_FUNCTION_PARAMETER_ATTRIBUTE:
-        return "FunctionParameterAttribute";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_DECORATION:
-        return "Decoration";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_BUILT_IN:
-        return "BuiltIn";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_GROUP_OPERATION:
-        return "GroupOperation";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_KERNEL_ENQ_FLAGS:
-        return "KernelEnqFlags";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_KERNEL_PROFILING_INFO:
-        return "KernelProfilingInfo";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_CAPABILITY:
-        return "Capability";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_FPENCODING:
-        return "FpEncoding";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_IMAGE:
-        return "Image";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_FP_FAST_MATH_MODE:
-        return "FpFastMathMode";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SELECTION_CONTROL:
-        return "SelectionControl";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_LOOP_CONTROL:
-        return "LoopControl";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_FUNCTION_CONTROL:
-        return "FunctionControl";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_MEMORY_ACCESS:
-        return "MemoryAccess";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_FRAGMENT_SHADING_RATE:
-        return "FragmentShadingRate";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_ID:
-        return "OptionalId";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_IMAGE:
-        return "OptionalImage";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_MEMORY_ACCESS:
-        return "OptionalMemoryAccess";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_LITERAL_INTEGER:
-        return "OptionalLiteralInt";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_LITERAL_NUMBER:
-        return "OptionalLiteralNumber";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_TYPED_LITERAL_INTEGER:
-        return "OptionalTypedLiteralInt";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_LITERAL_STRING:
-        return "OptionalLiteralString";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_ACCESS_QUALIFIER:
-        return "OptionalAccessQualifier";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_CIV:
-        return "OptionalConstantId";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_FPENCODING:
-        return "OptionalFpEncoding";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_VARIABLE_ID:
-        return "VariableId";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_VARIABLE_LITERAL_INTEGER:
-        return "VariableLiteralInt";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_VARIABLE_LITERAL_INTEGER_ID:
-        return "VariableLiteralIntId";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_VARIABLE_ID_LITERAL_INTEGER:
-        return "VariableIdLiteralInt";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_DEBUG_INFO_FLAGS:
-        return "DebugInfoFlags";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_DEBUG_BASE_TYPE_ATTRIBUTE_ENCODING:
-        return "DebugBaseTypeAttrEncoding";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_DEBUG_COMPOSITE_TYPE:
-        return "DebugCompositeType";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_DEBUG_TYPE_QUALIFIER:
-        return "DebugTypeQualifier";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_DEBUG_OPERATION:
-        return "DebugOperation";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_INFO_FLAGS:
-        return "ClDebug100Flags";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_BASE_TYPE_ATTRIBUTE_ENCODING:
-        return "ClDebug100BaseTypeAttrEncoding";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_COMPOSITE_TYPE:
-        return "ClDebug100CompositeType";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_TYPE_QUALIFIER:
-        return "ClDebug100TypeQualifier";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_OPERATION:
-        return "ClDebug100Operation";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_CLDEBUG100_DEBUG_IMPORTED_ENTITY:
-        return "ClDebug100ImportedEntity";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_FPDENORM_MODE:
-        return "FpDenormMode";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_FPOPERATION_MODE:
-        return "FpOperationMode";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_QUANTIZATION_MODES:
-        return "QuantizationModes";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OVERFLOW_MODES:
-        return "OverflowModes";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_RAY_FLAGS:
-        return "RayFlags";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_RAY_QUERY_INTERSECTION:
-        return "RayQueryIntersection";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_RAY_QUERY_COMMITTED_INTERSECTION_TYPE:
-        return "RayQueryCommittedIntersectionType";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_RAY_QUERY_CANDIDATE_INTERSECTION_TYPE:
-        return "RayQueryCandidateIntersectionType";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_PACKED_VECTOR_FORMAT:
-        return "PackedVectorFormat";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_PACKED_VECTOR_FORMAT:
-        return "OptionalPackedVectorFormat";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_COOPERATIVE_MATRIX_OPERANDS:
-        return "CooperativeMatrixOperands";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_COOPERATIVE_MATRIX_OPERANDS:
-        return "OptionalCooperativeMatrixOperands";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_COOPERATIVE_MATRIX_LAYOUT:
-        return "CooperativeMatrixLayout";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_COOPERATIVE_MATRIX_USE:
-        return "CooperativeMatrixUse";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_INITIALIZATION_MODE_QUALIFIER:
-        return "InitializationModeQualifier";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_HOST_ACCESS_QUALIFIER:
-        return "HostAccessQualifier";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_LOAD_CACHE_CONTROL:
-        return "LoadCacheControl";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_STORE_CACHE_CONTROL:
-        return "StoreCacheControl";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_NAMED_MAXIMUM_NUMBER_OF_REGISTERS:
-        return "NamedMaxRegCount";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_RAW_ACCESS_CHAIN_OPERANDS:
-        return "RawAccessChainOperands";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_RAW_ACCESS_CHAIN_OPERANDS:
-        return "OptionalRawAccessChainOperands";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_TENSOR_CLAMP_MODE:
-        return "TensorClampMode";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_COOPERATIVE_MATRIX_REDUCE:
-        return "CooperativeMatrixReduce";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_TENSOR_ADDRESSING_OPERANDS:
-        return "TensorAddressingOperands";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_MATRIX_MULTIPLY_ACCUMULATE_OPERANDS:
-        return "MatrixMultiplyAccumulateOperands";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_MATRIX_MULTIPLY_ACCUMULATE_OPERANDS:
-        return "OptionalMatrixMultiplyAccumulateOperands";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_COOPERATIVE_VECTOR_MATRIX_LAYOUT:
-        return "CooperativeVectorMatrixLayout";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_COMPONENT_TYPE:
-        return "ComponentType";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_KERNEL_PROPERTY_FLAGS:
-        return "KernelPropertyFlags";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_BUILD_IDENTIFIER_FLAGS:
-        return "ShaderDebug100BuildIdentifierFlags";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_BASE_TYPE_ATTRIBUTE_ENCODING:
-        return "ShaderDebug100BaseTypeAttrEncoding";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_COMPOSITE_TYPE:
-        return "ShaderDebug100CompositeType";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_IMPORTED_ENTITY:
-        return "ShaderDebug100ImportedEntity";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_INFO_FLAGS:
-        return "ShaderDebug100InfoFlags";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_OPERATION:
-        return "ShaderDebug100Operation";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_SHDEBUG100_DEBUG_TYPE_QUALIFIER:
-        return "ShaderDebug100TypeQualifier";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_TENSOR_OPERANDS:
-        return "TensorOperands";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_TENSOR_OPERANDS:
-        return "OptionalTensorOperands";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_OPTIONAL_CAPABILITY:
-        return "OptionalCapability";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_VARIABLE_CAPABILITY:
-        return "VariableCapability";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_GATHER_MODES:
-        return "GatherModes";
-    case spv_operand_type_t::SPV_OPERAND_TYPE_ACCESS_SHAPE:
-        return "AccessShape";
-    default:
-        return "(unknown)";
+    spv_operand_type_t key = static_cast<spv_operand_type_t>(code);
+    auto it = std::lower_bound(
+        operand_type_table.begin(),
+        operand_type_table.end(),
+        key,
+        operand_type_entry_less);
+
+    if (it != operand_type_table.end() && it->code == key) {
+        return it->name;
     }
+    return "(unknown)";
+}
+
+// Data-driven opcode name lookup (sorted by enum value for binary search).
+struct OpNameEntry {
+    spv::Op opcode;
+    const char* name;
+};
+
+constexpr std::array<OpNameEntry, 260> op_name_table = {{
+    {spv::Op::OpAccessChain, "OpAccessChain"},
+    {spv::Op::OpAll, "OpAll"},
+    {spv::Op::OpAny, "OpAny"},
+    {spv::Op::OpArrayLength, "OpArrayLength"},
+    {spv::Op::OpAtomicAnd, "OpAtomicAnd"},
+    {spv::Op::OpAtomicCompareExchange, "OpAtomicCompareExchange"},
+    {spv::Op::OpAtomicCompareExchangeWeak, "OpAtomicCompareExchangeWeak"},
+    {spv::Op::OpAtomicExchange, "OpAtomicExchange"},
+    {spv::Op::OpAtomicIAdd, "OpAtomicIAdd"},
+    {spv::Op::OpAtomicIDecrement, "OpAtomicIDecrement"},
+    {spv::Op::OpAtomicIIncrement, "OpAtomicIIncrement"},
+    {spv::Op::OpAtomicISub, "OpAtomicISub"},
+    {spv::Op::OpAtomicLoad, "OpAtomicLoad"},
+    {spv::Op::OpAtomicOr, "OpAtomicOr"},
+    {spv::Op::OpAtomicSMax, "OpAtomicSMax"},
+    {spv::Op::OpAtomicSMin, "OpAtomicSMin"},
+    {spv::Op::OpAtomicStore, "OpAtomicStore"},
+    {spv::Op::OpAtomicUMax, "OpAtomicUMax"},
+    {spv::Op::OpAtomicUMin, "OpAtomicUMin"},
+    {spv::Op::OpAtomicXor, "OpAtomicXor"},
+    {spv::Op::OpBeginInvocationInterlockEXT, "OpBeginInvocationInterlockEXT"},
+    {spv::Op::OpBitCount, "OpBitCount"},
+    {spv::Op::OpBitFieldInsert, "OpBitFieldInsert"},
+    {spv::Op::OpBitFieldSExtract, "OpBitFieldSExtract"},
+    {spv::Op::OpBitFieldUExtract, "OpBitFieldUExtract"},
+    {spv::Op::OpBitReverse, "OpBitReverse"},
+    {spv::Op::OpBitcast, "OpBitcast"},
+    {spv::Op::OpBitwiseAnd, "OpBitwiseAnd"},
+    {spv::Op::OpBitwiseOr, "OpBitwiseOr"},
+    {spv::Op::OpBitwiseXor, "OpBitwiseXor"},
+    {spv::Op::OpBranch, "OpBranch"},
+    {spv::Op::OpBranchConditional, "OpBranchConditional"},
+    {spv::Op::OpCapability, "OpCapability"},
+    {spv::Op::OpCompositeConstruct, "OpCompositeConstruct"},
+    {spv::Op::OpCompositeExtract, "OpCompositeExtract"},
+    {spv::Op::OpCompositeInsert, "OpCompositeInsert"},
+    {spv::Op::OpConstant, "OpConstant"},
+    {spv::Op::OpConstantComposite, "OpConstantComposite"},
+    {spv::Op::OpConstantFalse, "OpConstantFalse"},
+    {spv::Op::OpConstantNull, "OpConstantNull"},
+    {spv::Op::OpConstantSampler, "OpConstantSampler"},
+    {spv::Op::OpConstantTrue, "OpConstantTrue"},
+    {spv::Op::OpControlBarrier, "OpControlBarrier"},
+    {spv::Op::OpConvertFToS, "OpConvertFToS"},
+    {spv::Op::OpConvertFToU, "OpConvertFToU"},
+    {spv::Op::OpConvertSToF, "OpConvertSToF"},
+    {spv::Op::OpConvertUToF, "OpConvertUToF"},
+    {spv::Op::OpConvertUToPtr, "OpConvertUToPtr"},
+    {spv::Op::OpCooperativeMatrixLengthKHR, "OpCooperativeMatrixLengthKHR"},
+    {spv::Op::OpCooperativeMatrixLengthNV, "OpCooperativeMatrixLengthNV"},
+    {spv::Op::OpCooperativeMatrixLoadKHR, "OpCooperativeMatrixLoadKHR"},
+    {spv::Op::OpCooperativeMatrixLoadNV, "OpCooperativeMatrixLoadNV"},
+    {spv::Op::OpCooperativeMatrixMulAddKHR, "OpCooperativeMatrixMulAddKHR"},
+    {spv::Op::OpCooperativeMatrixMulAddNV, "OpCooperativeMatrixMulAddNV"},
+    {spv::Op::OpCooperativeMatrixStoreKHR, "OpCooperativeMatrixStoreKHR"},
+    {spv::Op::OpCooperativeMatrixStoreNV, "OpCooperativeMatrixStoreNV"},
+    {spv::Op::OpCopyMemory, "OpCopyMemory"},
+    {spv::Op::OpCopyMemorySized, "OpCopyMemorySized"},
+    {spv::Op::OpCopyObject, "OpCopyObject"},
+    {spv::Op::OpDPdx, "OpDPdx"},
+    {spv::Op::OpDPdxCoarse, "OpDPdxCoarse"},
+    {spv::Op::OpDPdxFine, "OpDPdxFine"},
+    {spv::Op::OpDPdy, "OpDPdy"},
+    {spv::Op::OpDPdyCoarse, "OpDPdyCoarse"},
+    {spv::Op::OpDPdyFine, "OpDPdyFine"},
+    {spv::Op::OpDecorate, "OpDecorate"},
+    {spv::Op::OpDecorationGroup, "OpDecorationGroup"},
+    {spv::Op::OpDot, "OpDot"},
+    {spv::Op::OpEmitStreamVertex, "OpEmitStreamVertex"},
+    {spv::Op::OpEmitVertex, "OpEmitVertex"},
+    {spv::Op::OpEndInvocationInterlockEXT, "OpEndInvocationInterlockEXT"},
+    {spv::Op::OpEndPrimitive, "OpEndPrimitive"},
+    {spv::Op::OpEndStreamPrimitive, "OpEndStreamPrimitive"},
+    {spv::Op::OpExecuteCallableKHR, "OpExecuteCallableKHR"},
+    {spv::Op::OpFAdd, "OpFAdd"},
+    {spv::Op::OpFConvert, "OpFConvert"},
+    {spv::Op::OpFDiv, "OpFDiv"},
+    {spv::Op::OpFMod, "OpFMod"},
+    {spv::Op::OpFMul, "OpFMul"},
+    {spv::Op::OpFNegate, "OpFNegate"},
+    {spv::Op::OpFOrdEqual, "OpFOrdEqual"},
+    {spv::Op::OpFOrdGreaterThan, "OpFOrdGreaterThan"},
+    {spv::Op::OpFOrdGreaterThanEqual, "OpFOrdGreaterThanEqual"},
+    {spv::Op::OpFOrdLessThan, "OpFOrdLessThan"},
+    {spv::Op::OpFOrdLessThanEqual, "OpFOrdLessThanEqual"},
+    {spv::Op::OpFOrdNotEqual, "OpFOrdNotEqual"},
+    {spv::Op::OpFRem, "OpFRem"},
+    {spv::Op::OpFSub, "OpFSub"},
+    {spv::Op::OpFUnordEqual, "OpFUnordEqual"},
+    {spv::Op::OpFUnordGreaterThan, "OpFUnordGreaterThan"},
+    {spv::Op::OpFUnordGreaterThanEqual, "OpFUnordGreaterThanEqual"},
+    {spv::Op::OpFUnordLessThan, "OpFUnordLessThan"},
+    {spv::Op::OpFUnordLessThanEqual, "OpFUnordLessThanEqual"},
+    {spv::Op::OpFUnordNotEqual, "OpFUnordNotEqual"},
+    {spv::Op::OpFwidth, "OpFwidth"},
+    {spv::Op::OpFwidthCoarse, "OpFwidthCoarse"},
+    {spv::Op::OpFwidthFine, "OpFwidthFine"},
+    {spv::Op::OpGenericCastToPtr, "OpGenericCastToPtr"},
+    {spv::Op::OpGenericCastToPtrExplicit, "OpGenericCastToPtrExplicit"},
+    {spv::Op::OpGenericPtrMemSemantics, "OpGenericPtrMemSemantics"},
+    {spv::Op::OpGroupAsyncCopy, "OpGroupAsyncCopy"},
+    {spv::Op::OpGroupDecorate, "OpGroupDecorate"},
+    {spv::Op::OpGroupMemberDecorate, "OpGroupMemberDecorate"},
+    {spv::Op::OpGroupNonUniformAll, "OpGroupNonUniformAll"},
+    {spv::Op::OpGroupNonUniformAllEqual, "OpGroupNonUniformAllEqual"},
+    {spv::Op::OpGroupNonUniformAny, "OpGroupNonUniformAny"},
+    {spv::Op::OpGroupNonUniformBallot, "OpGroupNonUniformBallot"},
+    {spv::Op::OpGroupNonUniformBitwiseAnd, "OpGroupNonUniformBitwiseAnd"},
+    {spv::Op::OpGroupNonUniformBitwiseOr, "OpGroupNonUniformBitwiseOr"},
+    {spv::Op::OpGroupNonUniformBitwiseXor, "OpGroupNonUniformBitwiseXor"},
+    {spv::Op::OpGroupNonUniformBroadcast, "OpGroupNonUniformBroadcast"},
+    {spv::Op::OpGroupNonUniformBroadcastFirst, "OpGroupNonUniformBroadcastFirst"},
+    {spv::Op::OpGroupNonUniformElect, "OpGroupNonUniformElect"},
+    {spv::Op::OpGroupNonUniformFAdd, "OpGroupNonUniformFAdd"},
+    {spv::Op::OpGroupNonUniformFMax, "OpGroupNonUniformFMax"},
+    {spv::Op::OpGroupNonUniformFMin, "OpGroupNonUniformFMin"},
+    {spv::Op::OpGroupNonUniformFMul, "OpGroupNonUniformFMul"},
+    {spv::Op::OpGroupNonUniformIAdd, "OpGroupNonUniformIAdd"},
+    {spv::Op::OpGroupNonUniformIMul, "OpGroupNonUniformIMul"},
+    {spv::Op::OpGroupNonUniformRotateKHR, "OpGroupNonUniformRotateKHR"},
+    {spv::Op::OpGroupNonUniformSMax, "OpGroupNonUniformSMax"},
+    {spv::Op::OpGroupNonUniformSMin, "OpGroupNonUniformSMin"},
+    {spv::Op::OpGroupNonUniformShuffle, "OpGroupNonUniformShuffle"},
+    {spv::Op::OpGroupNonUniformShuffleDown, "OpGroupNonUniformShuffleDown"},
+    {spv::Op::OpGroupNonUniformShuffleUp, "OpGroupNonUniformShuffleUp"},
+    {spv::Op::OpGroupNonUniformShuffleXor, "OpGroupNonUniformShuffleXor"},
+    {spv::Op::OpGroupNonUniformUMax, "OpGroupNonUniformUMax"},
+    {spv::Op::OpGroupNonUniformUMin, "OpGroupNonUniformUMin"},
+    {spv::Op::OpIAdd, "OpIAdd"},
+    {spv::Op::OpIAddCarry, "OpIAddCarry"},
+    {spv::Op::OpIEqual, "OpIEqual"},
+    {spv::Op::OpIMul, "OpIMul"},
+    {spv::Op::OpINotEqual, "OpINotEqual"},
+    {spv::Op::OpISub, "OpISub"},
+    {spv::Op::OpISubBorrow, "OpISubBorrow"},
+    {spv::Op::OpImage, "OpImage"},
+    {spv::Op::OpImageDrefGather, "OpImageDrefGather"},
+    {spv::Op::OpImageFetch, "OpImageFetch"},
+    {spv::Op::OpImageGather, "OpImageGather"},
+    {spv::Op::OpImageQueryFormat, "OpImageQueryFormat"},
+    {spv::Op::OpImageQueryLevels, "OpImageQueryLevels"},
+    {spv::Op::OpImageQueryLod, "OpImageQueryLod"},
+    {spv::Op::OpImageQueryOrder, "OpImageQueryOrder"},
+    {spv::Op::OpImageQuerySamples, "OpImageQuerySamples"},
+    {spv::Op::OpImageQuerySize, "OpImageQuerySize"},
+    {spv::Op::OpImageQuerySizeLod, "OpImageQuerySizeLod"},
+    {spv::Op::OpImageRead, "OpImageRead"},
+    {spv::Op::OpImageWrite, "OpImageWrite"},
+    {spv::Op::OpInBoundsAccessChain, "OpInBoundsAccessChain"},
+    {spv::Op::OpInBoundsPtrAccessChain, "OpInBoundsPtrAccessChain"},
+    {spv::Op::OpIsFinite, "OpIsFinite"},
+    {spv::Op::OpIsInf, "OpIsInf"},
+    {spv::Op::OpIsNan, "OpIsNan"},
+    {spv::Op::OpIsNormal, "OpIsNormal"},
+    {spv::Op::OpKill, "OpKill"},
+    {spv::Op::OpLabel, "OpLabel"},
+    {spv::Op::OpLifetimeStart, "OpLifetimeStart"},
+    {spv::Op::OpLifetimeStop, "OpLifetimeStop"},
+    {spv::Op::OpLoad, "OpLoad"},
+    {spv::Op::OpLogicalAnd, "OpLogicalAnd"},
+    {spv::Op::OpLogicalEqual, "OpLogicalEqual"},
+    {spv::Op::OpLogicalNot, "OpLogicalNot"},
+    {spv::Op::OpLogicalNotEqual, "OpLogicalNotEqual"},
+    {spv::Op::OpLogicalOr, "OpLogicalOr"},
+    {spv::Op::OpLoopMerge, "OpLoopMerge"},
+    {spv::Op::OpMatrixTimesMatrix, "OpMatrixTimesMatrix"},
+    {spv::Op::OpMatrixTimesScalar, "OpMatrixTimesScalar"},
+    {spv::Op::OpMatrixTimesVector, "OpMatrixTimesVector"},
+    {spv::Op::OpMemberDecorate, "OpMemberDecorate"},
+    {spv::Op::OpMemberName, "OpMemberName"},
+    {spv::Op::OpMemoryBarrier, "OpMemoryBarrier"},
+    {spv::Op::OpMemoryModel, "OpMemoryModel"},
+    {spv::Op::OpNop, "OpNop"},
+    {spv::Op::OpNot, "OpNot"},
+    {spv::Op::OpOuterProduct, "OpOuterProduct"},
+    {spv::Op::OpPhi, "OpPhi"},
+    {spv::Op::OpPtrAccessChain, "OpPtrAccessChain"},
+    {spv::Op::OpPtrCastToGeneric, "OpPtrCastToGeneric"},
+    {spv::Op::OpQuantizeToF16, "OpQuantizeToF16"},
+    {spv::Op::OpReturn, "OpReturn"},
+    {spv::Op::OpReturnValue, "OpReturnValue"},
+    {spv::Op::OpSConvert, "OpSConvert"},
+    {spv::Op::OpSDiv, "OpSDiv"},
+    {spv::Op::OpSGreaterThan, "OpSGreaterThan"},
+    {spv::Op::OpSGreaterThanEqual, "OpSGreaterThanEqual"},
+    {spv::Op::OpSLessThan, "OpSLessThan"},
+    {spv::Op::OpSLessThanEqual, "OpSLessThanEqual"},
+    {spv::Op::OpSMod, "OpSMod"},
+    {spv::Op::OpSMulExtended, "OpSMulExtended"},
+    {spv::Op::OpSNegate, "OpSNegate"},
+    {spv::Op::OpSRem, "OpSRem"},
+    {spv::Op::OpSampledImage, "OpSampledImage"},
+    {spv::Op::OpSelect, "OpSelect"},
+    {spv::Op::OpSelectionMerge, "OpSelectionMerge"},
+    {spv::Op::OpShiftLeftLogical, "OpShiftLeftLogical"},
+    {spv::Op::OpShiftRightArithmetic, "OpShiftRightArithmetic"},
+    {spv::Op::OpShiftRightLogical, "OpShiftRightLogical"},
+    {spv::Op::OpSignBitSet, "OpSignBitSet"},
+    {spv::Op::OpSource, "OpSource"},
+    {spv::Op::OpSourceContinued, "OpSourceContinued"},
+    {spv::Op::OpSourceExtension, "OpSourceExtension"},
+    {spv::Op::OpSpecConstant, "OpSpecConstant"},
+    {spv::Op::OpSpecConstantComposite, "OpSpecConstantComposite"},
+    {spv::Op::OpSpecConstantFalse, "OpSpecConstantFalse"},
+    {spv::Op::OpSpecConstantOp, "OpSpecConstantOp"},
+    {spv::Op::OpSpecConstantTrue, "OpSpecConstantTrue"},
+    {spv::Op::OpStore, "OpStore"},
+    {spv::Op::OpString, "OpString"},
+    {spv::Op::OpSwitch, "OpSwitch"},
+    {spv::Op::OpTraceRayKHR, "OpTraceRayKHR"},
+    {spv::Op::OpTranspose, "OpTranspose"},
+    {spv::Op::OpTypeArray, "OpTypeArray"},
+    {spv::Op::OpTypeBool, "OpTypeBool"},
+    {spv::Op::OpTypeCooperativeMatrixKHR, "OpTypeCooperativeMatrixKHR"},
+    {spv::Op::OpTypeCooperativeMatrixNV, "OpTypeCooperativeMatrixNV"},
+    {spv::Op::OpTypeDeviceEvent, "OpTypeDeviceEvent"},
+    {spv::Op::OpTypeEvent, "OpTypeEvent"},
+    {spv::Op::OpTypeFloat, "OpTypeFloat"},
+    {spv::Op::OpTypeForwardPointer, "OpTypeForwardPointer"},
+    {spv::Op::OpTypeFunction, "OpTypeFunction"},
+    {spv::Op::OpTypeHitObjectEXT, "OpTypeHitObjectEXT"},
+    {spv::Op::OpTypeImage, "OpTypeImage"},
+    {spv::Op::OpTypeInt, "OpTypeInt"},
+    {spv::Op::OpTypeMatrix, "OpTypeMatrix"},
+    {spv::Op::OpTypeOpaque, "OpTypeOpaque"},
+    {spv::Op::OpTypePipe, "OpTypePipe"},
+    {spv::Op::OpTypePointer, "OpTypePointer"},
+    {spv::Op::OpTypeQueue, "OpTypeQueue"},
+    {spv::Op::OpTypeReserveId, "OpTypeReserveId"},
+    {spv::Op::OpTypeRuntimeArray, "OpTypeRuntimeArray"},
+    {spv::Op::OpTypeSampledImage, "OpTypeSampledImage"},
+    {spv::Op::OpTypeSampler, "OpTypeSampler"},
+    {spv::Op::OpTypeStruct, "OpTypeStruct"},
+    {spv::Op::OpTypeVector, "OpTypeVector"},
+    {spv::Op::OpTypeVoid, "OpTypeVoid"},
+    {spv::Op::OpUConvert, "OpUConvert"},
+    {spv::Op::OpUDiv, "OpUDiv"},
+    {spv::Op::OpUGreaterThan, "OpUGreaterThan"},
+    {spv::Op::OpUGreaterThanEqual, "OpUGreaterThanEqual"},
+    {spv::Op::OpULessThan, "OpULessThan"},
+    {spv::Op::OpULessThanEqual, "OpULessThanEqual"},
+    {spv::Op::OpUMod, "OpUMod"},
+    {spv::Op::OpUMulExtended, "OpUMulExtended"},
+    {spv::Op::OpUndef, "OpUndef"},
+    {spv::Op::OpUnreachable, "OpUnreachable"},
+    {spv::Op::OpVariable, "OpVariable"},
+    {spv::Op::OpVectorExtractDynamic, "OpVectorExtractDynamic"},
+    {spv::Op::OpVectorInsertDynamic, "OpVectorInsertDynamic"},
+    {spv::Op::OpVectorShuffle, "OpVectorShuffle"},
+    {spv::Op::OpVectorTimesMatrix, "OpVectorTimesMatrix"},
+    {spv::Op::OpVectorTimesScalar, "OpVectorTimesScalar"},
+}};
+
+static bool op_name_less(spv::Op lhs, const OpNameEntry& rhs) noexcept {
+    return lhs < rhs.opcode;
+}
+
+static bool op_name_entry_less(const OpNameEntry& lhs, spv::Op rhs) noexcept {
+    return lhs.opcode < rhs;
 }
 
 // Map SPIR-V Op codes to human-readable names.
 const char* op_name(spv::Op opcode) noexcept
 {
-    switch (opcode) {
-    case spv::Op::OpNop: return "OpNop";
-    case spv::Op::OpUndef: return "OpUndef";
-    case spv::Op::OpSourceContinued: return "OpSourceContinued";
-    case spv::Op::OpSource: return "OpSource";
-    case spv::Op::OpSourceExtension: return "OpSourceExtension";
-    case spv::Op::OpMemberName: return "OpMemberName";
-    case spv::Op::OpString: return "OpString";
-    case spv::Op::OpConstant: return "OpConstant";
-    case spv::Op::OpCapability: return "OpCapability";
-    case spv::Op::OpTypeVoid: return "OpTypeVoid";
-    case spv::Op::OpTypeBool: return "OpTypeBool";
-    case spv::Op::OpTypeInt: return "OpTypeInt";
-    case spv::Op::OpTypeFloat: return "OpTypeFloat";
-    case spv::Op::OpTypeVector: return "OpTypeVector";
-    case spv::Op::OpTypeMatrix: return "OpTypeMatrix";
-    case spv::Op::OpTypeImage: return "OpTypeImage";
-    case spv::Op::OpTypeSampler: return "OpTypeSampler";
-    case spv::Op::OpTypeSampledImage: return "OpTypeSampledImage";
-    case spv::Op::OpTypeArray: return "OpTypeArray";
-    case spv::Op::OpTypeRuntimeArray: return "OpTypeRuntimeArray";
-    case spv::Op::OpTypeStruct: return "OpTypeStruct";
-    case spv::Op::OpTypeOpaque: return "OpTypeOpaque";
-    case spv::Op::OpTypePointer: return "OpTypePointer";
-    case spv::Op::OpTypeFunction: return "OpTypeFunction";
-    case spv::Op::OpTypeEvent: return "OpTypeEvent";
-    case spv::Op::OpTypeDeviceEvent: return "OpTypeDeviceEvent";
-    case spv::Op::OpTypeReserveId: return "OpTypeReserveId";
-    case spv::Op::OpTypeQueue: return "OpTypeQueue";
-    case spv::Op::OpTypePipe: return "OpTypePipe";
-    case spv::Op::OpTypeForwardPointer: return "OpTypeForwardPointer";
-    case spv::Op::OpConstantTrue: return "OpConstantTrue";
-    case spv::Op::OpConstantFalse: return "OpConstantFalse";
-    case spv::Op::OpConstantComposite: return "OpConstantComposite";
-    case spv::Op::OpConstantSampler: return "OpConstantSampler";
-    case spv::Op::OpConstantNull: return "OpConstantNull";
-    case spv::Op::OpSpecConstantTrue: return "OpSpecConstantTrue";
-    case spv::Op::OpSpecConstantFalse: return "OpSpecConstantFalse";
-    case spv::Op::OpSpecConstant: return "OpSpecConstant";
-    case spv::Op::OpSpecConstantComposite: return "OpSpecConstantComposite";
-    case spv::Op::OpSpecConstantOp: return "OpSpecConstantOp";
-    case spv::Op::OpMemoryModel: return "OpMemoryModel";
-    case spv::Op::OpVariable: return "OpVariable";
-    case spv::Op::OpImageTexelPointer: return "OpImageTexelPointer";
-    case spv::Op::OpLoad: return "OpLoad";
-    case spv::Op::OpStore: return "OpStore";
-    case spv::Op::OpCopyMemory: return "OpCopyMemory";
-    case spv::Op::OpCopyMemorySized: return "OpCopyMemorySized";
-    case spv::Op::OpAccessChain: return "OpAccessChain";
-    case spv::Op::OpInBoundsAccessChain: return "OpInBoundsAccessChain";
-    case spv::Op::OpPtrAccessChain: return "OpPtrAccessChain";
-    case spv::Op::OpArrayLength: return "OpArrayLength";
-    case spv::Op::OpGenericPtrMemSemantics: return "OpGenericPtrMemSemantics";
-    case spv::Op::OpInBoundsPtrAccessChain: return "OpInBoundsPtrAccessChain";
-    case spv::Op::OpDecorate: return "OpDecorate";
-    case spv::Op::OpMemberDecorate: return "OpMemberDecorate";
-    case spv::Op::OpDecorationGroup: return "OpDecorationGroup";
-    case spv::Op::OpGroupDecorate: return "OpGroupDecorate";
-    case spv::Op::OpGroupMemberDecorate: return "OpGroupMemberDecorate";
-    case spv::Op::OpVectorExtractDynamic: return "OpVectorExtractDynamic";
-    case spv::Op::OpVectorInsertDynamic: return "OpVectorInsertDynamic";
-    case spv::Op::OpVectorShuffle: return "OpVectorShuffle";
-    case spv::Op::OpCompositeConstruct: return "OpCompositeConstruct";
-    case spv::Op::OpCompositeExtract: return "OpCompositeExtract";
-    case spv::Op::OpCompositeInsert: return "OpCompositeInsert";
-    case spv::Op::OpCopyObject: return "OpCopyObject";
-    case spv::Op::OpTranspose: return "OpTranspose";
-    case spv::Op::OpSampledImage: return "OpSampledImage";
-    case spv::Op::OpImageSampleImplicitLod: return "OpImageSampleImplicitLod";
-    case spv::Op::OpImageSampleExplicitLod: return "OpImageSampleExplicitLod";
-    case spv::Op::OpImageSampleDrefImplicitLod: return "OpImageSampleDrefImplicitLod";
-    case spv::Op::OpImageSampleDrefExplicitLod: return "OpImageSampleDrefExplicitLod";
-    case spv::Op::OpImageSampleProjImplicitLod: return "OpImageSampleProjImplicitLod";
-    case spv::Op::OpImageSampleProjExplicitLod: return "OpImageSampleProjExplicitLod";
-    case spv::Op::OpImageSampleProjDrefImplicitLod: return "OpImageSampleProjDrefImplicitLod";
-    case spv::Op::OpImageSampleProjDrefExplicitLod: return "OpImageSampleProjDrefExplicitLod";
-    case spv::Op::OpImageFetch: return "OpImageFetch";
-    case spv::Op::OpImageGather: return "OpImageGather";
-    case spv::Op::OpImageDrefGather: return "OpImageDrefGather";
-    case spv::Op::OpImageRead: return "OpImageRead";
-    case spv::Op::OpImageWrite: return "OpImageWrite";
-    case spv::Op::OpImage: return "OpImage";
-    case spv::Op::OpImageQueryFormat: return "OpImageQueryFormat";
-    case spv::Op::OpImageQueryOrder: return "OpImageQueryOrder";
-    case spv::Op::OpImageQuerySizeLod: return "OpImageQuerySizeLod";
-    case spv::Op::OpImageQuerySize: return "OpImageQuerySize";
-    case spv::Op::OpImageQueryLod: return "OpImageQueryLod";
-    case spv::Op::OpImageQueryLevels: return "OpImageQueryLevels";
-    case spv::Op::OpImageQuerySamples: return "OpImageQuerySamples";
-    case spv::Op::OpConvertFToU: return "OpConvertFToU";
-    case spv::Op::OpConvertFToS: return "OpConvertFToS";
-    case spv::Op::OpConvertSToF: return "OpConvertSToF";
-    case spv::Op::OpConvertUToF: return "OpConvertUToF";
-    case spv::Op::OpUConvert: return "OpUConvert";
-    case spv::Op::OpSConvert: return "OpSConvert";
-    case spv::Op::OpFConvert: return "OpFConvert";
-    case spv::Op::OpQuantizeToF16: return "OpQuantizeToF16";
-    case spv::Op::OpConvertUToPtr: return "OpConvertUToPtr";
-    case spv::Op::OpPtrCastToGeneric: return "OpPtrCastToGeneric";
-    case spv::Op::OpGenericCastToPtr: return "OpGenericCastToPtr";
-    case spv::Op::OpGenericCastToPtrExplicit: return "OpGenericCastToPtrExplicit";
-    case spv::Op::OpBitcast: return "OpBitcast";
-    case spv::Op::OpSNegate: return "OpSNegate";
-    case spv::Op::OpFNegate: return "OpFNegate";
-    case spv::Op::OpIAdd: return "OpIAdd";
-    case spv::Op::OpFAdd: return "OpFAdd";
-    case spv::Op::OpISub: return "OpISub";
-    case spv::Op::OpFSub: return "OpFSub";
-    case spv::Op::OpIMul: return "OpIMul";
-    case spv::Op::OpFMul: return "OpFMul";
-    case spv::Op::OpUDiv: return "OpUDiv";
-    case spv::Op::OpSDiv: return "OpSDiv";
-    case spv::Op::OpFDiv: return "OpFDiv";
-    case spv::Op::OpUMod: return "OpUMod";
-    case spv::Op::OpSRem: return "OpSRem";
-    case spv::Op::OpSMod: return "OpSMod";
-    case spv::Op::OpFRem: return "OpFRem";
-    case spv::Op::OpFMod: return "OpFMod";
-    case spv::Op::OpVectorTimesScalar: return "OpVectorTimesScalar";
-    case spv::Op::OpMatrixTimesScalar: return "OpMatrixTimesScalar";
-    case spv::Op::OpVectorTimesMatrix: return "OpVectorTimesMatrix";
-    case spv::Op::OpMatrixTimesVector: return "OpMatrixTimesVector";
-    case spv::Op::OpMatrixTimesMatrix: return "OpMatrixTimesMatrix";
-    case spv::Op::OpOuterProduct: return "OpOuterProduct";
-    case spv::Op::OpDot: return "OpDot";
-    case spv::Op::OpIAddCarry: return "OpIAddCarry";
-    case spv::Op::OpISubBorrow: return "OpISubBorrow";
-    case spv::Op::OpUMulExtended: return "OpUMulExtended";
-    case spv::Op::OpSMulExtended: return "OpSMulExtended";
-    case spv::Op::OpAny: return "OpAny";
-    case spv::Op::OpAll: return "OpAll";
-    case spv::Op::OpIsNan: return "OpIsNan";
-    case spv::Op::OpIsInf: return "OpIsInf";
-    case spv::Op::OpIsFinite: return "OpIsFinite";
-    case spv::Op::OpIsNormal: return "OpIsNormal";
-    case spv::Op::OpSignBitSet: return "OpSignBitSet";
-    case spv::Op::OpBitwiseOr: return "OpBitwiseOr";
-    case spv::Op::OpBitwiseXor: return "OpBitwiseXor";
-    case spv::Op::OpBitwiseAnd: return "OpBitwiseAnd";
-    case spv::Op::OpNot: return "OpNot";
-    case spv::Op::OpLogicalEqual: return "OpLogicalEqual";
-    case spv::Op::OpLogicalNotEqual: return "OpLogicalNotEqual";
-    case spv::Op::OpLogicalOr: return "OpLogicalOr";
-    case spv::Op::OpLogicalAnd: return "OpLogicalAnd";
-    case spv::Op::OpLogicalNot: return "OpLogicalNot";
-    case spv::Op::OpSelect: return "OpSelect";
-    case spv::Op::OpIEqual: return "OpIEqual";
-    case spv::Op::OpINotEqual: return "OpINotEqual";
-    case spv::Op::OpUGreaterThan: return "OpUGreaterThan";
-    case spv::Op::OpSGreaterThan: return "OpSGreaterThan";
-    case spv::Op::OpUGreaterThanEqual: return "OpUGreaterThanEqual";
-    case spv::Op::OpSGreaterThanEqual: return "OpSGreaterThanEqual";
-    case spv::Op::OpULessThan: return "OpULessThan";
-    case spv::Op::OpSLessThan: return "OpSLessThan";
-    case spv::Op::OpULessThanEqual: return "OpULessThanEqual";
-    case spv::Op::OpSLessThanEqual: return "OpSLessThanEqual";
-    case spv::Op::OpFOrdEqual: return "OpFOrdEqual";
-    case spv::Op::OpFOrdNotEqual: return "OpFOrdNotEqual";
-    case spv::Op::OpFOrdLessThan: return "OpFOrdLessThan";
-    case spv::Op::OpFOrdGreaterThan: return "OpFOrdGreaterThan";
-    case spv::Op::OpFOrdLessThanEqual: return "OpFOrdLessThanEqual";
-    case spv::Op::OpFOrdGreaterThanEqual: return "OpFOrdGreaterThanEqual";
-    case spv::Op::OpFUnordEqual: return "OpFUnordEqual";
-    case spv::Op::OpFUnordNotEqual: return "OpFUnordNotEqual";
-    case spv::Op::OpFUnordLessThan: return "OpFUnordLessThan";
-    case spv::Op::OpFUnordGreaterThan: return "OpFUnordGreaterThan";
-    case spv::Op::OpFUnordLessThanEqual: return "OpFUnordLessThanEqual";
-    case spv::Op::OpFUnordGreaterThanEqual: return "OpFUnordGreaterThanEqual";
-    case spv::Op::OpShiftRightLogical: return "OpShiftRightLogical";
-    case spv::Op::OpShiftRightArithmetic: return "OpShiftRightArithmetic";
-    case spv::Op::OpShiftLeftLogical: return "OpShiftLeftLogical";
-    case spv::Op::OpBitFieldInsert: return "OpBitFieldInsert";
-    case spv::Op::OpBitFieldSExtract: return "OpBitFieldSExtract";
-    case spv::Op::OpBitFieldUExtract: return "OpBitFieldUExtract";
-    case spv::Op::OpBitReverse: return "OpBitReverse";
-    case spv::Op::OpBitCount: return "OpBitCount";
-    case spv::Op::OpDPdx: return "OpDPdx";
-    case spv::Op::OpDPdy: return "OpDPdy";
-    case spv::Op::OpFwidth: return "OpFwidth";
-    case spv::Op::OpDPdxFine: return "OpDPdxFine";
-    case spv::Op::OpDPdyFine: return "OpDPdyFine";
-    case spv::Op::OpFwidthFine: return "OpFwidthFine";
-    case spv::Op::OpDPdxCoarse: return "OpDPdxCoarse";
-    case spv::Op::OpDPdyCoarse: return "OpDPdyCoarse";
-    case spv::Op::OpFwidthCoarse: return "OpFwidthCoarse";
-    case spv::Op::OpEmitVertex: return "OpEmitVertex";
-    case spv::Op::OpEndPrimitive: return "OpEndPrimitive";
-    case spv::Op::OpEmitStreamVertex: return "OpEmitStreamVertex";
-    case spv::Op::OpEndStreamPrimitive: return "OpEndStreamPrimitive";
-    case spv::Op::OpControlBarrier: return "OpControlBarrier";
-    case spv::Op::OpMemoryBarrier: return "OpMemoryBarrier";
-    case spv::Op::OpAtomicLoad: return "OpAtomicLoad";
-    case spv::Op::OpAtomicStore: return "OpAtomicStore";
-    case spv::Op::OpAtomicExchange: return "OpAtomicExchange";
-    case spv::Op::OpAtomicCompareExchange: return "OpAtomicCompareExchange";
-    case spv::Op::OpAtomicCompareExchangeWeak: return "OpAtomicCompareExchangeWeak";
-    case spv::Op::OpAtomicIIncrement: return "OpAtomicIIncrement";
-    case spv::Op::OpAtomicIDecrement: return "OpAtomicIDecrement";
-    case spv::Op::OpAtomicIAdd: return "OpAtomicIAdd";
-    case spv::Op::OpAtomicISub: return "OpAtomicISub";
-    case spv::Op::OpAtomicSMin: return "OpAtomicSMin";
-    case spv::Op::OpAtomicUMin: return "OpAtomicUMin";
-    case spv::Op::OpAtomicSMax: return "OpAtomicSMax";
-    case spv::Op::OpAtomicUMax: return "OpAtomicUMax";
-    case spv::Op::OpAtomicAnd: return "OpAtomicAnd";
-    case spv::Op::OpAtomicOr: return "OpAtomicOr";
-    case spv::Op::OpAtomicXor: return "OpAtomicXor";
-    case spv::Op::OpPhi: return "OpPhi";
-    case spv::Op::OpLoopMerge: return "OpLoopMerge";
-    case spv::Op::OpSelectionMerge: return "OpSelectionMerge";
-    case spv::Op::OpLabel: return "OpLabel";
-    case spv::Op::OpBranch: return "OpBranch";
-    case spv::Op::OpBranchConditional: return "OpBranchConditional";
-    case spv::Op::OpSwitch: return "OpSwitch";
-    case spv::Op::OpKill: return "OpKill";
-    case spv::Op::OpReturn: return "OpReturn";
-    case spv::Op::OpReturnValue: return "OpReturnValue";
-    case spv::Op::OpUnreachable: return "OpUnreachable";
-    case spv::Op::OpLifetimeStart: return "OpLifetimeStart";
-    case spv::Op::OpLifetimeStop: return "OpLifetimeStop";
-    case spv::Op::OpGroupAsyncCopy: return "OpGroupAsyncCopy";
-    case spv::Op::OpGroupNonUniformElect: return "OpGroupNonUniformElect";
-    case spv::Op::OpGroupNonUniformAll: return "OpGroupNonUniformAll";
-    case spv::Op::OpGroupNonUniformAny: return "OpGroupNonUniformAny";
-    case spv::Op::OpGroupNonUniformAllEqual: return "OpGroupNonUniformAllEqual";
-    case spv::Op::OpGroupNonUniformBroadcast: return "OpGroupNonUniformBroadcast";
-    case spv::Op::OpGroupNonUniformBroadcastFirst: return "OpGroupNonUniformBroadcastFirst";
-    case spv::Op::OpGroupNonUniformBallot: return "OpGroupNonUniformBallot";
-    case spv::Op::OpGroupNonUniformShuffle: return "OpGroupNonUniformShuffle";
-    case spv::Op::OpGroupNonUniformShuffleXor: return "OpGroupNonUniformShuffleXor";
-    case spv::Op::OpGroupNonUniformShuffleUp: return "OpGroupNonUniformShuffleUp";
-    case spv::Op::OpGroupNonUniformShuffleDown: return "OpGroupNonUniformShuffleDown";
-    case spv::Op::OpGroupNonUniformIAdd: return "OpGroupNonUniformIAdd";
-    case spv::Op::OpGroupNonUniformFAdd: return "OpGroupNonUniformFAdd";
-    case spv::Op::OpGroupNonUniformIMul: return "OpGroupNonUniformIMul";
-    case spv::Op::OpGroupNonUniformFMul: return "OpGroupNonUniformFMul";
-    case spv::Op::OpGroupNonUniformSMin: return "OpGroupNonUniformSMin";
-    case spv::Op::OpGroupNonUniformUMin: return "OpGroupNonUniformUMin";
-    case spv::Op::OpGroupNonUniformFMin: return "OpGroupNonUniformFMin";
-    case spv::Op::OpGroupNonUniformSMax: return "OpGroupNonUniformSMax";
-    case spv::Op::OpGroupNonUniformUMax: return "OpGroupNonUniformUMax";
-    case spv::Op::OpGroupNonUniformFMax: return "OpGroupNonUniformFMax";
-    case spv::Op::OpGroupNonUniformBitwiseAnd: return "OpGroupNonUniformBitwiseAnd";
-    case spv::Op::OpGroupNonUniformBitwiseOr: return "OpGroupNonUniformBitwiseOr";
-    case spv::Op::OpGroupNonUniformBitwiseXor: return "OpGroupNonUniformBitwiseXor";
-    case spv::Op::OpGroupNonUniformRotateKHR: return "OpGroupNonUniformRotateKHR";
-    case spv::Op::OpTypeCooperativeMatrixNV: return "OpTypeCooperativeMatrixNV";
-    case spv::Op::OpTypeCooperativeMatrixKHR: return "OpTypeCooperativeMatrixKHR";
-    case spv::Op::OpCooperativeMatrixLoadNV: return "OpCooperativeMatrixLoadNV";
-    case spv::Op::OpCooperativeMatrixLoadKHR: return "OpCooperativeMatrixLoadKHR";
-    case spv::Op::OpCooperativeMatrixStoreNV: return "OpCooperativeMatrixStoreNV";
-    case spv::Op::OpCooperativeMatrixStoreKHR: return "OpCooperativeMatrixStoreKHR";
-    case spv::Op::OpCooperativeMatrixMulAddNV: return "OpCooperativeMatrixMulAddNV";
-    case spv::Op::OpCooperativeMatrixMulAddKHR: return "OpCooperativeMatrixMulAddKHR";
-    case spv::Op::OpCooperativeMatrixLengthNV: return "OpCooperativeMatrixLengthNV";
-    case spv::Op::OpCooperativeMatrixLengthKHR: return "OpCooperativeMatrixLengthKHR";
-    case spv::Op::OpBeginInvocationInterlockEXT: return "OpBeginInvocationInterlockEXT";
-    case spv::Op::OpEndInvocationInterlockEXT: return "OpEndInvocationInterlockEXT";
-    case spv::Op::OpTypeHitObjectEXT: return "OpTypeHitObjectEXT";
-    case spv::Op::OpTraceRayKHR: return "OpTraceRayKHR";
-    case spv::Op::OpExecuteCallableKHR: return "OpExecuteCallableKHR";
-    default:
-        return "(unknown_op)";
+    auto it = std::lower_bound(
+        op_name_table.begin(),
+        op_name_table.end(),
+        opcode,
+        op_name_entry_less);
+
+    if (it != op_name_table.end() && it->opcode == opcode) {
+        // Handle duplicate opcodes (e.g. KHR/NV variants with same value):
+        // scan forward for the last matching entry — the last one in the
+        // sorted table wins (matches switch fall-through order).
+        const auto* last = &*it;
+        for (auto next = std::next(it); next != op_name_table.end() && next->opcode == opcode; ++next) {
+            last = &*next;
+        }
+        return last->name;
     }
+    return "(unknown_op)";
 }
 
 } // namespace
@@ -831,7 +767,7 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
                 if (parsed->operands[i].offset < num_words &&
                     parsed->operands[i].offset > 1) {
                     uint32_t raw_val = parsed->words[parsed->operands[i].offset];
-                    if (raw_val != inst->type_id_) {
+                    if (inst->type_id_ == 0 && raw_val != 0) {
                         inst->type_id_ = raw_val;
                     }
                 }
@@ -1135,7 +1071,9 @@ std::shared_ptr<Instruction> Module::replace(
     // Remap all references from old_id to new_id across all instructions
     // except the new one (at it). The new instruction already has result_id
     // = new_id, so we don't want to remap it.
-    if (old_id != 0 && old_id != new_id) {
+    // Always remap and erase when old_id != 0 (even when old_id == new_id,
+    // the remap is a no-op but erase is needed to remove the old instruction).
+    if (old_id != 0) {
         uint32_t current_bound = bound_;
         Instruction* skip = it->get();
         debug_print("REPLACE: remap loop, old_id=%u new_id=%u old_is_type=%d old_type_id=%u\n",
@@ -2392,6 +2330,16 @@ std::vector<uint8_t> Module::serialize() const
                     inst->words()[0], inst->words()[1],
                     inst->words()[2] < inst->words().size() ? inst->words()[2] : 0);
 
+        // Debug: check word count consistency
+        if (inst->words().size() != (static_cast<uint32_t>(inst->words()[0]) >> 16)) {
+            fprintf(stderr, "DEBUG: word count mismatch! result_id=%u opcode=%u words.size()=%zu header_wc=%u\n",
+                    inst->result_id(), inst->opcode(), inst->words().size(),
+                    static_cast<uint32_t>(inst->words()[0]) >> 16);
+        }
+
+        fprintf(stderr, "DEBUG: serializing inst result_id=%u opcode=%u wc=%zu\n",
+                inst->result_id(), inst->opcode(), inst->words().size());
+
         std::memcpy(out, inst->words().data(), inst->words().size() * sizeof(uint32_t));
         out += inst->words().size() * sizeof(uint32_t);
 
@@ -3501,7 +3449,7 @@ static std::unique_ptr<Instruction> build_constant_from_ops(
 
     int vec_size = 1; // default scalar
     if (type_inst->opcode() == spv::Op::OpTypeVector) {
-        vec_size = static_cast<int>(type_inst->words().size()) - 2;
+        vec_size = static_cast<int>(type_inst->words().back());
     }
 
     // Check composite operations first (they handle composite types directly)
@@ -3688,7 +3636,7 @@ static std::unique_ptr<Instruction> evaluate_extinst(
     std::shared_ptr<const Instruction> result_type =
         module.find_by_id(result_type_id);
     if (result_type && result_type->opcode() == spv::Op::OpTypeVector) {
-        vec_size = static_cast<int>(result_type->words().size()) - 2;
+        vec_size = static_cast<int>(result_type->words().back());
     }
 
     // Evaluate selector for each vector component
@@ -3851,6 +3799,15 @@ size_t Module::fold_constants() noexcept
                 // Set type_id in words for instructions that have it
                 if (new_const->word_count() >= 3) {
                     new_const->mutable_words()[2] = cand.type_id;
+                }
+                // Preserve the original instruction's word count so the
+                // GPU runtime's parser (which uses SPIRV-Tools) sees the
+                // expected operand count for this instruction slot.
+                uint32_t orig_wc = cand.it->get()->word_count();
+                if (new_const->word_count() != orig_wc) {
+                    new_const->resize(orig_wc);
+                    debug_print("FOLD_RESIZE: rid=%u from %u to %u\n",
+                        new_rid, new_const->word_count(), orig_wc);
                 }
                 bound_ = new_rid + 2;
                 replacements.emplace_back(cand.it,
@@ -4540,9 +4497,9 @@ size_t Module::kill_dead_stores() noexcept
     const auto funcs = functions();
 
     for (const auto& fn : funcs) {
-        // Collect store iterators and their target variable IDs
+        // Collect store indices and their target variable IDs
         struct StoreInfo {
-            std::vector<std::unique_ptr<Instruction>>::iterator it;
+            size_t idx;
             uint32_t target_var_id;
         };
         std::vector<StoreInfo> stores;
@@ -4553,20 +4510,26 @@ size_t Module::kill_dead_stores() noexcept
             if (inst->opcode() != static_cast<uint32_t>(spv::Op::OpStore)) continue;
             auto& words = inst->words();
             if (words.size() >= 2) {
-                stores.push_back({instructions_.begin() + static_cast<ptrdiff_t>(i), words[1]});
+#ifdef SPIRV_REWRITER_DEBUG
+                std::cerr << "DEBUG collect_store: idx=" << i
+                          << " target_id=" << words[1]
+                          << " inst_id=" << inst->result_id() << std::endl;
+#endif
+                stores.push_back({i, words[1]});
             }
         }
 
         // For each store, check if there's a load of the same target between
-        // this store and the next store (or function end)
-        for (size_t i = 0; i < stores.size(); ++i) {
+        // this store and the next store (or function end).
+        // Iterate backwards so that erasing doesn't affect earlier indices.
+        for (ptrdiff_t i = static_cast<ptrdiff_t>(stores.size()) - 1; i >= 0; --i) {
             bool has_load = false;
             uint32_t target = stores[i].target_var_id;
 
             // Find the instruction after this store
-            auto store_idx = static_cast<size_t>(std::distance(instructions_.begin(), stores[i].it));
-            size_t next_store_idx = (i + 1 < stores.size())
-                ? static_cast<size_t>(std::distance(instructions_.begin(), stores[i + 1].it))
+            size_t store_idx = stores[i].idx;
+            size_t next_store_idx = (static_cast<size_t>(i) + 1 < stores.size())
+                ? stores[i + 1].idx
                 : fn.end_instr + 1;
 
             // Check all instructions between this store and next store
@@ -4583,15 +4546,25 @@ size_t Module::kill_dead_stores() noexcept
 
             if (!has_load) {
                 uint32_t erased_ptr_id = target;
-                instructions_.erase(stores[i].it);
+                // Save pointer to the erased instruction before shifting
+                std::shared_ptr<Instruction> erased_inst;
+                if (stores[i].idx < instructions_.size()) {
+                    erased_inst = std::shared_ptr<Instruction>(
+                        instructions_[stores[i].idx].get(),
+                        [](Instruction*) {});
+                }
+                instructions_.erase(instructions_.begin() + static_cast<ptrdiff_t>(stores[i].idx));
                 ++removed;
 
+#ifdef SPIRV_REWRITER_DEBUG
+                std::cerr << "DEBUG kill_dead_stores: removed store to " << erased_ptr_id
+                          << " at idx " << stores[i].idx << std::endl;
+#endif
                 // Also find and erase the access chain that computed this pointer,
                 // since it's now dead (the only store using it was just removed).
                 // Walk backwards from the erased store position to find the
                 // access chain that produced this pointer.
-                auto store_pos = static_cast<size_t>(std::distance(
-                    instructions_.begin(), stores[i].it));
+                size_t store_pos = stores[i].idx;
                 for (size_t j = store_pos; j > fn.begin_instr && j <= store_idx; --j) {
                     auto& instr = instructions_[j];
                     if (!instr) continue;
@@ -4600,31 +4573,52 @@ size_t Module::kill_dead_stores() noexcept
                         opcode == spv::Op::OpInBoundsAccessChain ||
                         opcode == spv::Op::OpPtrAccessChain) {
                         auto& words = instr->words();
+#ifdef SPIRV_REWRITER_DEBUG
+                        std::cerr << "  found access chain at j=" << j
+                                  << " rid=" << instr->result_id()
+                                  << " words[1]=" << words[1]
+                                  << " target=" << erased_ptr_id << std::endl;
+#endif
                         // The base of the access chain might match the erased pointer
                         // or the access chain result might match
                         if (words.size() >= 2 && words[1] == erased_ptr_id) {
+#ifdef SPIRV_REWRITER_DEBUG
+                            std::cerr << "  branch1: erasing access chain rid="
+                                      << instr->result_id() << " and ptr " << erased_ptr_id << std::endl;
+#endif
                             erase_by_id(instr->result_id());
                             erase_by_id(erased_ptr_id);
                             break;
                         }
-                        // Check if this instruction's result is used as the erased pointer
+                        // Check if this instruction's result is used as the erased pointer.
+                        // Only erase if all *remaining* users (after removing the dead
+                        // store) are loads — no surviving store should depend on it.
                         uint32_t rid = instr->result_id();
                         if (rid != 0) {
                             auto refs = find_all_referencing(rid);
-                            bool only_user_is_erased = true;
+                            bool remaining_are_loads_only = true;
                             for (auto& r : refs) {
-                                if (r.get() != stores[i].it->get()) {
-                                    auto roc = static_cast<spv::Op>(r->opcode());
-                                    if (roc != spv::Op::OpLoad && roc != spv::Op::OpStore) {
-                                        only_user_is_erased = false;
-                                        break;
-                                    }
+                                // Skip the instruction we just erased
+                                if (erased_inst.get() == r.get()) continue;
+                                auto roc = static_cast<spv::Op>(r->opcode());
+                                if (roc != spv::Op::OpLoad && roc != spv::Op::OpStore) {
+                                    remaining_are_loads_only = false;
+                                    break;
                                 }
                             }
-                            if (only_user_is_erased && refs.size() <= 2) {
-                                // Only dead store used this access chain
+#ifdef SPIRV_REWRITER_DEBUG
+                            std::cerr << "  branch2: rid=" << rid
+                                      << " refs.size()=" << refs.size()
+                                      << " remaining_are_loads_only=" << remaining_are_loads_only
+                                      << std::endl;
+#endif
+                            if (remaining_are_loads_only) {
                                 erase_by_id(rid);
                                 erase_by_id(erased_ptr_id);
+#ifdef SPIRV_REWRITER_DEBUG
+                                std::cerr << "  branch2: erasing rid=" << rid
+                                          << " and ptr " << erased_ptr_id << std::endl;
+#endif
                                 break;
                             }
                         }
@@ -4632,6 +4626,88 @@ size_t Module::kill_dead_stores() noexcept
                 }
             }
         }
+
+        // Second pass: for each variable, find the position of its last store.
+        // Remove all loads from that variable that occur after this position.
+        // Also remove cascading dead stores (stores whose source is a removed load).
+        // Collect variable -> last_store_pos mapping.
+        std::map<uint32_t, size_t> last_store;
+        for (size_t i = fn.begin_instr; i <= static_cast<size_t>(fn.end_instr); ++i) {
+            if (i >= instructions_.size()) break;
+            auto& inst = instructions_[i];
+            if (!inst || inst->opcode() != static_cast<uint32_t>(spv::Op::OpStore)) continue;
+            auto& words = inst->words();
+            if (words.size() >= 2) {
+                // Update last store position (takes the latest)
+                last_store[words[1]] = i;
+            }
+        }
+
+#ifdef SPIRV_REWRITER_DEBUG
+        std::cerr << "DEBUG last_store: size=" << last_store.size() << std::endl;
+        for (auto& [id, pos] : last_store) {
+            std::cerr << "  last_store[" << id << "] = " << pos << std::endl;
+        }
+        std::cerr << "  fn.begin=" << fn.begin_instr << " fn.end=" << fn.end_instr << std::endl;
+#endif
+
+        // Remove loads from variables with no stores, and loads after their last store
+        int loads_found = 0;
+        int loads_removed = 0;
+        for (size_t i = fn.begin_instr; i <= static_cast<size_t>(fn.end_instr); ++i) {
+            if (i >= instructions_.size()) break;
+            auto& inst = instructions_[i];
+            if (!inst || inst->opcode() != static_cast<uint32_t>(spv::Op::OpLoad)) continue;
+            loads_found++;
+            auto& words = inst->words();
+            if (words.size() >= 2) {
+                bool should_remove = false;
+                if (last_store.find(words[1]) == last_store.end()) {
+                    // Variable has no remaining stores
+                    should_remove = true;
+                } else if (i > last_store[words[1]]) {
+                    // Load occurs after the last store to this variable
+                    should_remove = true;
+                }
+                if (should_remove) {
+                    uint32_t result = inst->result_id();
+#ifdef SPIRV_REWRITER_DEBUG
+                    std::cerr << "  -> removing load result=" << result
+                              << " target=" << words[1]
+                              << " idx=" << i << " last_store_size=" << last_store.size()
+                              << " opcode=" << inst->opcode() << std::endl;
+#endif
+                    erase_by_id(result);
+                    loads_removed++;
+                    // Also remove any stores whose source is this result
+                    // (walk backwards since erasing shifts indices)
+                    int cascade_removed = 0;
+                    for (size_t j = i; j > fn.begin_instr; --j) {
+                        if (j >= instructions_.size()) break;
+                        auto& sinst = instructions_[j];
+                        if (!sinst || sinst->opcode() != static_cast<uint32_t>(spv::Op::OpStore)) continue;
+                        auto& sw = sinst->words();
+                        if (sw.size() >= 2 && sw[1] == result) {
+#ifdef SPIRV_REWRITER_DEBUG
+                            std::cerr << "  -> CASCADE: found store target=" << sw[1]
+                                      << " result_id=" << sinst->result_id()
+                                      << " at j=" << j << std::endl;
+#endif
+                            erase_by_id(sinst->result_id());
+                            cascade_removed++;
+                            i--;
+                            break;
+                        }
+                    }
+#ifdef SPIRV_REWRITER_DEBUG
+                    std::cerr << "  -> cascade_removed=" << cascade_removed << std::endl;
+#endif
+                }
+            }
+        }
+#ifdef SPIRV_REWRITER_DEBUG
+        std::cerr << "DEBUG second pass: loads_found=" << loads_found << " loads_removed=" << loads_removed << std::endl;
+#endif
     }
 
     return removed;
