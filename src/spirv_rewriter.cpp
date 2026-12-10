@@ -3859,74 +3859,72 @@ size_t Module::fold_constants() noexcept
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
+// Data-driven persistent opcode lookup (sorted by enum value for binary search).
+constexpr std::array<spv::Op, 48> persistent_opcode_values = {{
+    spv::Op::OpNop,
+    spv::Op::OpUndef,
+    spv::Op::OpSource,
+    spv::Op::OpSourceExtension,
+    spv::Op::OpName,
+    spv::Op::OpMemberName,
+    spv::Op::OpString,
+    spv::Op::OpLine,
+    spv::Op::OpExtension,
+    spv::Op::OpExtInstImport,
+    spv::Op::OpMemoryModel,
+    spv::Op::OpEntryPoint,
+    spv::Op::OpExecutionMode,
+    spv::Op::OpCapability,
+    spv::Op::OpTypeInt,
+    spv::Op::OpTypeFloat,
+    spv::Op::OpTypeVector,
+    spv::Op::OpTypeMatrix,
+    spv::Op::OpTypeImage,
+    spv::Op::OpTypeSampler,
+    spv::Op::OpTypeSampledImage,
+    spv::Op::OpTypeArray,
+    spv::Op::OpTypeRuntimeArray,
+    spv::Op::OpTypeStruct,
+    spv::Op::OpTypePointer,
+    spv::Op::OpTypeFunction,
+    spv::Op::OpConstantTrue,
+    spv::Op::OpConstantFalse,
+    spv::Op::OpConstant,
+    spv::Op::OpConstantComposite,
+    spv::Op::OpConstantSampler,
+    spv::Op::OpConstantNull,
+    spv::Op::OpSpecConstantTrue,
+    spv::Op::OpSpecConstantFalse,
+    spv::Op::OpSpecConstant,
+    spv::Op::OpSpecConstantComposite,
+    spv::Op::OpSpecConstantOp,
+    spv::Op::OpVariable,
+    spv::Op::OpDecorate,
+    spv::Op::OpMemberDecorate,
+    spv::Op::OpDecorationGroup,
+    spv::Op::OpGroupDecorate,
+    spv::Op::OpGroupMemberDecorate,
+    spv::Op::OpLoopMerge,
+    spv::Op::OpSelectionMerge,
+    spv::Op::OpLabel,
+    spv::Op::OpDecorateId,
+    spv::Op::OpDecorateStringGOOGLE,
+}};
+
+static bool persistent_op_less(spv::Op lhs, spv::Op rhs) noexcept {
+    return lhs < rhs;
+}
+
+// Check whether an opcode represents a persistent (non-control-flow) instruction
+// that should survive dead-code elimination and other optimizations.
 static bool is_persistent_opcode(spv::Op opcode) noexcept
 {
-    switch (opcode) {
-    // Types
-    case spv::Op::OpTypeInt:
-    case spv::Op::OpTypeFloat:
-    case spv::Op::OpTypeVector:
-    case spv::Op::OpTypeMatrix:
-    case spv::Op::OpTypeArray:
-    case spv::Op::OpTypeRuntimeArray:
-    case spv::Op::OpTypeStruct:
-    case spv::Op::OpTypePointer:
-    case spv::Op::OpTypeFunction:
-    case spv::Op::OpTypeImage:
-    case spv::Op::OpTypeSampler:
-    case spv::Op::OpTypeSampledImage:
-        return true;
-    // Constants
-    case spv::Op::OpConstant:
-    case spv::Op::OpConstantTrue:
-    case spv::Op::OpConstantFalse:
-    case spv::Op::OpConstantComposite:
-    case spv::Op::OpConstantSampler:
-    case spv::Op::OpConstantNull:
-    case spv::Op::OpSpecConstant:
-    case spv::Op::OpSpecConstantTrue:
-    case spv::Op::OpSpecConstantFalse:
-    case spv::Op::OpSpecConstantComposite:
-    case spv::Op::OpSpecConstantOp:
-        return true;
-    // Decorations
-    case spv::Op::OpDecorate:
-    case spv::Op::OpDecorateId:
-    case spv::Op::OpDecorationGroup:
-    case spv::Op::OpGroupDecorate:
-    case spv::Op::OpGroupMemberDecorate:
-    case spv::Op::OpMemberDecorate:
-    case spv::Op::OpDecorateStringGOOGLE:
-        return true;
-    // Module declarations
-    case spv::Op::OpExtension:
-    case spv::Op::OpExtInstImport:
-    case spv::Op::OpMemoryModel:
-    case spv::Op::OpEntryPoint:
-    case spv::Op::OpExecutionMode:
-        return true;
-    // Debug / string
-    case spv::Op::OpSource:
-    case spv::Op::OpSourceExtension:
-    case spv::Op::OpString:
-    case spv::Op::OpName:
-    case spv::Op::OpMemberName:
-    case spv::Op::OpLine:
-        return true;
-    // Control / labels
-    case spv::Op::OpSelectionMerge:
-    case spv::Op::OpLoopMerge:
-    case spv::Op::OpLabel:
-    case spv::Op::OpCapability:
-    case spv::Op::OpNop:
-        return true;
-    // Variables
-    case spv::Op::OpVariable:
-    case spv::Op::OpUndef:
-        return true;
-    default:
-        return false;
-    }
+    auto it = std::lower_bound(
+        persistent_opcode_values.begin(),
+        persistent_opcode_values.end(),
+        opcode,
+        persistent_op_less);
+    return it != persistent_opcode_values.end() && *it == opcode;
 }
 
 // ── Module::kill_unused_variables ───────────────────────────────────────
