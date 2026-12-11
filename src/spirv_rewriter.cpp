@@ -5069,15 +5069,9 @@ size_t Module::lower_matrix_to_vector() noexcept
             make_type_vector(*this, component_type_id, total_components);
         uint32_t new_vec_id = new_vec->result_id();
 
-        // Insert new_vec first so it appears in the instruction list for
-        // find_next_id when we build new_mat.
-        std::vector<std::unique_ptr<Instruction>>::iterator mat_it =
-            instructions_.begin();
-        for (; mat_it != instructions_.end(); ++mat_it) {
-            if ((*mat_it)->result_id() == mat_inst->result_id()) {
-                break;
-            }
-        }
+        // Insert new_vec at the position of the old matrix type.
+        auto mat_it = std::find_if(instructions_.begin(), instructions_.end(),
+            [&](const auto& inst) { return inst->result_id() == mat_inst->result_id(); });
         if (mat_it != instructions_.end()) {
             insert(mat_it, std::move(new_vec));
         }
@@ -5089,15 +5083,9 @@ size_t Module::lower_matrix_to_vector() noexcept
             make_type_matrix(*this, component_vec_id, column_count);
         uint32_t new_mat_id = new_mat->result_id();
 
-        // Find iterator to the old matrix type so we can replace it in-place.
-        // This preserves definition-before-reference ordering in the module.
-        std::vector<std::unique_ptr<Instruction>>::iterator mat_it2 =
-            instructions_.begin();
-        for (; mat_it2 != instructions_.end(); ++mat_it2) {
-            if ((*mat_it2)->result_id() == mat_inst->result_id()) {
-                break;
-            }
-        }
+        // Find the old matrix type instruction for in-place replacement.
+        auto mat_it2 = std::find_if(instructions_.begin(), instructions_.end(),
+            [&](const auto& inst) { return inst->result_id() == mat_inst->result_id(); });
         if (mat_it2 == instructions_.end()) continue;
 
         // new_vec was already inserted above (so find_next_id sees it for
