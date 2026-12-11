@@ -4661,17 +4661,12 @@ size_t Module::simplify_function_signatures() noexcept
 
         if (!type_func_id) continue;
 
-        // Build new parameter list
+        // Build new parameter list (indices of params to keep).
         std::vector<uint32_t> new_params;
         for (size_t p = 0; p < fn.parameter_ids.size(); ++p) {
-            bool removed = false;
-            for (auto r : params_to_remove) {
-                if (r == static_cast<size_t>(p)) {
-                    removed = true;
-                    break;
-                }
+            if (!std::binary_search(params_to_remove.begin(), params_to_remove.end(), static_cast<size_t>(p))) {
+                new_params.push_back(p);
             }
-            if (!removed) new_params.push_back(p);
         }
 
         // Create new OpTypeFunction
@@ -4727,20 +4722,22 @@ size_t Module::simplify_function_signatures() noexcept
             }
         }
 
-        // Adjust call site operand indices
+        // Adjust call site operand indices: erase words for removed params
+        // (starting at index 5) and update word_count in words[0].
         for (auto& call : function_calls) {
             std::vector<uint32_t>& words_ref = call->words();
-            // Remove the operand words for removed parameters (starting at index 5)
-            size_t offset = 0;
+            int offset = 0;
             for (size_t p : params_to_remove) {
-                if (p + 1 < words_ref.size()) {
+                if (static_cast<size_t>(p + 1) < words_ref.size()) {
                     words_ref.erase(words_ref.begin() + static_cast<long>(5 + offset));
                     --offset;
                 }
             }
-            words_ref[0] = static_cast<uint32_t>((static_cast<uint32_t>(words_ref[0]) >> 16)
-                                                 + static_cast<uint32_t>(params_to_remove.size())) << 16
-                         | static_cast<uint32_t>(words_ref[0] & 0xFFFF);
+            // Update word count: add number of removed params to the high 16 bits.
+            uint32_t old_wc = words_ref[0] >> 16;
+            words_ref[0] = static_cast<uint32_t>(
+                (static_cast<uint32_t>(old_wc) + static_cast<uint32_t>(params_to_remove.size())) << 16
+                | (words_ref[0] & 0xFFFF));
         }
 
         total_removed += params_to_remove.size();
