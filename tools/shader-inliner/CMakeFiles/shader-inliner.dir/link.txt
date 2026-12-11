@@ -1,0 +1,1 @@
+/usr/bin/c++ -g "CMakeFiles/shader-inliner.dir/src/main.cpp.o" "CMakeFiles/shader-inliner.dir/src/shader_compiler.cpp.o" "CMakeFiles/shader-inliner.dir/src/spirv_renderer.cpp.o" "CMakeFiles/shader-inliner.dir/src/header_writer.cpp.o" -o shader-inliner 

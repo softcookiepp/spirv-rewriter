@@ -1,0 +1,103 @@
+{
+  "findings": [
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "2584",
+      "problem": "is_constant_id() defined but never called — all_operands_constant() uses constant_ids.find() directly, making is_constant_id() dead code.",
+      "cost": "3 lines of dead code to maintain",
+      "suggested_fix": "Remove is_constant_id() or replace its body with all_operands_constant() logic.",
+      "confidence": "high",
+      "risk": "SAFE"
+    },
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "2813-2833",
+      "problem": "build_constant_from_ops() arg_values loop returns on first match only. For multi-arg ops (iadd, fmul, etc.) only arg_values[0] is populated; arg_values[1] is always 0.",
+      "cost": "Broken constant folding for all 2-arg and 3-arg arithmetic ops (fadd, fmul, isub, etc.) — folds iadd(a,b) as a+0 instead of a+b.",
+      "suggested_fix": "Loop over all arg_ids instead of breaking on first match: push each arg_value[0] into arg_values; use arg_values[0], arg_values[1] for binary ops.",
+      "confidence": "high",
+      "risk": "SAFE"
+    },
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "3057",
+      "problem": "evaluate_extinst() duplicates ~140 lines of GLSL.std.450 evaluator logic (sin/cos/sqrt/floor/ceil/round/log/exp/pow/fma/mix/step/smoothstep) from existing replace_extinst() function.",
+      "cost": "~140 lines duplicated; bugs fixed in replace_extinst would need manual cherry-pick to evaluate_extinst.",
+      "suggested_fix": "Extract a shared evaluate_glsl_std450(selector, args) function in an anonymous namespace visible to both, or parameterize replace_extinst with a callback.",
+      "confidence": "high",
+      "risk": "CAREFUL"
+    },
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "2985",
+      "problem": "build_constant_from_ops() uses magic number -4 for bit width: int bit_width = words()[2] - 4. Assumes SPIR-V 1.6 parser layout (width+4 at words[2]); if module was parsed differently (1.5 or custom), width is wrong.",
+      "cost": "Wrong constant size for int types (e.g., folds 32-bit into 16-bit if words[2]=28 instead of 32).",
+      "suggested_fix": "Read width from words()[3] (SPIR-V 1.5 layout) or detect parser version; or store bit width in a type cache.",
+      "confidence": "medium",
+      "risk": "CAREFUL"
+    },
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "3605-3629",
+      "problem": "build_constant_data() in fold_identities anonymous namespace duplicates the constant_ids/constant_map setup already done in fold_constants() pass 1. Both iterate all instructions, check identical opcode set, populate identical maps.",
+      "cost": "~25 lines duplicated; fold_constants already builds this data. If fold_constants runs before fold_identities, the second pass is wasteful.",
+      "suggested_fix": "Add Module::build_constant_data() as a public member method; fold_constants and fold_identities both call it (fold_constants can skip if called after fold_identities, or vice versa).",
+      "confidence": "high",
+      "risk": "SAFE"
+    },
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "3082-3085",
+      "problem": "evaluate_extinst() has unguarded std::cerr debug prints (EVAL_EXT, LOOKUP) inside the hot path of fold_constants' iterative loop. Runs O(N^2) times.",
+      "cost": "Significant I/O overhead during constant folding; slows down modules with many foldable instructions.",
+      "suggested_fix": "Wrap in #ifdef SPIRV_REWRITER_DEBUG or use a debug_print() macro.",
+      "confidence": "high",
+      "risk": "SAFE"
+    },
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "3240",
+      "problem": "all_operands_constant() calls get_all_id_operands() which checks SPV_OPERAND_TYPE_RESULT_ID three times in its if-statement (lines 2687, 2692, 2694 — duplicate).",
+      "cost": "Minor: 6 extra comparisons per instruction.",
+      "suggested_fix": "Collapse to single SPV_OPERAND_TYPE_RESULT_ID check.",
+      "confidence": "high",
+      "risk": "SAFE"
+    },
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "3523-3551",
+      "problem": "keep_opcodes set has 32 entries as a flat unordered_set literal. Includes all OpType*, OpConstant*, OpDecorate*, etc. Hard to audit which opcodes are covered.",
+      "cost": "Hard to verify completeness; new opcodes easily missed when adding passes.",
+      "suggested_fix": "Group into category comments or extract to a constexpr array with categorized entries (type opcodes, constant opcodes, decoration opcodes, etc.).",
+      "confidence": "medium",
+      "risk": "SAFE"
+    },
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "3702-3826",
+      "problem": "fold_identities() integer identity check uses vals.size() == 1 as is32bit heuristic. For composite constants with one element (e.g., vec4 of scalar), size=1 but value is actually a 64-bit float stored as one word.",
+      "cost": "False positive: a single-element composite constant gets treated as 32-bit, potentially using only val0 when val1 matters.",
+      "suggested_fix": "Pass bit-width info to is32bit check, or check the type instruction's width before deciding.",
+      "confidence": "medium",
+      "risk": "CAREFUL"
+    },
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "3664/3672/3708/...",
+      "problem": "remap_id_references() called with op0 (result_type) as old_is_type=false. In fold_identities, the type_id operand is at get_operand_id(inst, 0). When remapping arg ID → other arg ID, op0 is passed as old_is_type=false, but if the type operand matches op3 (the replacement source), the remap could corrupt the type field.",
+      "cost": "Edge case: if type_id happens to equal the identity constant's ID, remap would change the instruction's type, producing invalid SPIR-V.",
+      "suggested_fix": "Exclude the type_id operand from remap or use op0 as old_is_type=true.",
+      "confidence": "medium",
+      "risk": "CAREFUL"
+    },
+    {
+      "file": "src/spirv_rewriter.cpp",
+      "line": "3605",
+      "problem": "get_val32() returns 0xFFFFFFFFu as default for out-of-bounds idx. fold_identities uses this as 'not a constant' sentinel. But 0xFFFFFFFF is a valid constant value (e.g., -1 for signed int, or all-ones for bitwise identity check).",
+      "cost": "If an index is out of bounds, the code treats the value as 0xFFFFFFFF, which can match the bitwise AND(-1) identity rule, causing spurious folds.",
+      "suggested_fix": "Return a value that can't be a valid constant, or add a 'valid' bool alongside the value.",
+      "confidence": "medium",
+      "risk": "CAREFUL"
+    }
+  ]
+}

@@ -484,6 +484,14 @@ Instruction::Instruction(const uint32_t word_count)
     words_.resize(word_count, 0);
 }
 
+Instruction::Instruction(const uint32_t word_count, const uint32_t opcode,
+    const uint32_t result_id, const uint32_t type_id,
+    std::vector<uint32_t> words, std::vector<Operand> operands)
+    : word_count_(word_count), opcode_(opcode), result_id_(result_id),
+      type_id_(type_id), words_(std::move(words)), operands_(std::move(operands))
+{
+}
+
 spv::Op Instruction::opcode() const noexcept
 {
     // Opcode is in the high 16 bits of the first word.
@@ -592,6 +600,16 @@ void Instruction::set_type_id(uint32_t id) noexcept
             }
             break;
         }
+    }
+}
+
+void Instruction::set_opcode(uint32_t opcode) noexcept
+{
+    opcode_ = opcode;
+    // Update the opcode word at position 0 (low 16 bits of words[0]).
+    std::span<uint32_t> w = mutable_words();
+    if (!w.empty()) {
+        w[0] = (w[0] & 0xFFFF) | (opcode << 16);
     }
 }
 

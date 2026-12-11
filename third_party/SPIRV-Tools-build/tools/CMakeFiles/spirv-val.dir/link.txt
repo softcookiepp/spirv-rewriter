@@ -1,0 +1,1 @@
+/usr/bin/c++ -g "CMakeFiles/spirv-val.dir/util/flags.cpp.o" "CMakeFiles/spirv-val.dir/val/val.cpp.o" "CMakeFiles/spirv-val.dir/util/cli_consumer.cpp.o" "CMakeFiles/spirv-val.dir/io.cpp.o" -o spirv-val  ../source/libSPIRV-Tools.a -lrt 

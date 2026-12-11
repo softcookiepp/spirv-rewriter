@@ -1,0 +1,185 @@
+        // ── Float identity ops ──────────────────────────────────────
+        if (opcode == spv::Op::OpFAdd || opcode == spv::Op::OpFSub ||
+            opcode == spv::Op::OpFDiv) {
+            const auto& ops = inst.operands();
+            if (ops.size() >= 3) {
+                uint32_t op0 = get_operand_id(inst, 0);  // result_type
+                uint32_t op2 = get_operand_id(inst, 2);  // arg1
+                uint32_t op3 = get_operand_id(inst, 3);  // arg2
+
+                auto it2 = constant_map.find(op2);
+                if (it2 != constant_map.end()) {
+                    uint64_t val = get_val64(it2->second);
+                    if ((opcode == spv::Op::OpFAdd || opcode == spv::Op::OpFSub) && val == 0) {
+                        // fadd(x, 0) -> x, fsub(x, 0) -> x
+                        remap_id_references(inst, op2, op3, false, op0);
+                        it = erase(it);
+                        folded++;
+                        continue;
+                    }
+                    if (opcode == spv::Op::OpFDiv && val == 1) {
+                        // fdiv(x, 1) -> x
+                        remap_id_references(inst, op2, op3, false, op0);
+                        it = erase(it);
+                        folded++;
+                        continue;
+                    }
+                }
+            }
+        }
+
+        // ── Integer identity ops ────────────────────────────────────
+        if (opcode == spv::Op::OpIAdd || opcode == spv::Op::OpISub ||
+            opcode == spv::Op::OpIMul || opcode == spv::Op::OpSDiv ||
+            opcode == spv::Op::OpUDiv || opcode == spv::Op::OpSRem ||
+            opcode == spv::Op::OpSMod || opcode == spv::Op::OpUMod) {
+            const auto& ops = inst.operands();
+            if (ops.size() >= 4) {
+                uint32_t op0 = get_operand_id(inst, 0);  // result_type
+                uint32_t op1 = get_operand_id(inst, 1);  // result
+                uint32_t op2 = get_operand_id(inst, 2);  // arg1
+                uint32_t op3 = get_operand_id(inst, 3);  // arg2
+
+                auto is_int_identity = [&](uint64_t v) {
+                    if ((opcode == spv::Op::OpIAdd || opcode == spv::Op::OpISub) && v == 0) return true;
+                    if (opcode == spv::Op::OpIMul && v == 1) return true;
+                    if ((opcode == spv::Op::OpSDiv || opcode == spv::Op::OpUDiv) && (v == 0 || v == 1)) return true;
+                    if ((opcode == spv::Op::OpSRem || opcode == spv::Op::OpSMod || opcode == spv::Op::OpUMod) && (v == 0 || v == 1)) return true;
+                    return false;
+                };
+
+                bool folded_any = false;
+
+                // Check arg1: if constant matches identity, fold arg1 -> arg2
+                if (try_fold_identity(inst, constant_map, op2, op3, op0, is_int_identity)) {
+                    // Special: mod(x, 0) -> 0, mod(x, 1) -> 0 need result remap
+                    if ((opcode == spv::Op::OpSRem || opcode == spv::Op::OpSMod || opcode == spv::Op::OpUMod)) {
+                        uint64_t val = get_val64(constant_map.at(op2));
+                        if (val == 0 || val == 1) {
+                            remap_id_references(inst, op1, op2, false, op0);
+                        }
+                    }
+                    folded_any = true;
+                }
+
+                // Check arg2: if constant matches identity, fold arg2 -> arg1
+                if (!folded_any && try_fold_identity(inst, constant_map, op3, op2, op0, is_int_identity)) {
+                    // Special: isub(0, x) -> x needs extra remap
+                    if (opcode == spv::Op::OpISub) {
+                        uint64_t val = get_val64(constant_map.at(op3));
+                        if (val == 0) {
+                            remap_id_references(inst, op1, op3, false, op0);
+                        }
+                    }
+                    // Special: mod(x, 1) -> 0 needs result remap
+                    if ((opcode == spv::Op::OpSRem || opcode == spv::Op::OpUMod)) {
+                        uint64_t val = get_val64(constant_map.at(op3));
+                        if (val == 1) {
+                            remap_id_references(inst, op1, op3, false, op0);
+                        }
+                    }
+                    folded_any = true;
+                }
+
+                if (folded_any) {
+                    it = erase(it);
+                    folded++;
+                    continue;
+                }
+            }
+        }
+
+        // ── Bitwise identity ops ────────────────────────────────────
+        if (opcode == spv::Op::OpBitwiseOr || opcode == spv::Op::OpBitwiseAnd ||
+            opcode == spv::Op::OpBitwiseXor) {
+            const auto& ops = inst.operands();
+            if (ops.size() >= 3) {
+                uint32_t op0 = get_operand_id(inst, 0);  // result_type
+                uint32_t op2 = get_operand_id(inst, 2);  // arg1
+                uint32_t op3 = get_operand_id(inst, 3);  // arg2
+
+                auto is_bitwise_identity = [&](uint64_t v) {
+                    if (opcode == spv::Op::OpBitwiseOr && v == 0) return true;
+                    if (opcode == spv::Op::OpBitwiseAnd && v == 0xFFFFFFFFFFFFFFFFULL) return true;
+                    if (opcode == spv::Op::OpBitwiseXor && v == 0) return true;
+                    return false;
+                };
+
+                bool folded_any = false;
+
+                if (try_fold_identity(inst, constant_map, op2, op3, op0, is_bitwise_identity)) {
+                    folded_any = true;
+                }
+                if (!folded_any && try_fold_identity(inst, constant_map, op3, op2, op0, is_bitwise_identity)) {
+                    folded_any = true;
+                }
+
+                if (folded_any) {
+                    it = erase(it);
+                    folded++;
+                    continue;
+                }
+            }
+        }
+
+        // ── Select: select(cond, x, x) -> x ──────────────────────────
+        if (opcode == spv::Op::OpSelect) {
+            const auto& ops = inst.operands();
+            if (ops.size() >= 4) {
+                uint32_t op2 = get_operand_id(inst, 2);  // cond
+                uint32_t op3 = get_operand_id(inst, 3);  // then
+                uint32_t op4 = get_operand_id(inst, 4);  // else
+                if (op3 != 0 && op4 != 0 && op3 == op4) {
+                    // select(cond, x, x) -> x
+                    remap_id_references(inst, op3, op4, false, 0);
+                    remap_id_references(inst, op2, op4, false, 0);
+                    it = erase(it);
+                    folded++;
+                    continue;
+                }
+            }
+        }
+
+        // ── Shift: shift(x, 0) -> x ──────────────────────────────────
+        if (opcode == spv::Op::OpShiftRightLogical ||
+            opcode == spv::Op::OpShiftRightArithmetic ||
+            opcode == spv::Op::OpShiftLeftLogical) {
+            const auto& ops = inst.operands();
+            if (ops.size() >= 3) {
+                uint32_t op2 = get_operand_id(inst, 2);  // value
+                uint32_t op3 = get_operand_id(inst, 3);  // count
+
+                auto it3 = constant_map.find(op3);
+                if (it3 != constant_map.end()) {
+                    uint64_t val = get_val64(it3->second);
+                    if (val == 0) {
+                        // shift(x, 0) -> x
+                        remap_id_references(inst, op3, op2, false, 0);
+                        it = erase(it);
+                        folded++;
+                        continue;
+                    }
+                }
+            }
+        }
+
+        // ── Convert (identity): convert(x, same_type) -> x ───────────
+        if (opcode == spv::Op::OpUConvert || opcode == spv::Op::OpSConvert ||
+            opcode == spv::Op::OpFConvert) {
+            const auto& ops = inst.operands();
+            if (ops.size() >= 2) {
+                uint32_t op0 = get_operand_id(inst, 0);  // result_type
+                uint32_t op2 = get_operand_id(inst, 2);  // arg
+                auto arg_inst = find_by_id(op2);
+                if (arg_inst && arg_inst->opcode() == static_cast<uint32_t>(spv::Op::OpTypeFloat)) {
+                    uint32_t arg_bits = arg_inst->words().size() > 1 ? arg_inst->words()[1] : 0;
+                    if (arg_bits == op0) {
+                        it = erase(it);
+                        folded++;
+                        continue;
+                    }
+                }
+            }
+        }
+
+        ++it;

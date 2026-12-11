@@ -1,0 +1,13 @@
+#version 450
+layout(set=0, binding=0) readonly buffer A_BUF { mat4x4 x[]; };
+layout(set=0, binding=1) buffer Y_BUF { mat4x4 y[]; };
+
+layout(push_constant, std430) uniform push
+{
+	float a;
+};
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    y[idx] = a*x[idx] + y[idx];
+}

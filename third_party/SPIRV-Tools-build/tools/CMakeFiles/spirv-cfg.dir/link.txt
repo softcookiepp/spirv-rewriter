@@ -1,0 +1,1 @@
+/usr/bin/c++ -g "CMakeFiles/spirv-cfg.dir/cfg/cfg.cpp.o" "CMakeFiles/spirv-cfg.dir/cfg/bin_to_dot.cpp.o" "CMakeFiles/spirv-cfg.dir/io.cpp.o" "CMakeFiles/spirv-cfg.dir/util/flags.cpp.o" -o spirv-cfg  ../source/libSPIRV-Tools.a -lrt 

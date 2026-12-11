@@ -75,6 +75,7 @@ add_library(spirv-rewriter STATIC
     src/spirv_rewriter_ext_intel.cpp
     src/spirv_rewriter_ext_khr.cpp
     src/spirv_rewriter_ext_nv.cpp
+    src/spirv_rewriter_instruction_subclasses.cpp
 )
 add_library(spirv_rewriter::spirv-rewriter ALIAS spirv-rewriter)
 
@@ -118,6 +119,7 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         tests/test_pass_descriptor.cpp
         tests/test_core_module.cpp
         tests/test_optimization_passes.cpp
+        tests/test_instruction_subclasses.cpp
     )
 
     target_link_libraries(test-spirv-rewriter

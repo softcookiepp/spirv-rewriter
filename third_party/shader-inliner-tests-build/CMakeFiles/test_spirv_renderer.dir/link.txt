@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/test_spirv_renderer.dir/test_spirv_renderer.cpp.o CMakeFiles/test_spirv_renderer.dir/__/src/spirv_renderer.cpp.o -o test_spirv_renderer 

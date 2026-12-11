@@ -1,0 +1,143 @@
+diff --git a/src/spirv_rewriter.cpp b/src/spirv_rewriter.cpp
+index 2e8092f..a41b9dc 100644
+--- a/src/spirv_rewriter.cpp
++++ b/src/spirv_rewriter.cpp
+@@ -1175,10 +1175,9 @@ void Module::modify_instruction(
+     // for the authoritative RESULT_ID and TYPE_ID offsets. This is robust
+     // against opcodes where result_id/type_id are not at words[1]/words[2]
+     // (e.g. OpVariable: ResultType ResultId StorageClass).
+-    std::cerr << "[MODIFY_INST] inst op=" << inst.instruction_name()
+-              << " words[1]=" << inst.words()[1]
+-              << " words[2]=" << inst.words()[2]
+-              << " operands.size()=" << inst.operands().size() << std::endl;
++    debug_print("[MODIFY_INST] inst op=%s words[1]=%u words[2]=%u operands.size()=%zu\n",
++                inst.instruction_name(), inst.words()[1], inst.words()[2],
++                inst.operands().size());
+     uint32_t new_id = 0;
+     uint32_t new_type_id = 0;
+     for (const auto& op : inst.operands()) {
+@@ -1928,9 +1927,9 @@ uint32_t Module::modify_vector_width(
+     // and we keep the old type_id so references are already correct.
+     // Debug: check type_f's word[0] before modify_instruction
+     if (instructions_.size() > 0) {
+-        std::cerr << "[MODIFY_VW] BEFORE modify_instruction: inst[0] word[0]="
+-                  << instructions_[0]->words()[0]
+-                  << " word[0] opcode=" << (instructions_[0]->words()[0] & 0xFFFF) << std::endl;
++        debug_print("[MODIFY_VW] BEFORE modify_instruction: inst[0] word[0]=%u word[0] opcode=%u\n",
++                    instructions_[0]->words()[0],
++                    instructions_[0]->words()[0] & 0xFFFF);
+     }
+     modify_instruction(*old_vec, [component_type_id, new_component_count, old_vector_type_id](
+         std::span<uint32_t> w) {
+@@ -1944,9 +1943,9 @@ uint32_t Module::modify_vector_width(
+     (*old_vec).result_id_ = old_vector_type_id;
+     // Debug: check type_f's word[0] after modify_instruction
+     if (instructions_.size() > 0) {
+-        std::cerr << "[MODIFY_VW] AFTER modify_instruction: inst[0] word[0]="
+-                  << instructions_[0]->words()[0]
+-                  << " word[0] opcode=" << (instructions_[0]->words()[0] & 0xFFFF) << std::endl;
++        debug_print("[MODIFY_VW] AFTER modify_instruction: inst[0] word[0]=%u word[0] opcode=%u\n",
++                    instructions_[0]->words()[0],
++                    instructions_[0]->words()[0] & 0xFFFF);
+     }
+ 
+     // 4. Refresh id fields on all referencing instructions.
+@@ -1991,17 +1990,16 @@ std::vector<uint8_t> Module::serialize() const
+     std::memcpy(binary.data(), header, sizeof(header));
+ 
+     // Bulk-copy instruction words into the binary in one pass.
+-    std::cerr << "[SERIALIZE] total_inst_words=" << total_instruction_words
+-              << " total_size=" << total_size << std::endl;
++    debug_print("[SERIALIZE] total_inst_words=%zu total_size=%zu\n",
++                total_instruction_words, total_size);
+     uint8_t* out = binary.data() + Module::HeaderSize * sizeof(uint32_t);
+     for (const std::unique_ptr<Instruction>& inst : instructions_) {
+-        std::cerr << "[SERIALIZE] inst word_count=" << inst->word_count()
+-                  << " words=";
++        debug_print("[SERIALIZE] inst word_count=%u words=", inst->word_count());
+         for (uint16_t w = 0; w < inst->word_count(); ++w) {
+-            if (w > 0) std::cerr << ",";
+-            std::cerr << inst->words()[w];
++            if (w > 0) debug_print(",");
++            debug_print("%u", inst->words()[w]);
+         }
+-        std::cerr << std::endl;
++        debug_print("\n");
+         std::memcpy(out, inst->words().data(), inst->words().size() * sizeof(uint32_t));
+         out += inst->words().size() * sizeof(uint32_t);
+     }
+@@ -2581,13 +2579,6 @@ namespace {
+  * OpConstantComposite, or OpSpecConstantComposite, OR if its producing
+  * instruction has been folded by a previous pass.
+  */
+-static bool is_constant_id(const Module& module, uint32_t id,
+-                           const std::unordered_set<uint32_t>& constant_ids)
+-{
+-    auto it = constant_ids.find(id);
+-    return it != constant_ids.end();
+-}
+-
+ /**
+  * @brief Get the value words from a constant-producing instruction.
+  *
+@@ -2688,11 +2679,7 @@ static std::vector<uint32_t> get_all_id_operands(const Instruction& inst)
+             t == static_cast<uint32_t>(
+                 spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID) ||
+             t == static_cast<uint32_t>(
+-                spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
+-            t == static_cast<uint32_t>(
+-                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID) ||
+-            t == static_cast<uint32_t>(
+-                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
++                spv_operand_type_t::SPV_OPERAND_TYPE_ID)) {
+             if (op.offset < inst.words().size()) {
+                 ids.push_back(inst.words()[op.offset]);
+             }
+@@ -2717,8 +2704,7 @@ static std::unique_ptr<Instruction> build_constant_from_ops(
+     for (uint32_t arg_id : arg_ids) {
+         auto it = constant_map.find(arg_id);
+         if (it != constant_map.end()) {
+-            arg_values = it->second;
+-            break;
++            arg_values.insert(arg_values.end(), it->second.begin(), it->second.end());
+         }
+     }
+ 
+@@ -3079,12 +3065,12 @@ static std::unique_ptr<Instruction> evaluate_extinst(
+     // Get the argument IDs: skip type_id, result_id, set_id, selector.
+     // For ExtInst, operands are: type_id, result_id, set_id, selector, [args...]
+     std::vector<uint32_t> arg_ids;
+-    std::cerr << "EVAL_EXT: inst operands size=" << inst.operands().size() << std::endl;
++    debug_print("EVAL_EXT: inst operands size=%zu\n", inst.operands().size());
+     for (size_t i = 4; i < inst.operands().size(); ++i) {
+         uint32_t op_type = get_operand_type(inst, i);
+         uint32_t val = get_operand_id(inst, i);
+-        std::cerr << "  arg_idx=" << i << " op_type=" << op_type << " offset=" 
+-                  << inst.operands()[i].offset << " val=" << val << std::endl;
++        debug_print("  arg_idx=%zu op_type=%u offset=%u val=%u\n",
++                    i, op_type, inst.operands()[i].offset, val);
+         if (op_type == static_cast<uint32_t>(
+                 spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
+             op_type == static_cast<uint32_t>(
+@@ -3095,9 +3081,9 @@ static std::unique_ptr<Instruction> evaluate_extinst(
+         }
+     }
+ 
+-    std::cerr << "EVAL_EXT: selector=" << selector << " arg_ids=" << arg_ids.size();
+-    for (auto a : arg_ids) std::cerr << " " << a;
+-    std::cerr << std::endl;
++    debug_print("EVAL_EXT: selector=%u arg_ids=%zu", selector, arg_ids.size());
++    for (auto a : arg_ids) debug_print(" %u", a);
++    debug_print("\n");
+ 
+     if (arg_ids.empty()) return nullptr;
+ 
+@@ -3105,7 +3091,7 @@ static std::unique_ptr<Instruction> evaluate_extinst(
+     std::vector<double> double_args;
+     for (uint32_t arg_id : arg_ids) {
+         auto it = constant_map.find(arg_id);
+-        std::cerr << "  LOOKUP: arg_id=" << arg_id << " found=" << (it != constant_map.end()) << std::endl;
++        debug_print("  LOOKUP: arg_id=%u found=%d\n", arg_id, (it != constant_map.end()));
+         if (it != constant_map.end() && !it->second.empty()) {
+             // Use the first value as double
+             double_args.push_back(static_cast<double>(it->second[0]));

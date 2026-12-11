@@ -1,0 +1,1 @@
+/usr/bin/c++ -g "CMakeFiles/spirv-objdump.dir/objdump/objdump.cpp.o" "CMakeFiles/spirv-objdump.dir/objdump/extract_source.cpp.o" "CMakeFiles/spirv-objdump.dir/util/cli_consumer.cpp.o" "CMakeFiles/spirv-objdump.dir/io.cpp.o" "CMakeFiles/spirv-objdump.dir/util/flags.cpp.o" -o spirv-objdump  ../source/libSPIRV-Tools.a -lrt 

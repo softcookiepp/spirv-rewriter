@@ -77,6 +77,8 @@ class PassManager;
  */
 class Instruction {
 public:
+    virtual ~Instruction() = default;
+
     /// Opcode of this instruction.
     spv::Op opcode() const noexcept;
 
@@ -132,18 +134,24 @@ public:
     /// Replace the operands list (used by wrapper builder).
     void set_operands(const std::vector<Operand>& ops);
 
-    // ── Construction (for builders) ────────────────────────────────
+    // ── Construction (for builders and subclasses) ─────────────────
 
     /// Construct an instruction with the given word count.
     explicit Instruction(uint32_t word_count);
+
+    /// Construct from full instruction data (used by create_polymorphic_instruction).
+    Instruction(uint32_t word_count, uint32_t opcode, uint32_t result_id,
+        uint32_t type_id, std::vector<uint32_t> words,
+        std::vector<Operand> operands);
 
     /// Mutable reference to the underlying words for in-place edits.
     std::vector<uint32_t>& words();
 
     /// Opcode of this instruction (settable).
     uint32_t& opcode();
+    void set_opcode(uint32_t opcode) noexcept;
 
-private:
+protected:
     friend class Module;
     /// Resize the instruction (adjust word_count, update words span).
     void resize(uint16_t new_word_count);

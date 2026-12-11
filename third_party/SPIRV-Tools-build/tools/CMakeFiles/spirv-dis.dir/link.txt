@@ -1,0 +1,1 @@
+/usr/bin/c++ -g "CMakeFiles/spirv-dis.dir/util/flags.cpp.o" "CMakeFiles/spirv-dis.dir/dis/dis.cpp.o" "CMakeFiles/spirv-dis.dir/io.cpp.o" -o spirv-dis  ../source/libSPIRV-Tools.a -lrt 
