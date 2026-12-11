@@ -34,6 +34,9 @@
  *   DecorateInstruction      — OpDecorate (target, decoration, operands)
  *   FunctionCallInstruction  — OpFunctionCall (function, arguments)
  *   ImageReadInstruction     — OpImageRead (image, coordinate, lod)
+ *   ReturnInstruction        — OpReturnValue (returned value)
+ *   BranchConditionalInstruction — OpBranchConditional (condition, targets)
+ *   CapabilityInstruction    — OpCapability (capability kind)
  *
  * Usage:
  * @code
@@ -244,6 +247,72 @@ public:
 
     /// Whether ImageOperands is present.
     bool has_image_operands() const noexcept;
+};
+
+// ── ReturnInstruction (OpReturnValue) ────────────────────────────────
+
+/**
+ * @brief OpReturnValue with typed returned value accessor.
+ */
+class ReturnInstruction : public Instruction {
+public:
+    ReturnInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpReturnValue); }
+
+    /// The value being returned (0 if void return).
+    uint32_t value() const noexcept;
+};
+
+// ── BranchConditionalInstruction (OpBranchConditional) ───────────────
+
+/**
+ * @brief OpBranchConditional with typed condition and target accessors.
+ */
+class BranchConditionalInstruction : public Instruction {
+public:
+    BranchConditionalInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpBranchConditional); }
+
+    /// The condition ID being tested.
+    uint32_t condition() const noexcept;
+
+    /// Target block ID for true branch.
+    uint32_t true_target() const noexcept;
+
+    /// Target block ID for false branch.
+    uint32_t false_target() const noexcept;
+};
+
+// ── CapabilityInstruction (OpCapability) ─────────────────────────────
+
+/**
+ * @brief OpCapability with typed capability accessor.
+ */
+class CapabilityInstruction : public Instruction {
+public:
+    CapabilityInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpCapability); }
+
+    /// The SPIR-V capability being declared.
+    spv::Capability capability() const noexcept;
 };
 
 // ── Instruction factory ──────────────────────────────────────────────

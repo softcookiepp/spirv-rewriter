@@ -36,6 +36,7 @@
 #include <unordered_set>
 #include <vector>
 #include "spirv_rewriter/spirv_rewriter.hpp"
+#include "spirv_rewriter/spirv_rewriter_instruction_subclasses.hpp"
 #include <spirv-tools/libspirv.h>
 #include <spirv-tools/libspirv.hpp>
 #include "/usr/include/spirv/unified1/GLSL.std.450.h"
@@ -1590,19 +1591,22 @@ Module::find_all_mut(const spv::Op opcode) noexcept
 static bool is_matching_decoration(const Instruction& inst,
                                    uint32_t target_id, spv::Decoration decor) noexcept
 {
-    if (inst.opcode() != spv::Op::OpDecorate) return false;
-    if (inst.words().size() < 3) return false;
-    if (inst.words()[1] != target_id) return false;
-    return inst.words()[2] == static_cast<uint32_t>(decor);
+    if (auto dec = spirv_rewriter::as<spirv_rewriter::DecorateInstruction>(
+            const_cast<Instruction*>(&inst))) {
+        return dec->target() == target_id && dec->decoration() == static_cast<uint32_t>(decor);
+    }
+    return false;
 }
 
 // Check whether an instruction matches the given capability.
 static bool is_matching_capability(const Instruction& inst,
                                    spv::Capability capability) noexcept
 {
-    return inst.opcode() == spv::Op::OpCapability &&
-           inst.words().size() >= 2 &&
-           inst.words()[1] == static_cast<uint32_t>(capability);
+    if (auto cap = spirv_rewriter::as<spirv_rewriter::CapabilityInstruction>(
+            const_cast<Instruction*>(&inst))) {
+        return cap->capability() == capability;
+    }
+    return false;
 }
 
 // Find the first instruction matching (OpDecorate, target_id, decor)
@@ -4014,41 +4018,31 @@ size_t Module::kill_unused_variables() noexcept
                 spv::Op opcode = static_cast<spv::Op>(inst.opcode());
 
                 // OpReturnValue: the returned value is live.
-                if (opcode == spv::Op::OpReturnValue) {
-                    const auto& ops = inst.operands();
-                    if (!ops.empty() && ops[0].offset < inst.words().size()) {
-                        uint32_t val = inst.words()[ops[0].offset];
-                        if (val != 0 && live_ids.insert(val).second) {
-                            changed = true;
-                        }
+                if (auto ret = spirv_rewriter::as<spirv_rewriter::ReturnInstruction>(
+                        const_cast<Instruction*>(&inst))) {
+                    uint32_t val = ret->value();
+                    if (val != 0 && live_ids.insert(val).second) {
+                        changed = true;
                     }
                 }
                 // OpBranchConditional: condition is live.
-                else if (opcode == spv::Op::OpBranchConditional) {
-                    const auto& ops = inst.operands();
-                    if (ops.size() >= 3 && ops[0].offset < inst.words().size()) {
-                        uint32_t val = inst.words()[ops[0].offset];
-                        if (val != 0 && live_ids.insert(val).second) {
-                            changed = true;
-                        }
+                else if (auto bc = spirv_rewriter::as<spirv_rewriter::BranchConditionalInstruction>(
+                        const_cast<Instruction*>(&inst))) {
+                    uint32_t val = bc->condition();
+                    if (val != 0 && live_ids.insert(val).second) {
+                        changed = true;
                     }
                 }
                 // OpFunctionCall: function ID and arguments are live.
-                else if (opcode == spv::Op::OpFunctionCall) {
-                    const auto& ops = inst.operands();
-                    if (ops.size() >= 3) {
-                        uint32_t func_id = inst.words()[ops[2].offset];
-                        if (func_id != 0) {
-                            live_ids.insert(func_id);
-                        }
-                        for (size_t i = 3; i < ops.size(); ++i) {
-                            const auto& op = ops[i];
-                            if (op.offset < inst.words().size()) {
-                                uint32_t val = inst.words()[op.offset];
-                                if (val != 0 && live_ids.insert(val).second) {
-                                    changed = true;
-                                }
-                            }
+                else if (auto fc = spirv_rewriter::as<spirv_rewriter::FunctionCallInstruction>(
+                        const_cast<Instruction*>(&inst))) {
+                    uint32_t func_id = fc->function();
+                    if (func_id != 0) {
+                        live_ids.insert(func_id);
+                    }
+                    for (uint32_t arg : fc->arguments()) {
+                        if (arg != 0 && live_ids.insert(arg).second) {
+                            changed = true;
                         }
                     }
                 }
@@ -4066,14 +4060,11 @@ size_t Module::kill_unused_variables() noexcept
                     }
                 }
 
-                // OpStore: the target variable is live.
+                // OpStore: the target variable (first operand) is live.
                 if (opcode == spv::Op::OpStore) {
-                    const auto& ops = inst.operands();
-                    if (!ops.empty() && ops[0].offset < inst.words().size()) {
-                        uint32_t val = inst.words()[ops[0].offset];
-                        if (val != 0 && live_ids.insert(val).second) {
-                            changed = true;
-                        }
+                    uint32_t val = inst.operand_value_at(0);
+                    if (val != 0 && live_ids.insert(val).second) {
+                        changed = true;
                     }
                 }
             }

@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <utility>
 
+#include "spirv_rewriter/spirv_rewriter_instruction_subclasses.hpp"
 #include "source/table2.h"
 
 namespace spirv_rewriter {
@@ -538,10 +539,9 @@ size_t RemoveUnusedCapabilities(Module& module,
     std::set<spv::Capability> to_remove = analysis.unused;
 
     module.remove_if([&to_remove](Instruction& inst) {
-        if (inst.opcode() == spv::Op::OpCapability) {
-            spv::Capability cap =
-                static_cast<spv::Capability>(inst.words()[2]);
-            return to_remove.find(cap) != to_remove.end();
+        if (auto cap = spirv_rewriter::as<spirv_rewriter::CapabilityInstruction>(
+                const_cast<Instruction*>(&inst))) {
+            return to_remove.find(cap->capability()) != to_remove.end();
         }
         return false;
     });

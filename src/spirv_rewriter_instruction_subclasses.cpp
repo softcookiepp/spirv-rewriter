@@ -101,6 +101,14 @@ template std::shared_ptr<FunctionCallInstruction>
 template std::shared_ptr<ImageReadInstruction>
     as<ImageReadInstruction>(Instruction*);
 
+// Instruction* overloads — new types
+template std::shared_ptr<ReturnInstruction>
+    as<ReturnInstruction>(Instruction*);
+template std::shared_ptr<BranchConditionalInstruction>
+    as<BranchConditionalInstruction>(Instruction*);
+template std::shared_ptr<CapabilityInstruction>
+    as<CapabilityInstruction>(Instruction*);
+
 // unique_ptr<Instruction>& overloads
 template std::shared_ptr<VariableInstruction>
     as<VariableInstruction>(std::unique_ptr<Instruction>&);
@@ -115,6 +123,14 @@ template std::shared_ptr<FunctionCallInstruction>
 template std::shared_ptr<ImageReadInstruction>
     as<ImageReadInstruction>(std::unique_ptr<Instruction>&);
 
+// unique_ptr<Instruction>& overloads — new types
+template std::shared_ptr<ReturnInstruction>
+    as<ReturnInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<BranchConditionalInstruction>
+    as<BranchConditionalInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<CapabilityInstruction>
+    as<CapabilityInstruction>(std::unique_ptr<Instruction>&);
+
 // shared_ptr<Instruction>& overloads
 template std::shared_ptr<VariableInstruction>
     as<VariableInstruction>(std::shared_ptr<Instruction>&);
@@ -128,6 +144,14 @@ template std::shared_ptr<FunctionCallInstruction>
     as<FunctionCallInstruction>(std::shared_ptr<Instruction>&);
 template std::shared_ptr<ImageReadInstruction>
     as<ImageReadInstruction>(std::shared_ptr<Instruction>&);
+
+// shared_ptr<Instruction>& overloads — new types
+template std::shared_ptr<ReturnInstruction>
+    as<ReturnInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<BranchConditionalInstruction>
+    as<BranchConditionalInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<CapabilityInstruction>
+    as<CapabilityInstruction>(std::shared_ptr<Instruction>&);
 
 // shared_ptr<const Instruction>& overloads
 template std::shared_ptr<VariableInstruction>
@@ -156,6 +180,12 @@ template std::shared_ptr<FunctionCallInstruction>
     as<FunctionCallInstruction>(const std::shared_ptr<const Instruction>&);
 template std::shared_ptr<ImageReadInstruction>
     as<ImageReadInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ReturnInstruction>
+    as<ReturnInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<BranchConditionalInstruction>
+    as<BranchConditionalInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<CapabilityInstruction>
+    as<CapabilityInstruction>(const std::shared_ptr<const Instruction>&);
 
 // ── VariableInstruction ──────────────────────────────────────────────
 
@@ -272,6 +302,47 @@ bool ImageReadInstruction::has_image_operands() const noexcept
     return false;
 }
 
+// ── ReturnInstruction ────────────────────────────────────────────────
+
+uint32_t ReturnInstruction::value() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 2) ? w[2] : 0u;
+}
+
+// ── BranchConditionalInstruction ─────────────────────────────────────
+
+uint32_t BranchConditionalInstruction::condition() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 2) ? w[2] : 0u;
+}
+
+uint32_t BranchConditionalInstruction::true_target() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 3) ? w[3] : 0u;
+}
+
+uint32_t BranchConditionalInstruction::false_target() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 4) ? w[4] : 0u;
+}
+
+// ── CapabilityInstruction ────────────────────────────────────────────
+
+spv::Capability CapabilityInstruction::capability() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    // OpCapability: capability value is at words()[2] when created by
+    // make_instruction (3-word layout: [wc+Op, result_id=0, capability]).
+    // Falls back to words()[1] for 2-word instructions from add_capability.
+    if (w.size() > 2) return static_cast<spv::Capability>(w[2]);
+    if (w.size() > 1) return static_cast<spv::Capability>(w[1]);
+    return spv::Capability::CapabilityMax;
+}
+
 // ── Instruction factory ──────────────────────────────────────────────
 
 std::unique_ptr<Instruction> create_polymorphic_instruction(
@@ -311,6 +382,18 @@ std::unique_ptr<Instruction> create_polymorphic_instruction(
                 inst->type_id(), std::move(words_data), std::move(ops_data));
         case spv::Op::OpImageRead:
             return std::make_unique<ImageReadInstruction>(
+                inst->word_count(), inst->opcode(), inst->result_id(),
+                inst->type_id(), std::move(words_data), std::move(ops_data));
+        case spv::Op::OpReturnValue:
+            return std::make_unique<ReturnInstruction>(
+                inst->word_count(), inst->opcode(), inst->result_id(),
+                inst->type_id(), std::move(words_data), std::move(ops_data));
+        case spv::Op::OpBranchConditional:
+            return std::make_unique<BranchConditionalInstruction>(
+                inst->word_count(), inst->opcode(), inst->result_id(),
+                inst->type_id(), std::move(words_data), std::move(ops_data));
+        case spv::Op::OpCapability:
+            return std::make_unique<CapabilityInstruction>(
                 inst->word_count(), inst->opcode(), inst->result_id(),
                 inst->type_id(), std::move(words_data), std::move(ops_data));
         default:
