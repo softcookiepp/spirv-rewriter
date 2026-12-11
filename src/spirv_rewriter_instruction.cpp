@@ -972,8 +972,9 @@ make_constant_composite(Module& module,
     if (!first_inst) return nullptr;
     uint32_t elem_type_id = first_inst->type_id();
 
-    // Create the composite type (OpTypeArray for scalar array, OpTypeVector for vec).
-    // Find array stride and length from the module.
+    // Reserve a unique composite type ID before creating the array type.
+    // We use a temporary ID for the array type that won't clash with
+    // the pre-assigned result ID used by the caller (fold_constants).
     uint32_t composite_type_id = spirv_rewriter::find_next_id(module);
     size_t len = element_ids.size();
 
@@ -981,12 +982,12 @@ make_constant_composite(Module& module,
     {
         std::unique_ptr<Instruction> arr_type(new Instruction(4));
         arr_type->mutable_words()[0] = (4U << 16) | static_cast<uint32_t>(spv::Op::OpTypeArray);
-        arr_type->mutable_words()[1] = composite_type_id;  // result_id (internal order)
-        arr_type->mutable_words()[2] = composite_type_id;       // type_id (internal order)
+        arr_type->mutable_words()[1] = composite_type_id;  // result_id
+        arr_type->mutable_words()[2] = elem_type_id;       // type_id (element type)
         arr_type->mutable_words()[3] = len;
         arr_type->opcode() = static_cast<uint32_t>(spv::Op::OpTypeArray);
         arr_type->set_result_id(composite_type_id);
-        arr_type->set_type_id(composite_type_id);
+        arr_type->set_type_id(elem_type_id);
 
         Instruction::Operand ops[] = {
             {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), "IdResult"},
@@ -1005,7 +1006,7 @@ make_constant_composite(Module& module,
         inst->mutable_words()[2 + i] = element_ids[i];
     }
     inst->opcode() = static_cast<uint32_t>(spv::Op::OpConstantComposite);
-    inst->set_result_id(find_next_id(module));
+    inst->set_result_id(composite_type_id);  // share same ID as array type
     inst->set_type_id(composite_type_id);
     return inst;
 }

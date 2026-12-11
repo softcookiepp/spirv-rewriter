@@ -3905,11 +3905,11 @@ size_t Module::fold_constants() noexcept
                 // Preserve the original instruction's word count so the
                 // GPU runtime's parser (which uses SPIRV-Tools) sees the
                 // expected operand count for this instruction slot.
+                // Only shrink (don't grow) to avoid padding with zeros that
+                // would be parsed as invalid IDs.
                 uint32_t orig_wc = cand.it->get()->word_count();
-                if (new_const->word_count() != orig_wc) {
+                if (orig_wc < new_const->word_count()) {
                     new_const->resize(orig_wc);
-                    debug_print("FOLD_RESIZE: rid=%u from %u to %u\n",
-                        new_rid, new_const->word_count(), orig_wc);
                 }
                 bound_ = new_rid + 2;
                 replacements.emplace_back(cand.it,
