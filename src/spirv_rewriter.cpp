@@ -4790,145 +4790,151 @@ size_t Module::loop_unroll() noexcept
     const auto funcs = functions();
 
     for (const auto& fn : funcs) {
-        // Find OpLoopMerge in the function
-        for (size_t i = fn.begin_instr; i <= static_cast<size_t>(fn.end_instr); ++i) {
-            if (i >= instructions_.size()) break;
-            auto& inst = instructions_[i];
-            if (inst->opcode() != static_cast<uint32_t>(spv::Op::OpLoopMerge))
-                continue;
+        // Find OpLoopMerge in the function using find_if.
+        auto merge_it = std::find_if(
+            instructions_.begin() + static_cast<std::vector<std::unique_ptr<Instruction>>::difference_type>(fn.begin_instr),
+            instructions_.begin() + static_cast<std::vector<std::unique_ptr<Instruction>>::difference_type>(fn.end_instr) + 1,
+            [](const auto& inst) {
+                return inst->opcode() == static_cast<uint32_t>(spv::Op::OpLoopMerge);
+            });
+        if (merge_it == instructions_.begin() + static_cast<std::vector<std::unique_ptr<Instruction>>::difference_type>(fn.end_instr) + 1)
+            continue;
 
-            auto& words = inst->words();
-            if (words.size() < 3) continue;
+        auto& inst = *merge_it;
+        auto& words = inst->words();
+        if (words.size() < 3) continue;
 
-            uint32_t merge_id = words[1];
-            uint32_t cond_id = words[2];
+        uint32_t merge_id = words[1];
+        uint32_t cond_id = words[2];
 
-            // Get the comparison result ID
-            uint32_t trip_count;
-            if (!is_loop_bound_constant(*this, cond_id, trip_count))
-                continue;
+        // Get the comparison result ID
+        uint32_t trip_count;
+        if (!is_loop_bound_constant(*this, cond_id, trip_count))
+            continue;
 
-            if (trip_count == 0) {
-                // Remove the loop entirely — branch directly to merge
-                auto merge_block = find_by_id(merge_id);
-                if (merge_block) {
-                    size_t merge_idx = 0;
-                    for (size_t k = 0; k < instructions_.size(); ++k) {
-                        if (instructions_[k]->result_id() == merge_id) {
-                            merge_idx = k;
-                            break;
-                        }
-                    }
-                    // Insert unconditional branch to merge right after OpLoopMerge
-                    auto br = make_branch(*this, merge_id);
-                    if (br) {
-                        insert(instructions_.begin() + static_cast<ptrdiff_t>(i) + 1, std::move(br));
-                        ++merge_idx; // shift
-                    }
-                }
-                erase_by_id(inst->result_id());
-                ++unrolled;
-                continue;
-            }
-
-            if (trip_count == 1) {
-                // Single iteration — branch to merge after body
-                auto merge_block = find_by_id(merge_id);
-                if (merge_block) {
-                    auto br = make_branch(*this, merge_id);
-                    if (br) {
-                        insert(instructions_.begin() + static_cast<ptrdiff_t>(i) + 1, std::move(br));
-                    }
-                }
-                erase_by_id(inst->result_id());
-                ++unrolled;
-                continue;
-            }
-
-            // Multi-iteration unroll: duplicate the loop body trip_count times
-            // Find the loop body range (between OpLoopMerge and the back-edge OpBranch)
-            // The back-edge is the last OpBranch before merge in the merge block
-            // Find the OpBranchConditional that branches back to the loop header
-            uint32_t header_id = inst->result_id();
-            auto header_inst = find_by_id(header_id);
-            if (!header_inst) continue;
-
-            // Collect the loop body instructions (after OpLoopMerge, before the back-edge)
-            // The back-edge is an OpBranch to the header_id
-            size_t body_start = i + 1;
-            size_t body_end = i + 1;
-            for (size_t j = i + 1; j <= static_cast<size_t>(fn.end_instr) && j < instructions_.size(); ++j) {
-                if (instructions_[j]->opcode() == static_cast<uint32_t>(spv::Op::OpBranch)) {
-                    auto& bwords = instructions_[j]->words();
-                    if (bwords.size() >= 2 && bwords[1] == header_id) {
-                        body_end = j;
+        if (trip_count == 0) {
+            // Remove the loop entirely — branch directly to merge
+            auto merge_block = find_by_id(merge_id);
+            if (merge_block) {
+                size_t merge_idx = 0;
+                for (size_t k = 0; k < instructions_.size(); ++k) {
+                    if (instructions_[k]->result_id() == merge_id) {
+                        merge_idx = k;
                         break;
                     }
                 }
-                body_end = j;
-            }
-
-            if (body_end <= body_start) continue;
-
-            // Clone the body trip_count times
-            for (size_t iter = 1; iter < trip_count; ++iter) {
-                // Save current offset
-                size_t current_offset = i + 1 + static_cast<size_t>((iter - 1) * (body_end - body_start));
-
-                for (size_t j = body_start; j <= body_end; ++j) {
-                    if (j >= instructions_.size()) break;
-                    auto& orig = instructions_[j];
-                    auto cloned = std::make_unique<Instruction>(orig->word_count());
-                    std::vector<uint32_t> cloned_words(orig->words().begin(), orig->words().end());
-                    std::span<uint32_t> cwords = cloned->mutable_words();
-                    for (size_t w = 0; w < cloned_words.size() && w < cwords.size(); ++w) {
-                        cwords[w] = cloned_words[w];
-                    }
-
-                    // Remap IDs in the cloned instruction
-                    for (size_t w = 1; w < cwords.size(); ++w) {
-                        auto remapped_inst = find_by_id(cwords[w]);
-                        if (remapped_inst) {
-                            if (iter > 1) {
-                                remap_id_references(*cloned, remapped_inst->result_id(),
-                                    remapped_inst->result_id(),
-                                    remapped_inst->opcode() == static_cast<uint32_t>(spv::Op::OpTypeVector),
-                                    remapped_inst->type_id());
-                            }
-                        }
-                    }
-
-                    insert(instructions_.begin() + static_cast<ptrdiff_t>(current_offset), std::move(cloned));
-                }
-
-                // Add branch to next iteration or merge
-                uint32_t target_id = (iter < trip_count - 1) ? header_id : merge_id;
-                // Use a simple unconditional branch
-                auto br = make_branch(*this, target_id);
+                // Insert unconditional branch to merge right after OpLoopMerge
+                auto br = make_branch(*this, merge_id);
                 if (br) {
-                    insert(instructions_.begin() + static_cast<ptrdiff_t>(i + 1 + static_cast<size_t>(iter) * (body_end - body_start)), std::move(br));
+                    size_t merge_pos = static_cast<size_t>(merge_it - instructions_.begin());
+                    insert(instructions_.begin() + static_cast<ptrdiff_t>(merge_pos) + 1, std::move(br));
+                    ++merge_idx; // shift
                 }
             }
-
-            // Replace back-edge with branch to merge
-            for (size_t j = body_start; j <= body_end; ++j) {
-                if (j >= instructions_.size()) break;
-                if (instructions_[j]->opcode() == static_cast<uint32_t>(spv::Op::OpBranch)) {
-                    std::vector<uint32_t> bwords(instructions_[j]->words().begin(), instructions_[j]->words().end());
-                    if (bwords.size() >= 2 && bwords[1] == header_id) {
-                        bwords[1] = merge_id;
-                    }
-                    std::span<uint32_t> mw = instructions_[j]->mutable_words();
-                    for (size_t w = 0; w < mw.size() && w < bwords.size(); ++w) {
-                        mw[w] = bwords[w];
-                    }
-                    instructions_[j]->refresh_id_fields();
-                }
-            }
-
             erase_by_id(inst->result_id());
             ++unrolled;
+            continue;
         }
+
+        if (trip_count == 1) {
+            // Single iteration — branch to merge after body
+            auto merge_block = find_by_id(merge_id);
+            if (merge_block) {
+                auto br = make_branch(*this, merge_id);
+                if (br) {
+                    size_t merge_pos = static_cast<size_t>(merge_it - instructions_.begin());
+                    insert(instructions_.begin() + static_cast<ptrdiff_t>(merge_pos) + 1, std::move(br));
+                }
+            }
+            erase_by_id(inst->result_id());
+            ++unrolled;
+            continue;
+        }
+
+        // Multi-iteration unroll: duplicate the loop body trip_count times
+        // Find the loop body range (between OpLoopMerge and the back-edge OpBranch)
+        // The back-edge is the last OpBranch before merge in the merge block
+        // Find the OpBranchConditional that branches back to the loop header
+        uint32_t header_id = inst->result_id();
+        auto header_inst = find_by_id(header_id);
+        if (!header_inst) continue;
+
+        // Collect the loop body instructions (after OpLoopMerge, before the back-edge)
+        // The back-edge is an OpBranch to the header_id
+        size_t merge_pos = static_cast<size_t>(merge_it - instructions_.begin());
+        size_t body_start = merge_pos + 1;
+        size_t body_end = merge_pos + 1;
+        for (size_t j = merge_pos + 1; j <= static_cast<size_t>(fn.end_instr) && j < instructions_.size(); ++j) {
+            if (instructions_[j]->opcode() == static_cast<uint32_t>(spv::Op::OpBranch)) {
+                auto& bwords = instructions_[j]->words();
+                if (bwords.size() >= 2 && bwords[1] == header_id) {
+                    body_end = j;
+                    break;
+                }
+            }
+            body_end = j;
+        }
+
+        if (body_end <= body_start) continue;
+
+        // Clone the body trip_count times
+        for (size_t iter = 1; iter < trip_count; ++iter) {
+            // Save current offset
+            size_t current_offset = merge_pos + 1 + static_cast<size_t>((iter - 1) * (body_end - body_start));
+
+            for (size_t j = body_start; j <= body_end; ++j) {
+                if (j >= instructions_.size()) break;
+                auto& orig = instructions_[j];
+                auto cloned = std::make_unique<Instruction>(orig->word_count());
+                std::vector<uint32_t> cloned_words(orig->words().begin(), orig->words().end());
+                std::span<uint32_t> cwords = cloned->mutable_words();
+                for (size_t w = 0; w < cloned_words.size() && w < cwords.size(); ++w) {
+                    cwords[w] = cloned_words[w];
+                }
+
+                // Remap IDs in the cloned instruction
+                for (size_t w = 1; w < cwords.size(); ++w) {
+                    auto remapped_inst = find_by_id(cwords[w]);
+                    if (remapped_inst) {
+                        if (iter > 1) {
+                            remap_id_references(*cloned, remapped_inst->result_id(),
+                                remapped_inst->result_id(),
+                                remapped_inst->opcode() == static_cast<uint32_t>(spv::Op::OpTypeVector),
+                                remapped_inst->type_id());
+                        }
+                    }
+                }
+
+                insert(instructions_.begin() + static_cast<ptrdiff_t>(current_offset), std::move(cloned));
+            }
+
+            // Add branch to next iteration or merge
+            uint32_t target_id = (iter < trip_count - 1) ? header_id : merge_id;
+            // Use a simple unconditional branch
+            auto br = make_branch(*this, target_id);
+            if (br) {
+                insert(instructions_.begin() + static_cast<ptrdiff_t>(merge_pos + static_cast<size_t>(iter) * (body_end - body_start)), std::move(br));
+            }
+        }
+
+        // Replace back-edge with branch to merge
+        for (size_t j = body_start; j <= body_end; ++j) {
+            if (j >= instructions_.size()) break;
+            if (instructions_[j]->opcode() == static_cast<uint32_t>(spv::Op::OpBranch)) {
+                std::vector<uint32_t> bwords(instructions_[j]->words().begin(), instructions_[j]->words().end());
+                if (bwords.size() >= 2 && bwords[1] == header_id) {
+                    bwords[1] = merge_id;
+                }
+                std::span<uint32_t> mw = instructions_[j]->mutable_words();
+                for (size_t w = 0; w < mw.size() && w < bwords.size(); ++w) {
+                    mw[w] = bwords[w];
+                }
+                instructions_[j]->refresh_id_fields();
+            }
+        }
+
+        erase_by_id(inst->result_id());
+        ++unrolled;
     }
 
     return unrolled;
