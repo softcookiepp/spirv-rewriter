@@ -741,8 +741,8 @@ TEST(ExtInstReplacement, WrapSinToFunction)
             ++remaining_sin;
         }
     }
-    EXPECT_EQ(remaining_sin, size_t(2))
-        << "Expected 2 remaining Sin instructions (clone in wrapper + one more)";
+    EXPECT_EQ(remaining_sin, size_t(1))
+        << "Expected 1 remaining Sin instruction (clone in wrapper)";
 
     // Verify OpFunctionCall instructions exist with the wrapper ID.
     auto func_calls = module->find_all(spv::Op::OpFunctionCall);

@@ -492,7 +492,17 @@ void main() {
 
     bool success = TestPassOnGlsl(
         glsl, {inputs}, 1, expected,
-        [](spirv_rewriter::Module& m) -> size_t { return m.kill_dead_stores(); },
+        [](spirv_rewriter::Module& m) -> size_t {
+#ifdef SPIRV_REWRITER_DEBUG
+            // Debug: dump original SPIR-V before pass
+            auto orig_bytes = m.serialize();
+            std::string path = "/tmp/kill_dead_stores_orig.spv";
+            std::ofstream f(path, std::ios::binary);
+            f.write(reinterpret_cast<const char*>(orig_bytes.data()), orig_bytes.size());
+            f.close();
+            std::cerr << "[DEBUG] saved original SPIR-V to " << path << std::endl;
+#endif
+            return m.kill_dead_stores(); },
         1e-6f, "kill_dead_stores");
     EXPECT_TRUE(success);
 }
