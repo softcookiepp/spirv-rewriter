@@ -1268,38 +1268,70 @@ std::vector<FunctionInfo> Module::functions() const noexcept
         if (instructions_[i]->opcode() != spv::Op::OpFunction) continue;
 
         const Instruction* inst = instructions_[i].get();
-        const auto& words = inst->words();
-        if (words.size() < 5) continue; // OpFunction needs wc=5 minimum
+        if (inst->words().size() < 5) continue; // OpFunction needs wc=5 minimum
 
-        FunctionInfo fn;
-        fn.id = inst->result_id();
-        fn.return_type_id = words[1];
-        fn.type_id = words[4];
-        fn.function_control = words[3];
-        fn.begin_instr = i;
+        // Try subclass first for typed access
+        if (auto fn = spirv_rewriter::as<spirv_rewriter::FunctionInstruction>(
+                const_cast<Instruction*>(inst))) {
+            FunctionInfo fi;
+            fi.id = inst->result_id();
+            fi.return_type_id = inst->words()[1];
+            fi.type_id = fn->function_type_id();
+            fi.function_control = fn->function_control();
+            fi.begin_instr = i;
 
-        // Find matching OpFunctionEnd
-        size_t end_idx = size_t(-1);
-        for (size_t j = i + 1; j < instructions_.size(); ++j) {
-            if (instructions_[j]->opcode() == spv::Op::OpFunctionEnd) {
-                end_idx = j;
-                break;
-            }
-        }
-        if (end_idx == size_t(-1)) continue;
-        fn.end_instr = end_idx;
-
-        // Collect parameter IDs by scanning for OpFunctionParameter
-        for (size_t k = i + 1; k < end_idx; ++k) {
-            if (instructions_[k]->opcode() == spv::Op::OpFunctionParameter) {
-                const auto& param_words = instructions_[k]->words();
-                if (param_words.size() >= 3) {
-                    fn.parameter_ids.push_back(param_words[2]);
+            // Find matching OpFunctionEnd
+            size_t end_idx = size_t(-1);
+            for (size_t j = i + 1; j < instructions_.size(); ++j) {
+                if (instructions_[j]->opcode() == spv::Op::OpFunctionEnd) {
+                    end_idx = j;
+                    break;
                 }
             }
-        }
+            if (end_idx == size_t(-1)) continue;
+            fi.end_instr = end_idx;
 
-        result.push_back(std::move(fn));
+            // Collect parameter IDs
+            for (size_t k = i + 1; k < end_idx; ++k) {
+                if (instructions_[k]->opcode() == spv::Op::OpFunctionParameter) {
+                    const auto& param_words = instructions_[k]->words();
+                    if (param_words.size() >= 3) {
+                        fi.parameter_ids.push_back(param_words[2]);
+                    }
+                }
+            }
+
+            result.push_back(std::move(fi));
+        } else {
+            // Fallback for plain Instruction from Module::load
+            FunctionInfo fallback_fn;
+            fallback_fn.id = inst->result_id();
+            fallback_fn.return_type_id = inst->words()[1];
+            fallback_fn.type_id = inst->words()[4];
+            fallback_fn.function_control = inst->words()[3];
+            fallback_fn.begin_instr = i;
+
+            size_t end_idx = size_t(-1);
+            for (size_t j = i + 1; j < instructions_.size(); ++j) {
+                if (instructions_[j]->opcode() == spv::Op::OpFunctionEnd) {
+                    end_idx = j;
+                    break;
+                }
+            }
+            if (end_idx == size_t(-1)) continue;
+            fallback_fn.end_instr = end_idx;
+
+            for (size_t k = i + 1; k < end_idx; ++k) {
+                if (instructions_[k]->opcode() == spv::Op::OpFunctionParameter) {
+                    const auto& param_words = instructions_[k]->words();
+                    if (param_words.size() >= 3) {
+                        fallback_fn.parameter_ids.push_back(param_words[2]);
+                    }
+                }
+            }
+
+            result.push_back(std::move(fallback_fn));
+        }
     }
 
     return result;
@@ -2178,21 +2210,21 @@ uint32_t Module::modify_vector_width(
         uint32_t operand_id = 0;
         uint32_t result_id = inst->result_id();
 
-        if (op == static_cast<uint32_t>(spv::Op::OpTypeMatrix)) {
-            // Column type is at words[2].
-            const auto& w = inst->words();
-            operand_id = w.size() >= 3 ? w[2] : 0;
+        // Try TypeMatrixInstruction subclass first
+        auto mat = spirv_rewriter::as<spirv_rewriter::TypeMatrixInstruction>(inst);
+        if (mat) {
+            operand_id = mat->column_type();
         }
+        // Try TypeArrayInstruction subclass
         else if (op == static_cast<uint32_t>(spv::Op::OpTypeArray) ||
                  op == static_cast<uint32_t>(spv::Op::OpTypeRuntimeArray)) {
-            // Element type is at words[1].
-            const auto& w = inst->words();
-            operand_id = w.size() >= 2 ? w[1] : 0;
+            auto arr = spirv_rewriter::as<spirv_rewriter::TypeArrayInstruction>(inst);
+            operand_id = arr ? arr->element_type() : (inst->words().size() >= 2 ? inst->words()[1] : 0);
         }
+        // Try TypePointerInstruction subclass
         else if (op == static_cast<uint32_t>(spv::Op::OpTypePointer)) {
-            // Type is at words[3].
-            const auto& w = inst->words();
-            operand_id = w.size() >= 4 ? w[3] : 0;
+            auto ptr = spirv_rewriter::as<spirv_rewriter::TypePointerInstruction>(inst);
+            operand_id = ptr ? ptr->type() : (inst->words().size() >= 4 ? inst->words()[3] : 0);
         }
         else if (op == static_cast<uint32_t>(spv::Op::OpTypeStruct)) {
             // Member types at words[2..N].
@@ -2231,8 +2263,10 @@ uint32_t Module::modify_vector_width(
             }
 
             std::vector<uint32_t> new_w = inst->words();
-            if (op == static_cast<uint32_t>(spv::Op::OpTypeMatrix)) {
-                new_w[2] = new_vector_id;
+            if (mat) {
+                // 5-word layout: words()[3]=col_type; 4-word: words()[2]=col_type
+                if (new_w.size() >= 5) new_w[3] = new_vector_id;
+                else if (new_w.size() >= 3) new_w[2] = new_vector_id;
             }
             else if (op == static_cast<uint32_t>(spv::Op::OpTypePointer)) {
                 new_w[3] = new_vector_id;
@@ -3557,8 +3591,16 @@ static bool all_operands_constant(
 static bool get_extinst_selector(const Instruction& inst,
                                   uint32_t& set_id, uint32_t& selector)
 {
-    // ExtInst: opcode+count, type_id, result_id, set_id, selector, ...args
-    const std::span<const uint32_t> w = inst.words();
+    // Try subclass first
+    auto ext = spirv_rewriter::as<spirv_rewriter::ExtInstInstruction>(
+        const_cast<Instruction*>(&inst));
+    if (ext) {
+        set_id = ext->extinst_set_id();
+        selector = ext->selector();
+        return true;
+    }
+    // Fallback for plain Instruction
+    const auto& w = inst.words();
     if (w.size() < 5) return false;
     set_id = w[3];
     selector = w[4];
@@ -3728,16 +3770,30 @@ static bool is_foldable(
 
     if (opcode == spv::Op::OpExtInst) {
         const auto& ops = inst.operands();
-        for (size_t i = 4; i < ops.size(); ++i) {
-            const auto& op = ops[i];
-            uint32_t t = op.type;
-            if ((t == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
-                 t == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) &&
-                op.offset > 4) {
-                if (op.offset < inst.words().size()) {
-                    uint32_t val = inst.words()[op.offset];
-                    if (constant_ids.find(val) == constant_ids.end()) {
-                        return false;
+        auto ext = spirv_rewriter::as<spirv_rewriter::ExtInstInstruction>(
+            const_cast<Instruction*>(&inst));
+        if (ext) {
+            // Use ExtInstInstruction::arguments() for typed access
+            auto args = ext->arguments();
+            for (size_t i = 0; i < args.size(); ++i) {
+                uint32_t arg_id = args[i];
+                if (constant_ids.find(arg_id) == constant_ids.end()) {
+                    return false;
+                }
+            }
+        } else {
+            // Fallback for plain Instruction
+            for (size_t i = 4; i < ops.size(); ++i) {
+                const auto& op = ops[i];
+                uint32_t t = op.type;
+                if ((t == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
+                     t == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) &&
+                    op.offset > 4) {
+                    if (op.offset < inst.words().size()) {
+                        uint32_t val = inst.words()[op.offset];
+                        if (constant_ids.find(val) == constant_ids.end()) {
+                            return false;
+                        }
                     }
                 }
             }
@@ -5057,8 +5113,18 @@ size_t Module::lower_matrix_to_vector() noexcept
     for (std::shared_ptr<Instruction>& mat_inst : matrix_types) {
         if (mat_inst->words().size() < 4) continue;
 
-        uint32_t component_vec_id = mat_inst->words()[2];
-        uint32_t column_count = mat_inst->words()[3];
+        // Support both 4-word (parser) and 5-word (builder) layouts
+        uint32_t component_vec_id;
+        uint32_t column_count;
+        if (mat_inst->words().size() >= 5) {
+            // 5-word layout: words()[3]=col type, words()[4]=col count
+            component_vec_id = mat_inst->words()[3];
+            column_count = mat_inst->words()[4];
+        } else {
+            // 4-word layout: words()[2]=col type, words()[3]=col count
+            component_vec_id = mat_inst->words()[2];
+            column_count = mat_inst->words()[3];
+        }
 
         std::shared_ptr<Instruction> comp_vec = find_by_id(component_vec_id);
         if (!comp_vec || comp_vec->opcode() != static_cast<uint32_t>(spv::Op::OpTypeVector))
@@ -5074,23 +5140,43 @@ size_t Module::lower_matrix_to_vector() noexcept
         // Also create a new matrix type with the same column count but
         // wider column type so that GLSLstd450 MatrixTimesVector still
         // validates (it requires a matrix-type left operand).
+        // The column_count must equal the new vector's size for MatrixTimesVector.
+        // Total columns = column_count * vec_size = total_components.
         std::unique_ptr<Instruction> new_vec =
             make_type_vector(*this, component_type_id, total_components);
         uint32_t new_vec_id = new_vec->result_id();
 
-        // Insert new_vec at the position of the old matrix type.
-        auto mat_it = std::find_if(instructions_.begin(), instructions_.end(),
-            [&](const auto& inst) { return inst->result_id() == mat_inst->result_id(); });
-        if (mat_it != instructions_.end()) {
-            insert(mat_it, std::move(new_vec));
+        // Insert new_vec at the position of the old vector type (the matrix's
+        // column type).  This ensures that when modify_vector_width() later
+        // replaces the old vector with a modified vector, the new_vec is
+        // inserted BEFORE the modified vector, so the forward reference is
+        // valid (new_vec → modified_vec, not modified_vec → new_vec).
+        auto vec_it = std::find_if(instructions_.begin(), instructions_.end(),
+            [&](const auto& inst) { return inst->result_id() == comp_vec->result_id(); });
+        if (vec_it != instructions_.end()) {
+            insert(vec_it, std::move(new_vec));
         }
 
-        // Build new matrix type: same column_count and column type as original.
+        // Build new matrix type: same total structure but columns are the wider vector.
         // The underlying data layout changes (flat vec4) but the type stays
         // mat2x2 so MatrixTimesVector validates (column type == result type).
-        std::unique_ptr<Instruction> new_mat =
-            make_type_matrix(*this, component_vec_id, column_count);
-        uint32_t new_mat_id = new_mat->result_id();
+        // Use 4-word format to match the parser's layout for OpTypeMatrix.
+        uint32_t new_mat_id = find_next_id(*this);
+        std::unique_ptr<Instruction> new_mat(new Instruction(4));
+        new_mat->mutable_words()[0] = (4U << 16) | static_cast<uint32_t>(spv::Op::OpTypeMatrix);
+        new_mat->mutable_words()[1] = new_mat_id;     // IdResult
+        new_mat->mutable_words()[2] = new_vec_id;      // IdRef (wider column type)
+        new_mat->mutable_words()[3] = total_components; // LiteralInteger (matches new vector size)
+        new_mat->opcode() = static_cast<uint32_t>(spv::Op::OpTypeMatrix);
+        new_mat->set_result_id(new_mat_id);
+        new_mat->set_type_id(new_vec_id);
+        // Compute operands so remap_id_references works correctly.
+        // We manually set up operands for the 4-word OpTypeMatrix layout:
+        // words[0]=WordCount+Op, words[1]=IdResult, words[2]=IdRef(col_type), words[3]=Literal
+        new_mat->operands_.clear();
+        new_mat->operands_.push_back({1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)});
+        new_mat->operands_.push_back({2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID)});
+        // words[3] is a LiteralInteger, not an ID operand, so we don't add it
 
         // Find the old matrix type instruction for in-place replacement.
         auto mat_it2 = std::find_if(instructions_.begin(), instructions_.end(),
@@ -5125,6 +5211,8 @@ size_t Module::lower_matrix_to_vector() noexcept
         // Remap all references from the old vector type to the new one.
         // Without this, OpTypeRuntimeArray / OpTypePointer etc. still
         // point at the erased old_vec_id and fail validation.
+        // Note: the new_mat already references new_vec_id directly, so no
+        // remap needed for it.
         {
             uint32_t current_bound = bound_;
             uint32_t old_type_id = 0;
@@ -5158,6 +5246,20 @@ size_t Module::lower_matrix_to_vector() noexcept
                 }
                 if (static_cast<uint16_t>(instr->words().size()) != instr->word_count()) {
                     instr->mutable_words()[0] = (static_cast<uint32_t>(instr->words().size()) << 16) | instr->opcode();
+                }
+                // For OpTypeMatrix/OpTypeRuntimeArray, if the column/element type
+                // was remapped, update the column_count to match the new vector's
+                // size so that MatrixTimesVector validates.
+                if (instr->opcode() == static_cast<uint32_t>(spv::Op::OpTypeMatrix) ||
+                    instr->opcode() == static_cast<uint32_t>(spv::Op::OpTypeRuntimeArray)) {
+                    std::span<uint32_t> w = instr->mutable_words();
+                    if (w.size() > 3 && w[2] == new_vec_id) {
+                        // Column type was remapped; set column count to match
+                        // the new vector's component count.
+                        w[3] = total_components;
+                        // Update word count field.
+                        w[0] = (static_cast<uint32_t>(instr->word_count()) << 16) | instr->opcode();
+                    }
                 }
             }
             bound_ = std::max(bound_, current_bound);

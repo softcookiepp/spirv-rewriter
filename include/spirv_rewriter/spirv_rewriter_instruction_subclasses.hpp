@@ -28,15 +28,21 @@
  * This replaces raw word-index magic numbers with self-documenting methods.
  *
  * Current subclasses:
- *   VariableInstruction      — OpVariable (storage_class)
- *   LoadInstruction          — OpLoad (pointer, volatile flag)
- *   StoreInstruction         — OpStore (pointer, value, volatile flag)
- *   DecorateInstruction      — OpDecorate (target, decoration, operands)
- *   FunctionCallInstruction  — OpFunctionCall (function, arguments)
- *   ImageReadInstruction     — OpImageRead (image, coordinate, lod)
- *   ReturnInstruction        — OpReturnValue (returned value)
+ *   VariableInstruction          — OpVariable (storage_class)
+ *   LoadInstruction              — OpLoad (pointer, volatile flag)
+ *   StoreInstruction             — OpStore (pointer, value, volatile flag)
+ *   DecorateInstruction          — OpDecorate (target, decoration, operands)
+ *   FunctionCallInstruction      — OpFunctionCall (function, arguments)
+ *   ImageReadInstruction         — OpImageRead (image, coordinate, lod)
+ *   ReturnInstruction            — OpReturnValue (returned value)
  *   BranchConditionalInstruction — OpBranchConditional (condition, targets)
- *   CapabilityInstruction    — OpCapability (capability kind)
+ *   CapabilityInstruction        — OpCapability (capability kind)
+ *   FunctionInstruction          — OpFunction (function_control, function_type)
+ *   ExtInstInstruction           — OpExtInst (extinst_set, selector, args)
+ *   TypeVectorInstruction        — OpTypeVector (component_type, component_count)
+ *   TypeMatrixInstruction        — OpTypeMatrix (column_type)
+ *   TypeArrayInstruction         — OpTypeArray (element_type, size)
+ *   TypePointerInstruction       — OpTypePointer (storage_class, type)
  *
  * Usage:
  * @code
@@ -313,6 +319,147 @@ public:
 
     /// The SPIR-V capability being declared.
     spv::Capability capability() const noexcept;
+};
+
+// ── FunctionInstruction (OpFunction) ─────────────────────────────────
+
+/**
+ * @brief OpFunction with typed function_control and function_type accessors.
+ */
+class FunctionInstruction : public Instruction {
+public:
+    FunctionInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpFunction); }
+
+    /// Function control mask (0 = None, or FunctionControl bits).
+    uint32_t function_control() const noexcept;
+
+    /// Function type ID (OpTypeFunction result_id).
+    uint32_t function_type_id() const noexcept;
+};
+
+// ── ExtInstInstruction (OpExtInst) ────────────────────────────────────
+
+/**
+ * @brief OpExtInst with typed extended instruction set, selector, and args.
+ */
+class ExtInstInstruction : public Instruction {
+public:
+    ExtInstInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpExtInst); }
+
+    /// ID of the extended instruction set declaration.
+    uint32_t extinst_set_id() const noexcept;
+
+    /// Instruction selector within the set.
+    uint32_t selector() const noexcept;
+
+    /// Argument IDs passed to the extended instruction.
+    std::span<const uint32_t> arguments() const noexcept;
+};
+
+// ── TypeVectorInstruction (OpTypeVector) ──────────────────────────────
+
+/**
+ * @brief OpTypeVector with typed component_type and component_count.
+ */
+class TypeVectorInstruction : public Instruction {
+public:
+    TypeVectorInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpTypeVector); }
+
+    /// Component type ID (e.g. OpTypeFloat result_id).
+    uint32_t component_type() const noexcept;
+
+    /// Number of components (e.g. 2, 3, 4 for vec2/vec3/vec4).
+    uint32_t component_count() const noexcept;
+};
+
+// ── TypeMatrixInstruction (OpTypeMatrix) ─────────────────────────────
+
+/**
+ * @brief OpTypeMatrix with typed column_type accessor.
+ */
+class TypeMatrixInstruction : public Instruction {
+public:
+    TypeMatrixInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpTypeMatrix); }
+
+    /// Column type ID (must be OpTypeVector).
+    uint32_t column_type() const noexcept;
+
+    /// Column count (literal integer).
+    uint32_t column_count() const noexcept;
+};
+
+// ── TypeArrayInstruction (OpTypeArray) ───────────────────────────────
+
+/**
+ * @brief OpTypeArray with typed element_type and size accessors.
+ */
+class TypeArrayInstruction : public Instruction {
+public:
+    TypeArrayInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpTypeArray); }
+
+    /// Element type ID.
+    uint32_t element_type() const noexcept;
+
+    /// Size ID (constant OpConstant result_id).
+    uint32_t size() const noexcept;
+};
+
+// ── TypePointerInstruction (OpTypePointer) ───────────────────────────
+
+/**
+ * @brief OpTypePointer with typed storage_class and type accessors.
+ */
+class TypePointerInstruction : public Instruction {
+public:
+    TypePointerInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpTypePointer); }
+
+    /// Storage class (e.g. Uniform, StorageBuffer).
+    uint32_t storage_class() const noexcept;
+
+    /// Pointed-to type ID.
+    uint32_t type() const noexcept;
 };
 
 // ── Instruction factory ──────────────────────────────────────────────

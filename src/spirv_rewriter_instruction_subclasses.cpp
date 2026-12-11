@@ -108,6 +108,18 @@ template std::shared_ptr<BranchConditionalInstruction>
     as<BranchConditionalInstruction>(Instruction*);
 template std::shared_ptr<CapabilityInstruction>
     as<CapabilityInstruction>(Instruction*);
+template std::shared_ptr<FunctionInstruction>
+    as<FunctionInstruction>(Instruction*);
+template std::shared_ptr<ExtInstInstruction>
+    as<ExtInstInstruction>(Instruction*);
+template std::shared_ptr<TypeVectorInstruction>
+    as<TypeVectorInstruction>(Instruction*);
+template std::shared_ptr<TypeMatrixInstruction>
+    as<TypeMatrixInstruction>(Instruction*);
+template std::shared_ptr<TypeArrayInstruction>
+    as<TypeArrayInstruction>(Instruction*);
+template std::shared_ptr<TypePointerInstruction>
+    as<TypePointerInstruction>(Instruction*);
 
 // unique_ptr<Instruction>& overloads
 template std::shared_ptr<VariableInstruction>
@@ -130,6 +142,18 @@ template std::shared_ptr<BranchConditionalInstruction>
     as<BranchConditionalInstruction>(std::unique_ptr<Instruction>&);
 template std::shared_ptr<CapabilityInstruction>
     as<CapabilityInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<FunctionInstruction>
+    as<FunctionInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<ExtInstInstruction>
+    as<ExtInstInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<TypeVectorInstruction>
+    as<TypeVectorInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<TypeMatrixInstruction>
+    as<TypeMatrixInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<TypeArrayInstruction>
+    as<TypeArrayInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<TypePointerInstruction>
+    as<TypePointerInstruction>(std::unique_ptr<Instruction>&);
 
 // shared_ptr<Instruction>& overloads
 template std::shared_ptr<VariableInstruction>
@@ -152,6 +176,18 @@ template std::shared_ptr<BranchConditionalInstruction>
     as<BranchConditionalInstruction>(std::shared_ptr<Instruction>&);
 template std::shared_ptr<CapabilityInstruction>
     as<CapabilityInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<FunctionInstruction>
+    as<FunctionInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<ExtInstInstruction>
+    as<ExtInstInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<TypeVectorInstruction>
+    as<TypeVectorInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<TypeMatrixInstruction>
+    as<TypeMatrixInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<TypeArrayInstruction>
+    as<TypeArrayInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<TypePointerInstruction>
+    as<TypePointerInstruction>(std::shared_ptr<Instruction>&);
 
 // shared_ptr<const Instruction>& overloads
 template std::shared_ptr<VariableInstruction>
@@ -186,6 +222,18 @@ template std::shared_ptr<BranchConditionalInstruction>
     as<BranchConditionalInstruction>(const std::shared_ptr<const Instruction>&);
 template std::shared_ptr<CapabilityInstruction>
     as<CapabilityInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<FunctionInstruction>
+    as<FunctionInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ExtInstInstruction>
+    as<ExtInstInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<TypeVectorInstruction>
+    as<TypeVectorInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<TypeMatrixInstruction>
+    as<TypeMatrixInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<TypeArrayInstruction>
+    as<TypeArrayInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<TypePointerInstruction>
+    as<TypePointerInstruction>(const std::shared_ptr<const Instruction>&);
 
 // ── VariableInstruction ──────────────────────────────────────────────
 
@@ -343,6 +391,105 @@ spv::Capability CapabilityInstruction::capability() const noexcept
     return spv::Capability::CapabilityMax;
 }
 
+// ── FunctionInstruction ──────────────────────────────────────────────
+
+uint32_t FunctionInstruction::function_control() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 3) ? w[3] : 0u;
+}
+
+uint32_t FunctionInstruction::function_type_id() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 4) ? w[4] : 0u;
+}
+
+// ── ExtInstInstruction ───────────────────────────────────────────────
+
+uint32_t ExtInstInstruction::extinst_set_id() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 3) ? w[3] : 0u;
+}
+
+uint32_t ExtInstInstruction::selector() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 4) ? w[4] : 0u;
+}
+
+std::span<const uint32_t> ExtInstInstruction::arguments() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    if (w.size() > 5) return std::span<const uint32_t>(w.data() + 5, w.size() - 5);
+    return std::span<const uint32_t>();
+}
+
+// ── TypeVectorInstruction ────────────────────────────────────────────
+
+uint32_t TypeVectorInstruction::component_type() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 3) ? w[3] : 0u;
+}
+
+uint32_t TypeVectorInstruction::component_count() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 4) ? w[4] : 0u;
+}
+
+// ── TypeMatrixInstruction ───────────────────────────────────────────
+
+uint32_t TypeMatrixInstruction::column_type() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    // 5-word layout (make_type_matrix): words()[3] = column type
+    // 4-word layout (parser): words()[2] = column type
+    if (w.size() > 3) return w[3];
+    if (w.size() > 2) return w[2];
+    return 0u;
+}
+
+uint32_t TypeMatrixInstruction::column_count() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    // 5-word layout: words()[4] = column count
+    // 4-word layout: words()[3] = column count
+    if (w.size() > 4) return w[4];
+    if (w.size() > 3) return w[3];
+    return 0u;
+}
+
+// ── TypeArrayInstruction ─────────────────────────────────────────────
+
+uint32_t TypeArrayInstruction::element_type() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 1) ? w[1] : 0u;
+}
+
+uint32_t TypeArrayInstruction::size() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 2) ? w[2] : 0u;
+}
+
+// ── TypePointerInstruction ───────────────────────────────────────────
+
+uint32_t TypePointerInstruction::storage_class() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 2) ? w[2] : 0u;
+}
+
+uint32_t TypePointerInstruction::type() const noexcept
+{
+    std::span<const uint32_t> w = words();
+    return (w.size() > 3) ? w[3] : 0u;
+}
+
 // ── Instruction factory ──────────────────────────────────────────────
 
 std::unique_ptr<Instruction> create_polymorphic_instruction(
@@ -394,6 +541,30 @@ std::unique_ptr<Instruction> create_polymorphic_instruction(
                 inst->type_id(), std::move(words_data), std::move(ops_data));
         case spv::Op::OpCapability:
             return std::make_unique<CapabilityInstruction>(
+                inst->word_count(), inst->opcode(), inst->result_id(),
+                inst->type_id(), std::move(words_data), std::move(ops_data));
+        case spv::Op::OpFunction:
+            return std::make_unique<FunctionInstruction>(
+                inst->word_count(), inst->opcode(), inst->result_id(),
+                inst->type_id(), std::move(words_data), std::move(ops_data));
+        case spv::Op::OpExtInst:
+            return std::make_unique<ExtInstInstruction>(
+                inst->word_count(), inst->opcode(), inst->result_id(),
+                inst->type_id(), std::move(words_data), std::move(ops_data));
+        case spv::Op::OpTypeVector:
+            return std::make_unique<TypeVectorInstruction>(
+                inst->word_count(), inst->opcode(), inst->result_id(),
+                inst->type_id(), std::move(words_data), std::move(ops_data));
+        case spv::Op::OpTypeMatrix:
+            return std::make_unique<TypeMatrixInstruction>(
+                inst->word_count(), inst->opcode(), inst->result_id(),
+                inst->type_id(), std::move(words_data), std::move(ops_data));
+        case spv::Op::OpTypeArray:
+            return std::make_unique<TypeArrayInstruction>(
+                inst->word_count(), inst->opcode(), inst->result_id(),
+                inst->type_id(), std::move(words_data), std::move(ops_data));
+        case spv::Op::OpTypePointer:
+            return std::make_unique<TypePointerInstruction>(
                 inst->word_count(), inst->opcode(), inst->result_id(),
                 inst->type_id(), std::move(words_data), std::move(ops_data));
         default:

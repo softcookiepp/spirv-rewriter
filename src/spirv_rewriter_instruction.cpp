@@ -811,9 +811,11 @@ std::unique_ptr<Instruction>
 make_type_matrix(Module& module, uint32_t component_vec_id,
                  uint32_t column_count)
 {
-    // SPIR-V 1.1/1.2 OpTypeMatrix: [wc+Op, IdResult, IdRef(ColumnType), LitInt]
-    // = 4 words.  IdResultType is NOT part of this opcode in 1.1/1.2.
+    // SPIR-V 1.3+ OpTypeMatrix: [wc+Op, IdResultType, IdResult, IdRef(ColumnType), LitInt]
+    // = 5 words.
+    // For a matrix, the result_type is the column type (the vector).
     uint32_t column_type_id = component_vec_id;  // fallback
+    uint32_t result_type_id = component_vec_id;  // result_type = column vector type
     auto vec = module.find_by_id(component_vec_id);
     if (vec && vec->opcode() == static_cast<uint32_t>(spv::Op::OpTypeVector)
         && vec->words().size() > 2)
@@ -823,11 +825,12 @@ make_type_matrix(Module& module, uint32_t component_vec_id,
     }
 
     uint32_t result_id = find_next_id(module);
-    std::unique_ptr<Instruction> inst(new Instruction(4));
-    inst->mutable_words()[0] = (4U << 16) | static_cast<uint32_t>(spv::Op::OpTypeMatrix);
-    inst->mutable_words()[1] = result_id;          // IdResult
-    inst->mutable_words()[2] = column_type_id;     // IdRef (column type)
-    inst->mutable_words()[3] = column_count;       // LiteralInteger
+    std::unique_ptr<Instruction> inst(new Instruction(5));
+    inst->mutable_words()[0] = (5U << 16) | static_cast<uint32_t>(spv::Op::OpTypeMatrix);
+    inst->mutable_words()[1] = result_type_id;      // IdResultType (column vector type)
+    inst->mutable_words()[2] = result_id;            // IdResult
+    inst->mutable_words()[3] = column_type_id;       // IdRef (column type)
+    inst->mutable_words()[4] = column_count;         // LiteralInteger
     inst->opcode() = static_cast<uint32_t>(spv::Op::OpTypeMatrix);
     inst->set_result_id(result_id);
     inst->set_type_id(column_type_id);
