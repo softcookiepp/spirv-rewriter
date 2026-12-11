@@ -4432,77 +4432,52 @@ size_t Module::kill_dead_stores() noexcept
                 std::cerr << "DEBUG kill_dead_stores: removed store to " << erased_ptr_id
                           << " at idx " << stores[i].idx << std::endl;
 #endif
-                // Also find and erase the access chain that computed this pointer,
-                // since it's now dead (the only store using it was just removed).
-                // Walk backwards from the erased store position to find the
-                // access chain that produced this pointer.
-                size_t store_pos = stores[i].idx;
-                for (size_t j = store_pos; j > fn.begin_instr && j <= store_idx; --j) {
+                // Erase the access chain that computed this pointer (if its only
+                // remaining users are loads, the chain is now dead too).
+                bool erased_access = false;
+                for (size_t j = stores[i].idx; j > fn.begin_instr; --j) {
+                    if (j >= instructions_.size()) break;
                     auto& instr = instructions_[j];
                     if (!instr) continue;
                     spv::Op opcode = static_cast<spv::Op>(instr->opcode());
-                    if (opcode == spv::Op::OpAccessChain ||
-                        opcode == spv::Op::OpInBoundsAccessChain ||
-                        opcode == spv::Op::OpPtrAccessChain) {
-                        auto& words = instr->words();
-#ifdef SPIRV_REWRITER_DEBUG
-                        std::cerr << "  found access chain at j=" << j
-                                  << " rid=" << instr->result_id()
-                                  << " words[1]=" << words[1]
-                                  << " target=" << erased_ptr_id << std::endl;
-#endif
-                        // The base of the access chain might match the erased pointer
-                        // or the access chain result might match
-                        if (words.size() >= 2 && words[1] == erased_ptr_id) {
-#ifdef SPIRV_REWRITER_DEBUG
-                            std::cerr << "  branch1: erasing access chain rid="
-                                      << instr->result_id() << " and ptr " << erased_ptr_id << std::endl;
-#endif
-                            erase_by_id(instr->result_id());
+                    if (opcode != spv::Op::OpAccessChain &&
+                        opcode != spv::Op::OpInBoundsAccessChain &&
+                        opcode != spv::Op::OpPtrAccessChain) continue;
+
+                    auto& words = instr->words();
+                    if (words.size() < 2) continue;
+
+                    // Branch 1: the access chain's base matches the erased pointer
+                    if (words[1] == erased_ptr_id) {
+                        erase_by_id(instr->result_id());
+                        erase_by_id(erased_ptr_id);
+                        erased_access = true;
+                        break;
+                    }
+
+                    // Branch 2: the access chain's result is the erased pointer —
+                    // erase it only if all remaining users are loads or stores.
+                    uint32_t rid = instr->result_id();
+                    if (rid != 0) {
+                        auto refs = find_all_referencing(rid);
+                        bool all_non_stores = std::all_of(refs.begin(), refs.end(),
+                            [&erased_inst](const auto& r) {
+                                return r.get() == erased_inst.get() ||
+                                       r->opcode() == static_cast<uint32_t>(spv::Op::OpLoad);
+                            });
+                        if (all_non_stores) {
+                            erase_by_id(rid);
                             erase_by_id(erased_ptr_id);
+                            erased_access = true;
                             break;
-                        }
-                        // Check if this instruction's result is used as the erased pointer.
-                        // Only erase if all *remaining* users (after removing the dead
-                        // store) are loads — no surviving store should depend on it.
-                        uint32_t rid = instr->result_id();
-                        if (rid != 0) {
-                            auto refs = find_all_referencing(rid);
-                            bool remaining_are_loads_only = true;
-                            for (auto& r : refs) {
-                                // Skip the instruction we just erased
-                                if (erased_inst.get() == r.get()) continue;
-                                auto roc = static_cast<spv::Op>(r->opcode());
-                                if (roc != spv::Op::OpLoad && roc != spv::Op::OpStore) {
-                                    remaining_are_loads_only = false;
-                                    break;
-                                }
-                            }
-#ifdef SPIRV_REWRITER_DEBUG
-                            std::cerr << "  branch2: rid=" << rid
-                                      << " refs.size()=" << refs.size()
-                                      << " remaining_are_loads_only=" << remaining_are_loads_only
-                                      << std::endl;
-#endif
-                            if (remaining_are_loads_only) {
-                                erase_by_id(rid);
-                                erase_by_id(erased_ptr_id);
-#ifdef SPIRV_REWRITER_DEBUG
-                                std::cerr << "  branch2: erasing rid=" << rid
-                                          << " and ptr " << erased_ptr_id << std::endl;
-#endif
-                                break;
-                            }
                         }
                     }
                 }
             }
         }
 
-        // Second pass: for each variable, find the position of its last store.
-        // Remove all loads from that variable that occur after this position.
-        // Also remove cascading dead stores (stores whose source is a removed load).
-        // Collect variable -> last_store_pos mapping.
+        // Second pass: remove loads from variables with no stores, and loads
+        // after their last store. Also remove cascading dead stores.
         std::map<uint32_t, size_t> last_store;
         for (size_t i = fn.begin_instr; i <= static_cast<size_t>(fn.end_instr); ++i) {
             if (i >= instructions_.size()) break;
@@ -4510,76 +4485,37 @@ size_t Module::kill_dead_stores() noexcept
             if (!inst || inst->opcode() != static_cast<uint32_t>(spv::Op::OpStore)) continue;
             auto& words = inst->words();
             if (words.size() >= 2) {
-                // Update last store position (takes the latest)
-                last_store[words[1]] = i;
+                last_store[words[1]] = i;  // takes the latest position
             }
         }
 
-#ifdef SPIRV_REWRITER_DEBUG
-        std::cerr << "DEBUG last_store: size=" << last_store.size() << std::endl;
-        for (auto& [id, pos] : last_store) {
-            std::cerr << "  last_store[" << id << "] = " << pos << std::endl;
-        }
-        std::cerr << "  fn.begin=" << fn.begin_instr << " fn.end=" << fn.end_instr << std::endl;
-#endif
-
-        // Remove loads from variables with no stores, and loads after their last store
-        int loads_found = 0;
-        int loads_removed = 0;
+        // Remove dead loads and cascade-remove their consuming stores.
         for (size_t i = fn.begin_instr; i <= static_cast<size_t>(fn.end_instr); ++i) {
             if (i >= instructions_.size()) break;
             auto& inst = instructions_[i];
             if (!inst || inst->opcode() != static_cast<uint32_t>(spv::Op::OpLoad)) continue;
-            loads_found++;
             auto& words = inst->words();
-            if (words.size() >= 2) {
-                bool should_remove = false;
-                if (last_store.find(words[1]) == last_store.end()) {
-                    // Variable has no remaining stores
-                    should_remove = true;
-                } else if (i > last_store[words[1]]) {
-                    // Load occurs after the last store to this variable
-                    should_remove = true;
-                }
-                if (should_remove) {
-                    uint32_t result = inst->result_id();
-#ifdef SPIRV_REWRITER_DEBUG
-                    std::cerr << "  -> removing load result=" << result
-                              << " target=" << words[1]
-                              << " idx=" << i << " last_store_size=" << last_store.size()
-                              << " opcode=" << inst->opcode() << std::endl;
-#endif
-                    erase_by_id(result);
-                    loads_removed++;
-                    // Also remove any stores whose source is this result
-                    // (walk backwards since erasing shifts indices)
-                    int cascade_removed = 0;
-                    for (size_t j = i; j > fn.begin_instr; --j) {
-                        if (j >= instructions_.size()) break;
-                        auto& sinst = instructions_[j];
-                        if (!sinst || sinst->opcode() != static_cast<uint32_t>(spv::Op::OpStore)) continue;
-                        auto& sw = sinst->words();
-                        if (sw.size() >= 2 && sw[1] == result) {
-#ifdef SPIRV_REWRITER_DEBUG
-                            std::cerr << "  -> CASCADE: found store target=" << sw[1]
-                                      << " result_id=" << sinst->result_id()
-                                      << " at j=" << j << std::endl;
-#endif
-                            erase_by_id(sinst->result_id());
-                            cascade_removed++;
-                            i--;
-                            break;
-                        }
-                    }
-#ifdef SPIRV_REWRITER_DEBUG
-                    std::cerr << "  -> cascade_removed=" << cascade_removed << std::endl;
-#endif
+            if (words.size() < 2) continue;
+
+            uint32_t target = words[1];
+            bool dead = (last_store.find(target) == last_store.end()) || (i > last_store[target]);
+            if (!dead) continue;
+
+            erase_by_id(inst->result_id());
+
+            // Walk backwards: erase any store whose pointer operand matches this load's result.
+            for (size_t j = i; j > fn.begin_instr; --j) {
+                if (j >= instructions_.size()) break;
+                auto& sinst = instructions_[j];
+                if (!sinst || sinst->opcode() != static_cast<uint32_t>(spv::Op::OpStore)) continue;
+                auto& sw = sinst->words();
+                if (sw.size() >= 2 && sw[1] == inst->result_id()) {
+                    erase_by_id(sinst->result_id());
+                    i--;  // adjust loop index after erase
+                    break;
                 }
             }
         }
-#ifdef SPIRV_REWRITER_DEBUG
-        std::cerr << "DEBUG second pass: loads_found=" << loads_found << " loads_removed=" << loads_removed << std::endl;
-#endif
     }
 
     return removed;
