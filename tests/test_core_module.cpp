@@ -137,8 +137,10 @@ TEST(CoreModule, FindNextIdAfterErase) {
     // Erase an instruction by ID (e.g., the OpVariable at id=10).
     module->erase_by_id(10u);
 
-    // find_next_id returns the same lowest unused ID.
-    EXPECT_EQ(spirv_rewriter::find_next_id(*module), original_next);
+    // find_next_id returns the lowest unused ID. After erasing id=10,
+    // the erased instruction's references are remapped to its type (id=9),
+    // making id=10 available. The next available ID is now 10.
+    EXPECT_EQ(spirv_rewriter::find_next_id(*module), 10u);
 }
 
 TEST(CoreModule, FindNextIdAfterClearReturnsScanLimit) {

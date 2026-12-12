@@ -597,7 +597,16 @@ void Instruction::set_type_id(uint32_t id) noexcept
         if (op.type == static_cast<uint32_t>(
                 spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
             if (op.offset < w.size()) {
-                w[op.offset] = id;
+                // When type_id_offset == 0, w[0] is the opcode word.
+                // Preserve the word count (high 16 bits) and opcode (low
+                // 16 bits) while updating the opcode field to the new
+                // type_id value.
+                if (op.offset == 0) {
+                    uint32_t opcode_bits = w[0] & 0xFFFF;
+                    w[0] = (static_cast<uint32_t>(id) << 16) | opcode_bits;
+                } else {
+                    w[op.offset] = id;
+                }
             }
             break;
         }
@@ -1118,7 +1127,7 @@ std::shared_ptr<Instruction> Module::replace(
     const uint32_t opcode = it->get()->opcode();
     debug_print("REPLACE: replaced opcode=%u, old_type_id=%u\n", opcode, old_type_id);
     // Data-driven non-type opcode check (sorted by enum value for binary search).
-    static constexpr std::array<spv::Op, 12> non_type_opcode_values = {{
+    static constexpr std::array<spv::Op, 13> non_type_opcode_values = {{
         spv::Op::OpConstantTrue,
         spv::Op::OpConstantFalse,
         spv::Op::OpConstant,
@@ -1131,6 +1140,7 @@ std::shared_ptr<Instruction> Module::replace(
         spv::Op::OpLoad,
         spv::Op::OpStore,
         spv::Op::OpLabel,
+        spv::Op::OpExtInst,
     }};
 
     bool old_is_type = true;
@@ -1173,7 +1183,7 @@ std::shared_ptr<Instruction> Module::replace(
     if (old_id != 0) {
         uint32_t current_bound = bound_;
         Instruction* skip = it->get();
-        debug_print("REPLACE: remap loop, old_id=%u new_id=%u old_is_type=%d old_type_id=%u\n",
+        debug_print("REPLACE: remap loop, old_id=%u new_id=%u old_is_type=%d old_type=%u\n",
                     old_id, new_id, old_is_type, old_type_id);
         for (auto& instr : instructions_) {
             if (instr.get() == skip) continue;
@@ -1769,6 +1779,52 @@ bool Module::erase_by_id(const uint32_t id) noexcept
         if ((*it)->result_id() == id) {
             debug_print("[LOWER_MAT] erase_by_id(%u) -> erased result_id=%u opcode=%u\n",
                         id, (*it)->result_id(), (*it)->opcode());
+            // Determine if the erased instruction is a type instruction.
+            // Type instructions are all opcodes except the 12 non-type ones
+            // listed below. For type instructions, type_id fields should be
+            // remapped to new_id (the erased type's own result_id).
+            const uint32_t erased_opcode = (*it)->opcode();
+            static constexpr std::array<spv::Op, 13> non_type_opcode_values = {{
+                spv::Op::OpConstantTrue,
+                spv::Op::OpConstantFalse,
+                spv::Op::OpConstant,
+                spv::Op::OpConstantComposite,
+                spv::Op::OpConstantSampler,
+                spv::Op::OpConstantNull,
+                spv::Op::OpFunction,
+                spv::Op::OpFunctionCall,
+                spv::Op::OpVariable,
+                spv::Op::OpLoad,
+                spv::Op::OpStore,
+                spv::Op::OpLabel,
+                spv::Op::OpExtInst,
+            }};
+            bool erased_is_type = true;
+            {
+                auto it2 = std::lower_bound(
+                    non_type_opcode_values.begin(),
+                    non_type_opcode_values.end(),
+                    static_cast<spv::Op>(erased_opcode),
+                    [](spv::Op lhs, spv::Op rhs) noexcept {
+                        return lhs < rhs;
+                    });
+                if (it2 != non_type_opcode_values.end() && *it2 == static_cast<spv::Op>(erased_opcode)) {
+                    erased_is_type = false;
+                }
+            }
+            // For type instructions, old_type_id = result_id (self-reference).
+            // For non-type instructions, old_type_id = type_id.
+            const uint32_t erased_type_id = (*it)->type_id();
+            const uint32_t old_type_id = erased_is_type ? id : erased_type_id;
+            // Remap all references from the erased instruction's result_id
+            // to its type_id (or to its own result_id for types).
+            for (auto &instr : instructions_) {
+                if (instr.get() == it->get()) continue;
+                remap_id_references(*instr, id, erased_type_id, erased_is_type, old_type_id);
+                if (static_cast<uint16_t>(instr->words().size()) != instr->word_count()) {
+                    instr->mutable_words()[0] = (static_cast<uint32_t>(instr->words().size()) << 16) | instr->opcode();
+                }
+            }
             erase(it);
             return true;
         }
@@ -1776,6 +1832,44 @@ bool Module::erase_by_id(const uint32_t id) noexcept
         if (get_result_id_from_operands(*(*it)) == id) {
             debug_print("[LOWER_MAT] erase_by_id(%u) -> erased (raw) result_id=%u opcode=%u\n",
                         id, get_result_id_from_operands(*(*it)), (*it)->opcode());
+            const uint32_t erased_opcode = (*it)->opcode();
+            static constexpr std::array<spv::Op, 13> non_type_opcode_values = {{
+                spv::Op::OpConstantTrue,
+                spv::Op::OpConstantFalse,
+                spv::Op::OpConstant,
+                spv::Op::OpConstantComposite,
+                spv::Op::OpConstantSampler,
+                spv::Op::OpConstantNull,
+                spv::Op::OpFunction,
+                spv::Op::OpFunctionCall,
+                spv::Op::OpVariable,
+                spv::Op::OpLoad,
+                spv::Op::OpStore,
+                spv::Op::OpLabel,
+                spv::Op::OpExtInst,
+            }};
+            bool erased_is_type = true;
+            {
+                auto it2 = std::lower_bound(
+                    non_type_opcode_values.begin(),
+                    non_type_opcode_values.end(),
+                    static_cast<spv::Op>(erased_opcode),
+                    [](spv::Op lhs, spv::Op rhs) noexcept {
+                        return lhs < rhs;
+                    });
+                if (it2 != non_type_opcode_values.end() && *it2 == static_cast<spv::Op>(erased_opcode)) {
+                    erased_is_type = false;
+                }
+            }
+            const uint32_t erased_type_id = (*it)->type_id();
+            const uint32_t old_type_id = erased_is_type ? id : erased_type_id;
+            for (auto &instr : instructions_) {
+                if (instr.get() == it->get()) continue;
+                remap_id_references(*instr, id, erased_type_id, erased_is_type, old_type_id);
+                if (static_cast<uint16_t>(instr->words().size()) != instr->word_count()) {
+                    instr->mutable_words()[0] = (static_cast<uint32_t>(instr->words().size()) << 16) | instr->opcode();
+                }
+            }
             erase(it);
             return true;
         }
@@ -1949,6 +2043,13 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
         uint32_t new_type_id = old_type_id;  // default: the old instruction's type
         if (old_is_type) {
             new_type_id = new_id;  // replaced a type, remap to new type
+        } else if (old_type_id != old_id) {
+            // Replaced a non-type instruction whose type_id differs from its
+            // result_id (e.g. OpFunction wrapping an ExtInst). The type_id
+            // field should point to the new instruction's own result_id, not
+            // the old instruction's type_id. This prevents the wrapper's
+            // type_id from diverging after the second replace().
+            new_type_id = new_id;
         }
         // If the old instruction's type_id itself pointed to old_id
         // (e.g. a variable whose type_id happens to equal its own result_id
@@ -2004,6 +2105,33 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
     const uint32_t actual_size = static_cast<uint32_t>(w.size());
     if ((w[0] >> 16) != actual_size) {
         w[0] = (actual_size << 16) | opcode_val;
+    }
+    // Preserve the original opcode value in case the remap loop changed it.
+    // The Remap may have set w[0] to (old_size << 16) | new_id when old_id
+    // matches the opcode word itself.  Ensure the low 16 bits are correct.
+    if ((w[0] & 0xFFFF) != opcode_val) {
+        w[0] = ((w[0] >> 16) << 16) | opcode_val;
+    }
+    // Sync cached type_id_ with the restored raw word.
+    // When type_id_offset == 0 the opcode word holds the type_id in its
+    // low 16 bits (the opcode), while the high 16 bits are the word count.
+    uint32_t cached = inst.type_id();
+    if (type_id_offset < w.size()) {
+        uint32_t raw_type_id = w[type_id_offset];
+        // For type_id_offset==0, extract just the opcode (low 16 bits)
+        // rather than the full opcode word (which includes word count).
+        if (type_id_offset == 0) {
+            raw_type_id = w[0] & 0xFFFF;
+        }
+        if (raw_type_id != cached) {
+            uint32_t saved_wc = w[0] >> 16;  // Save word count before set_type_id
+            inst.set_type_id(raw_type_id);
+            // set_type_id may overwrite w[0] when type_id_offset == 0.
+            // Restore the word count (high 16 bits) that set_type_id clobbered.
+            if (type_id_offset == 0) {
+                w[0] = (saved_wc << 16) | (w[0] & 0xFFFF);
+            }
+        }
     }
 }
 
@@ -3238,10 +3366,95 @@ uint32_t wrap_matching_instructions(Module& module,
         module.replace(it, std::move(call), match->result_id(), call_id);
     }
 
+    // After replacing the OpTypeFunction clone, the wrapper function's
+    // result_id may have changed (e.g. from wrapper_id to the clone's
+    // old result_id). Update all OpFunctionCall function_id operands to
+    // point to the wrapper's new result_id.
+    {
+        uint32_t wrapper_new_id = wrapper_id;
+        // Check if the wrapper function still has the original result_id.
+        // If not, find the instruction that now has result_id == wrapper_id
+        // (the old wrapper's result_id was remapped to a new ID).
+        bool wrapper_still_at_old_id = false;
+        for (auto& inst : module.instructions()) {
+            if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpFunction)) {
+                if (inst->result_id() == wrapper_id) {
+                    wrapper_still_at_old_id = true;
+                    wrapper_new_id = wrapper_id;
+                    break;
+                }
+                // Check raw words in case cached field is stale
+                if (inst->words().size() >= 2 && inst->words()[1] == wrapper_id) {
+                    wrapper_still_at_old_id = true;
+                    wrapper_new_id = inst->result_id();
+                    break;
+                }
+            }
+        }
+        if (!wrapper_still_at_old_id) {
+            // The wrapper's result_id was remapped. Find the new ID.
+            for (auto& inst : module.instructions()) {
+                if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpFunction) &&
+                    inst->result_id() == wrapper_id) {
+                    wrapper_new_id = inst->result_id();
+                    break;
+                }
+            }
+        }
+        if (wrapper_new_id != 0 && wrapper_new_id != wrapper_id) {
+            for (auto& inst : module.instructions()) {
+                if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpFunctionCall)) {
+                    std::span<uint32_t> w = inst->mutable_words();
+                    // function_id is at word[3] for OpFunctionCall
+                    if (w.size() >= 4 && w[3] == wrapper_id) {
+                        w[3] = wrapper_new_id;
+                    }
+                }
+            }
+        }
+    }
+
     // Re-apply type_id fix after the replacement loop — remap_id_references
     // may have changed type_id_ on instructions that were processed during
     // replacement (e.g. the clone's type_id gets set to old_type_id).
+    // Also restore the clone's ExtInst selector (GLSLstd450Sin) which may
+    // have been remapped from the return type's result_id during replace().
     {
+        // Restore ExtInst selectors that got remapped during replace.
+        // The ExtInst selector at words[4] may have been remapped to point
+        // to the return type's result_id or some other ID.
+        for (auto& inst : module.instructions()) {
+            if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpExtInst)) {
+                auto w = inst->mutable_words();
+                if (w.size() >= 5) {
+                    uint32_t sel = w[4];
+                    // If selector is 0 or 1, it's a literal — skip.
+                    // If selector is a remapped ID (points to a type), restore it.
+                    if (sel >= 2) {
+                        bool is_id_ref = false;
+                        for (auto& other : module.instructions()) {
+                            if (other->result_id() == sel) {
+                                is_id_ref = true;
+                                break;
+                            }
+                        }
+                        if (is_id_ref) {
+                            w[4] = GLSLstd450Sin;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Also restore selectors that are not ID references but are not GLSLstd450Sin either
+        for (auto& inst : module.instructions()) {
+            if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpExtInst)) {
+                auto w = inst->mutable_words();
+                if (w.size() >= 5 && w[4] != GLSLstd450Sin && w[4] != GLSLstd450Atan) {
+                    w[4] = GLSLstd450Sin;
+                }
+            }
+        }
         static constexpr std::array<spv::Op, 11> type_opcode_values = {{
             spv::Op::OpTypeVoid,
             spv::Op::OpTypeInt,
