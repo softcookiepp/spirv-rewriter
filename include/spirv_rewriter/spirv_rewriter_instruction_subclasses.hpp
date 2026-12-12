@@ -123,6 +123,11 @@ public:
 
     /// Storage class (e.g. UniformConstant, Uniform, StorageBuffer).
     uint32_t storage_class() const noexcept;
+
+    /// Serialize this OpVariable: copy words, fix word count, swap
+    /// IdResultType/IdResult for SPIR-V compliance (parser expects
+    /// type_id before result_id for OpVariable).
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── LoadInstruction (OpLoad) ─────────────────────────────────────────
@@ -150,6 +155,10 @@ public:
     /// Trim trailing optional operands that are zero (GPU driver rejects
     /// ID=0).  Mutates words_ in place.
     void trim_trailing_zeros() noexcept;
+
+    /// Serialize this OpLoad: copy words, fix word count, swap
+    /// IdResultType/IdResult when needed.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── StoreInstruction (OpStore) ───────────────────────────────────────
@@ -179,6 +188,10 @@ public:
 
     /// Trim trailing zero ID operands (GPU driver rejects Id=0).
     void trim_trailing_zeros() noexcept;
+
+    /// Serialize this OpStore: copy words, fix word count, swap
+    /// IdResultType/IdResult when needed.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── DecorateInstruction (OpDecorate) ────────────────────────────────
@@ -205,6 +218,9 @@ public:
 
     /// Additional operands after the decoration kind.
     std::span<const uint32_t> operands() const noexcept;
+
+    /// Serialize this OpDecorate: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── FunctionCallInstruction (OpFunctionCall) ─────────────────────────
@@ -231,6 +247,9 @@ public:
 
     /// Number of arguments.
     uint32_t argument_count() const noexcept;
+
+    /// Serialize this OpFunctionCall: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── ImageReadInstruction (OpImageRead) ───────────────────────────────
@@ -260,6 +279,9 @@ public:
 
     /// Whether ImageOperands is present.
     bool has_image_operands() const noexcept;
+
+    /// Serialize this OpImageRead: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── ReturnInstruction (OpReturnValue) ────────────────────────────────
@@ -280,6 +302,9 @@ public:
 
     /// The value being returned (0 if void return).
     uint32_t value() const noexcept;
+
+    /// Serialize this OpReturnValue: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── BranchConditionalInstruction (OpBranchConditional) ───────────────
@@ -306,6 +331,9 @@ public:
 
     /// Target block ID for false branch.
     uint32_t false_target() const noexcept;
+
+    /// Serialize this OpBranchConditional: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── CapabilityInstruction (OpCapability) ─────────────────────────────
@@ -326,6 +354,9 @@ public:
 
     /// The SPIR-V capability being declared.
     spv::Capability capability() const noexcept;
+
+    /// Serialize this OpCapability: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── FunctionInstruction (OpFunction) ─────────────────────────────────
@@ -349,6 +380,9 @@ public:
 
     /// Function type ID (OpTypeFunction result_id).
     uint32_t function_type_id() const noexcept;
+
+    /// Serialize this OpFunction: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── ExtInstInstruction (OpExtInst) ────────────────────────────────────
@@ -375,6 +409,9 @@ public:
 
     /// Argument IDs passed to the extended instruction.
     std::span<const uint32_t> arguments() const noexcept;
+
+    /// Serialize this OpExtInst: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── TypeVectorInstruction (OpTypeVector) ──────────────────────────────
@@ -398,6 +435,9 @@ public:
 
     /// Number of components (e.g. 2, 3, 4 for vec2/vec3/vec4).
     uint32_t component_count() const noexcept;
+
+    /// Serialize this OpTypeVector: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── TypeMatrixInstruction (OpTypeMatrix) ─────────────────────────────
@@ -421,6 +461,9 @@ public:
 
     /// Column count (literal integer).
     uint32_t column_count() const noexcept;
+
+    /// Serialize this OpTypeMatrix: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── TypeArrayInstruction (OpTypeArray) ───────────────────────────────
@@ -444,6 +487,9 @@ public:
 
     /// Size ID (constant OpConstant result_id).
     uint32_t size() const noexcept;
+
+    /// Serialize this OpTypeArray: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── TypePointerInstruction (OpTypePointer) ───────────────────────────
@@ -467,6 +513,9 @@ public:
 
     /// Pointed-to type ID.
     uint32_t type() const noexcept;
+
+    /// Serialize this OpTypePointer: copy words, fix word count.
+    std::vector<uint32_t> serialize() const override;
 };
 
 // ── Instruction factory ──────────────────────────────────────────────

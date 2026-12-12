@@ -243,6 +243,33 @@ uint32_t VariableInstruction::storage_class() const noexcept
     return (w.size() > 3) ? w[3] : 0u;
 }
 
+std::vector<uint32_t> VariableInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    // OpVariable: SPIRV-Tools expects type_id before result_id in the
+    // binary (OpVariable layout: [wc+Op, type_id, result_id, storage_class]).
+    // Builders set result_id first, so swap if result[1] != type_id_.
+    if (result.size() > 2 && result[1] != type_id_) {
+        uint32_t tmp = result[1];
+        result[1] = result[2];
+        result[2] = tmp;
+    }
+
+    return result;
+}
+
 // ── LoadInstruction ──────────────────────────────────────────────────
 
 uint32_t LoadInstruction::pointer() const noexcept
@@ -285,6 +312,32 @@ void LoadInstruction::trim_trailing_zeros() noexcept
     const uint32_t opcode = static_cast<uint32_t>(words()[0] & 0xFFFF);
     words()[0] = (static_cast<uint32_t>(words().size()) << 16) | opcode;
     word_count_ = static_cast<uint16_t>(words().size());
+}
+
+std::vector<uint32_t> LoadInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    // OpLoad: SPIRV-Tools expects type_id before result_id.
+    // Swap if result[1] != type_id_.
+    if (result.size() > 2 && result[1] != type_id_) {
+        uint32_t tmp = result[1];
+        result[1] = result[2];
+        result[2] = tmp;
+    }
+
+    return result;
 }
 
 // ── StoreInstruction ─────────────────────────────────────────────────
@@ -335,6 +388,32 @@ void StoreInstruction::trim_trailing_zeros() noexcept
     word_count_ = static_cast<uint16_t>(words().size());
 }
 
+std::vector<uint32_t> StoreInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    // OpStore: SPIRV-Tools expects type_id before result_id.
+    // Swap if result[1] != type_id_.
+    if (result.size() > 2 && result[1] != type_id_) {
+        uint32_t tmp = result[1];
+        result[1] = result[2];
+        result[2] = tmp;
+    }
+
+    return result;
+}
+
 // ── DecorateInstruction ──────────────────────────────────────────────
 
 uint32_t DecorateInstruction::target() const noexcept
@@ -356,6 +435,24 @@ std::span<const uint32_t> DecorateInstruction::operands() const noexcept
     return std::span<const uint32_t>();
 }
 
+std::vector<uint32_t> DecorateInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
+}
+
 // ── FunctionCallInstruction ──────────────────────────────────────────
 
 uint32_t FunctionCallInstruction::function() const noexcept
@@ -374,6 +471,24 @@ std::span<const uint32_t> FunctionCallInstruction::arguments() const noexcept
 uint32_t FunctionCallInstruction::argument_count() const noexcept
 {
     return static_cast<uint32_t>(arguments().size());
+}
+
+std::vector<uint32_t> FunctionCallInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
 }
 
 // ── ImageReadInstruction ─────────────────────────────────────────────
@@ -404,12 +519,48 @@ bool ImageReadInstruction::has_image_operands() const noexcept
     return false;
 }
 
+std::vector<uint32_t> ImageReadInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
+}
+
 // ── ReturnInstruction ────────────────────────────────────────────────
 
 uint32_t ReturnInstruction::value() const noexcept
 {
     std::span<const uint32_t> w = words();
     return (w.size() > 2) ? w[2] : 0u;
+}
+
+std::vector<uint32_t> ReturnInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
 }
 
 // ── BranchConditionalInstruction ─────────────────────────────────────
@@ -432,6 +583,24 @@ uint32_t BranchConditionalInstruction::false_target() const noexcept
     return (w.size() > 4) ? w[4] : 0u;
 }
 
+std::vector<uint32_t> BranchConditionalInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
+}
+
 // ── CapabilityInstruction ────────────────────────────────────────────
 
 spv::Capability CapabilityInstruction::capability() const noexcept
@@ -443,6 +612,24 @@ spv::Capability CapabilityInstruction::capability() const noexcept
     if (w.size() > 2) return static_cast<spv::Capability>(w[2]);
     if (w.size() > 1) return static_cast<spv::Capability>(w[1]);
     return spv::Capability::CapabilityMax;
+}
+
+std::vector<uint32_t> CapabilityInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
 }
 
 // ── FunctionInstruction ──────────────────────────────────────────────
@@ -457,6 +644,24 @@ uint32_t FunctionInstruction::function_type_id() const noexcept
 {
     std::span<const uint32_t> w = words();
     return (w.size() > 4) ? w[4] : 0u;
+}
+
+std::vector<uint32_t> FunctionInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
 }
 
 // ── ExtInstInstruction ───────────────────────────────────────────────
@@ -480,6 +685,24 @@ std::span<const uint32_t> ExtInstInstruction::arguments() const noexcept
     return std::span<const uint32_t>();
 }
 
+std::vector<uint32_t> ExtInstInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
+}
+
 // ── TypeVectorInstruction ────────────────────────────────────────────
 
 uint32_t TypeVectorInstruction::component_type() const noexcept
@@ -492,6 +715,24 @@ uint32_t TypeVectorInstruction::component_count() const noexcept
 {
     std::span<const uint32_t> w = words();
     return (w.size() > 4) ? w[4] : 0u;
+}
+
+std::vector<uint32_t> TypeVectorInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
 }
 
 // ── TypeMatrixInstruction ───────────────────────────────────────────
@@ -516,6 +757,24 @@ uint32_t TypeMatrixInstruction::column_count() const noexcept
     return 0u;
 }
 
+std::vector<uint32_t> TypeMatrixInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
+}
+
 // ── TypeArrayInstruction ─────────────────────────────────────────────
 
 uint32_t TypeArrayInstruction::element_type() const noexcept
@@ -530,6 +789,24 @@ uint32_t TypeArrayInstruction::size() const noexcept
     return (w.size() > 2) ? w[2] : 0u;
 }
 
+std::vector<uint32_t> TypeArrayInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
+}
+
 // ── TypePointerInstruction ───────────────────────────────────────────
 
 uint32_t TypePointerInstruction::storage_class() const noexcept
@@ -542,6 +819,24 @@ uint32_t TypePointerInstruction::type() const noexcept
 {
     std::span<const uint32_t> w = words();
     return (w.size() > 3) ? w[3] : 0u;
+}
+
+std::vector<uint32_t> TypePointerInstruction::serialize() const
+{
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    return result;
 }
 
 // ── Instruction factory ──────────────────────────────────────────────
