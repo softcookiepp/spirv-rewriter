@@ -360,7 +360,7 @@ TEST(SPIRVFunctions, TwoFunctionsValidate) {
     EXPECT_TRUE(module->validate());
 
     // Should serialize cleanly
-    auto serialized = module->serialize();
+    auto serialized = module->serialize_bytes();
     ASSERT_GT(serialized.size(), size_t(0));
 
     // Round-trip: should be loadable again
@@ -518,7 +518,7 @@ TEST(SPIRVFunctions, FunctionWithParamsValidate) {
 
     EXPECT_TRUE(module->validate());
 
-    auto serialized = module->serialize();
+    auto serialized = module->serialize_bytes();
     auto reloaded = spirv_rewriter::Module::load(std::span(serialized));
     ASSERT_NE(reloaded, nullptr);
     EXPECT_TRUE(reloaded->validate());

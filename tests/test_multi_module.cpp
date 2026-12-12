@@ -352,12 +352,12 @@ TEST(MultiModule, ValidateRoundTrip)
         ASSERT_NE(mod, nullptr) << file;
 
         // Serialize and re-load
-        const auto serialized = mod->serialize();
+        const auto serialized = mod->serialize_bytes();
         auto reloaded = spirv_rewriter::Module::load(std::span(serialized));
         ASSERT_NE(reloaded, nullptr) << "Reload failed for " << file;
 
         // Both should produce the same serialized output
-        const auto re_serialized = reloaded->serialize();
+        const auto re_serialized = reloaded->serialize_bytes();
         EXPECT_EQ(serialized, re_serialized) << file;
     }
 }

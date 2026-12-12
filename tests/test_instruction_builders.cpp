@@ -55,7 +55,7 @@ TEST(Builder, MakeTypeArray)
 
     // Insert and serialize
     mod->insert(mod->end(), std::move(arr));
-    const auto serialized = mod->serialize();
+    const auto serialized = mod->serialize_bytes();
     ASSERT_GT(serialized.size(), size_t(0));
     auto reloaded = spirv_rewriter::Module::load(std::span(serialized));
     ASSERT_NE(reloaded, nullptr);
@@ -93,7 +93,7 @@ TEST(Builder, MakeTypeBool)
     EXPECT_EQ(b->words()[2], 0u); // no type_id for OpTypeBool
 
     mod->insert(mod->end(), std::move(b));
-    const auto serialized = mod->serialize();
+    const auto serialized = mod->serialize_bytes();
     ASSERT_GT(serialized.size(), size_t(0));
 }
 
@@ -108,7 +108,7 @@ TEST(Builder, MakeTypeSampler)
     EXPECT_EQ(s->opcode(), spv::Op::OpTypeSampler);
 
     mod->insert(mod->end(), std::move(s));
-    const auto serialized = mod->serialize();
+    const auto serialized = mod->serialize_bytes();
     ASSERT_GT(serialized.size(), size_t(0));
 }
 
@@ -139,7 +139,7 @@ TEST(Builder, MakeTypeSampledImage)
     EXPECT_EQ(si->words()[2], img_id);
 
     mod->insert(mod->end(), std::move(si));
-    const auto serialized = mod->serialize();
+    const auto serialized = mod->serialize_bytes();
     ASSERT_GT(serialized.size(), size_t(0));
 }
 
@@ -172,7 +172,7 @@ TEST(Builder, MakeTypeFunction)
 
     mod->insert(mod->end(), std::move(func));
     mod->insert(mod->end(), std::move(func2));
-    const auto serialized = mod->serialize();
+    const auto serialized = mod->serialize_bytes();
     ASSERT_GT(serialized.size(), size_t(0));
 }
 
@@ -195,7 +195,7 @@ TEST(Builder, MakeTypeStruct)
     EXPECT_EQ(s->word_count(), 5u); // wc word + opcode word + 2 member types
 
     mod->insert(mod->end(), std::move(s));
-    const auto serialized = mod->serialize();
+    const auto serialized = mod->serialize_bytes();
     ASSERT_GT(serialized.size(), size_t(0));
 }
 

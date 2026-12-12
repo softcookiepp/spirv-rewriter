@@ -133,14 +133,19 @@ static bool TestPassOnGlsl(
         }
 
         // Verify the modified module can be serialized and parsed
-        auto bytes = module->serialize();
+        auto bytes = module->serialize_bytes();
         if (bytes.empty()) {
             ADD_FAILURE() << pass_name << ": serialize() returned empty";
             return false;
         }
 
+        // Save serialized binary for debugging
+        std::ofstream ser_file("/tmp/ser_" + std::string(pass_name) + ".spv", std::ios::binary);
+        ser_file.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        ser_file.close();
+
         auto reloaded = spirv_rewriter::Module::load(
-            std::span(bytes.data(), bytes.size()));
+            std::span(bytes));
         if (!reloaded) {
             ADD_FAILURE() << pass_name << ": failed to reload serialized module";
             return false;
@@ -190,7 +195,7 @@ static bool TestPassOnGlsl(
     }
 
     // Run modified shader on GPU
-    auto bytes = module->serialize();
+    auto bytes = module->serialize_bytes();
     std::vector<uint32_t> words(
         reinterpret_cast<const uint32_t*>(bytes.data()),
         reinterpret_cast<const uint32_t*>(bytes.data()) + bytes.size() / sizeof(uint32_t));
@@ -495,7 +500,7 @@ void main() {
         [](spirv_rewriter::Module& m) -> size_t {
 #ifdef SPIRV_REWRITER_DEBUG
             // Debug: dump original SPIR-V before pass
-            auto orig_bytes = m.serialize();
+            auto orig_bytes = m.serialize_bytes();
             std::string path = "/tmp/kill_dead_stores_orig.spv";
             std::ofstream f(path, std::ios::binary);
             f.write(reinterpret_cast<const char*>(orig_bytes.data()), orig_bytes.size());
@@ -654,7 +659,7 @@ void main() {
 
     spirv_rewriter::run_precise_pass(*module);
 
-    auto bytes = module->serialize();
+    auto bytes = module->serialize_bytes();
     EXPECT_FALSE(bytes.empty()) << "serialize() returned empty";
 
     // Strip Precise decorations before GPU execution
@@ -786,8 +791,14 @@ void main() {
         << wrapped_calls;
 
     // Serialize and run on GPU
-    auto bytes = module->serialize();
+    auto bytes = module->serialize_bytes();
     ASSERT_FALSE(bytes.empty()) << "serialize() returned empty";
+
+    // Save serialized binary for debugging
+    std::ofstream ser_file("/tmp/ser_wrap_instructions_sin.spv", std::ios::binary);
+    ser_file.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    ser_file.close();
+    std::cerr << "[DEBUG wrap_instructions_sin] saved serialized binary (" << bytes.size() << " bytes)" << std::endl;
 
     std::vector<uint32_t> words(
         reinterpret_cast<const uint32_t*>(bytes.data()),

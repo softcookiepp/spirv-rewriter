@@ -69,12 +69,10 @@ TEST(SPIRVModule, SerializeAndSave) {
     const auto serialized = module->serialize();
     ASSERT_GT(serialized.size(), 0u);
 
-    const uint32_t* magic =
-        reinterpret_cast<const uint32_t*>(serialized.data());
+    const uint32_t* magic = serialized.data();
     EXPECT_EQ(*magic, spirv_rewriter::Module::MagicNumber);
 
-    const uint32_t* version =
-        reinterpret_cast<const uint32_t*>(&serialized[4]);
+    const uint32_t* version = &serialized[1];
     EXPECT_EQ(*version, 0x00010500u);
 }
 
@@ -288,7 +286,7 @@ TEST(SPIRVModule, AddCapability) {
     ASSERT_NE(cap, nullptr);
     EXPECT_EQ(cap->opcode(), spv::Op::OpCapability);
 
-    const auto serialized = module->serialize();
+    const auto serialized = module->serialize_bytes();
     ASSERT_GT(serialized.size(), 0u);
 
     // Verify round-trip
@@ -569,7 +567,7 @@ TEST(SPIRVModule, ReplaceInstructionBasic) {
     EXPECT_EQ(found->opcode(), spv::Op::OpTypePointer);
 
     // Module should serialize correctly after replacement
-    auto serialized = module->serialize();
+    auto serialized = module->serialize_bytes();
     auto reloaded = spirv_rewriter::Module::load_with_verify(
         std::span(serialized.data(), serialized.size()));
     EXPECT_NE(reloaded, nullptr);

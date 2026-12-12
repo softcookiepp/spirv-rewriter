@@ -649,6 +649,64 @@ void Instruction::resize(const uint16_t new_word_count)
     word_count_ = new_word_count;
 }
 
+std::vector<uint32_t> Instruction::serialize() const
+{
+    // Start with a copy of the raw words
+    std::vector<uint32_t> result = words_;
+    if (result.empty()) {
+        return result;
+    }
+
+    // Fix word count in first word to match actual size.
+    uint32_t raw = result[0];
+    uint32_t opcode_val = raw & 0xFFFF;
+    uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
+    if (new_raw != raw) {
+        result[0] = new_raw;
+    }
+
+    // Check if IdResultType/IdResult swap is needed for this opcode.
+    // For opcodes where SPIRV-Tools reads IdResultType before IdResult
+    // (e.g. OpConstant, OpConstantComposite), the builder places
+    // words[1] = result_id, words[2] = type_id, but the parser expects
+    // words[1] = type_id, words[2] = result_id. We detect this by
+    // checking whether type_id_ differs from words[1].
+    uint32_t opcode = static_cast<uint32_t>(words()[0] & 0xFFFF);
+    bool needs_swap = false;
+
+    if (opcode == static_cast<uint32_t>(spv::Op::OpConstant) ||
+        opcode == static_cast<uint32_t>(spv::Op::OpConstantSampler) ||
+        opcode == static_cast<uint32_t>(spv::Op::OpConstantNull) ||
+        opcode == static_cast<uint32_t>(spv::Op::OpConstantTrue) ||
+        opcode == static_cast<uint32_t>(spv::Op::OpConstantFalse) ||
+        opcode == static_cast<uint32_t>(spv::Op::OpConstantComposite) ||
+        opcode == static_cast<uint32_t>(spv::Op::OpVariable)) {
+        if (2 < result.size() && result[1] != type_id_) {
+            needs_swap = true;
+        }
+    } else {
+        // Check operands for TypeId at offset 1 (general fallback).
+        for (const auto& op : operands_) {
+            if (op.type == static_cast<uint32_t>(
+                    spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID) &&
+                op.offset == 1) {
+                if (2 < result.size() && result[1] != type_id_) {
+                    needs_swap = true;
+                }
+                break;
+            }
+        }
+    }
+
+    if (needs_swap && result.size() >= 2) {
+        uint32_t tmp = result[1];
+        result[1] = result[2];
+        result[2] = tmp;
+    }
+
+    return result;
+}
+
 // ── Module ─────────────────────────────────────────────────────────────
 
 // Scan an instruction's operand words for @p id. Returns true if found.
@@ -808,6 +866,10 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
                     }
                 }
             }
+            if (parsed->result_id != 0) {
+                debug_print("PARSE_RID: result_id=%u opcode=%u num_words=%u\n",
+                    parsed->result_id, parsed->opcode, parsed->num_words);
+            }
             module->id_to_type_[parsed->result_id] =
                 is_type ? parsed->result_id : inst->type_id_;
         }
@@ -817,6 +879,14 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
                     module->instructions_.size(), parsed->opcode,
                     parsed->result_id, inst->type_id_, parsed->type_id,
                     num_words, parsed->num_operands);
+        // Debug: for OpConstant, print the type_id_to_number_type_info
+        if (parsed->opcode == 43) {
+            std::cerr << "PARSER DEBUG: OpConstant type_id=" << inst->type_id_ 
+                      << " raw_type=" << parsed->type_id 
+                      << " words[1]=" << (parsed->words ? parsed->words[1] : 0)
+                      << " words[2]=" << (parsed->words ? parsed->words[2] : 0)
+                      << std::endl;
+        }
         if (parsed->opcode == 24) {
             std::cerr << "PARSER INST[" << module->instructions_.size() << "] after callback: words[1]=" << inst->words()[1] << " words[2]=" << inst->words()[2] << " words[3]=" << inst->words()[3] << " words[4]=" << inst->words()[4] << std::endl;
         }
@@ -1088,8 +1158,11 @@ std::shared_ptr<Instruction> Module::replace(
     it = ret;
 
     // Update bound_ for the new instruction's ID.
-    if (new_id >= bound_) {
+    if (new_id + 1 > bound_) {
+        fprintf(stderr, "[WRAP] DEBUG: REPLACE updating bound from %u to %u (new_id=%u)\\n", bound_, new_id + 1, new_id);
         bound_ = new_id + 1;
+    } else if (new_id != 0) {
+        fprintf(stderr, "[WRAP] DEBUG: REPLACE skipping bound update (new_id=%u, bound_=%u)\\n", new_id, bound_);
     }
 
     // Remap all references from old_id to new_id across all instructions
@@ -1911,10 +1984,15 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
         }
     }
 
-    // Update all operand words
+    // Update all ID-type operand words (not literal operands like
+    // LiteralInteger which are raw numeric values, not references).
     for (Instruction::Operand& op : inst.operands_) {
-        if (op.offset < w.size() && w[op.offset] == old_id) {
-            w[op.offset] = new_id;
+        if (op.type == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
+            op.type == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID) ||
+            op.type == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            if (op.offset < w.size() && w[op.offset] == old_id) {
+                w[op.offset] = new_id;
+            }
         }
     }
 
@@ -2309,122 +2387,50 @@ uint32_t Module::modify_vector_width(
     return new_vector_id;
 }
 
-std::vector<uint8_t> Module::serialize() const
+std::vector<uint32_t> Module::serialize() const
 {
-    // Compute total instruction word count in a single pass.
+    // Serialize each instruction via its own serialize() method, then
+    // combine into a single uint32_t buffer: header + instruction words.
+    //
+    // Compute total word count in a single pass.
     size_t total_instruction_words = 0;
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
-        total_instruction_words += inst->words().size();
+        total_instruction_words += inst->serialize().size();
     }
 
-    // Build final binary: 5-word header + instruction words.
-    const size_t total_size =
-        (total_instruction_words + Module::HeaderSize) * sizeof(uint32_t);
-    std::vector<uint8_t> binary(total_size);
+    // Build output: 5-word header + instruction words.
+    const size_t total_words = total_instruction_words + HeaderSize;
+    std::vector<uint32_t> output(total_words);
 
-    // Write header (big-endian SPIR-V magic + metadata).
-    // Use the stored bound from the original parsed header rather than
-    // total_instruction_words, so that a serialize -> reload -> serialize
-    // round-trip produces identical output.
-    const uint32_t header[Module::HeaderSize] = {
-        MagicNumber,
-        version_,
-        generator_,
-        bound_,
-        0 // schema
-    };
-    std::memcpy(binary.data(), header, sizeof(header));
+    // Write header.
+    output[0] = MagicNumber;
+    output[1] = version_;
+    output[2] = generator_;
+    output[3] = bound_;
+    output[4] = 0; // schema
 
-    // Bulk-copy instruction words into the binary in one pass.
-    uint8_t* out = binary.data() + Module::HeaderSize * sizeof(uint32_t);
+    // Copy serialized instruction words.
+    uint32_t* out = output.data() + HeaderSize;
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
-        // Fix word count in first word to match actual words().size()
-        const size_t n = inst->words().size();
-        if (n > 0) {
-            uint32_t raw = inst->words()[0];
-            uint32_t opcode_val = raw & 0xFFFF;
-            uint32_t new_raw = (static_cast<uint32_t>(n) << 16) | opcode_val;
-            if (new_raw != raw) {
-                inst->mutable_words()[0] = new_raw;
-            }
-        }
-
-        // Ensure constant-like instructions use SPIRV-Tools canonical order:
-        // type_id at words[1], result_id at offset 2.
-        // make_instruction sets words[1]=result_id, but SPIRV-Tools expects
-        // words[1]=type_id for instructions where argnum(type)<argnum(result).
-        bool swapped = false;
-        bool needs_swap = false;
-        if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstant) ||
-            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantSampler) ||
-            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantNull) ||
-            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantTrue) ||
-            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantFalse) ||
-            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantComposite) ||
-            inst->opcode() == static_cast<uint32_t>(spv::Op::OpVariable)) {
-            // For these opcodes: check if words[1] matches the stored type_id.
-            // If words[1] != type_id, it's result_id → needs swap.
-            if (2 < inst->words().size() && inst->words()[1] != inst->type_id()) {
-                needs_swap = true;
-            }
-        } else {
-            // For other instructions, check operands for TypeId at offset 1.
-            for (const auto& op : inst->operands()) {
-                if (op.type == static_cast<uint32_t>(
-                        spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID) &&
-                    op.offset == 1) {
-                    if (2 < inst->words().size() && inst->words()[1] != inst->type_id()) {
-                        needs_swap = true;
-                    }
-                    break;
-                }
-            }
-        }
-        debug_print("[SERIALIZE] instr result_id=%u opcode=%u PRE-SWAP: words[1]=%u words[2]=%u type_id=%u needs_swap=%d\n",
-                    inst->result_id(), inst->opcode(),
-                    inst->words()[1],
-                    inst->words()[2] < inst->words().size() ? inst->words()[2] : 0,
-                    inst->type_id(), needs_swap);
-
-        if (needs_swap) {
-            uint32_t tmp = inst->words()[1];
-            inst->mutable_words()[1] = inst->words()[2];
-            inst->mutable_words()[2] = tmp;
-            swapped = true;
-        }
-
-        debug_print("[SERIALIZE] instr result_id=%u opcode=%u words[0]=%u words[1]=%u words[2]=%u\n",
-                    inst->result_id(), inst->opcode(),
-                    inst->words()[0], inst->words()[1],
-                    inst->words()[2] < inst->words().size() ? inst->words()[2] : 0);
-
-        // Debug: check word count consistency
-        if (inst->words().size() != (static_cast<uint32_t>(inst->words()[0]) >> 16)) {
-            fprintf(stderr, "DEBUG: word count mismatch! result_id=%u opcode=%u words.size()=%zu header_wc=%u\n",
-                    inst->result_id(), inst->opcode(), inst->words().size(),
-                    static_cast<uint32_t>(inst->words()[0]) >> 16);
-        }
-
-        fprintf(stderr, "DEBUG: serializing inst result_id=%u opcode=%u wc=%zu\n",
-                inst->result_id(), inst->opcode(), inst->words().size());
-
-        std::memcpy(out, inst->words().data(), inst->words().size() * sizeof(uint32_t));
-        out += inst->words().size() * sizeof(uint32_t);
-
-        // Restore
-        if (swapped) {
-            uint32_t tmp = inst->words()[1];
-            inst->mutable_words()[1] = inst->words()[2];
-            inst->mutable_words()[2] = tmp;
-        }
+        std::vector<uint32_t> serialized = inst->serialize();
+        std::memcpy(out, serialized.data(), serialized.size() * sizeof(uint32_t));
+        out += serialized.size();
     }
 
+    return output;
+}
+
+std::vector<uint8_t> Module::serialize_bytes() const
+{
+    std::vector<uint32_t> words = serialize();
+    std::vector<uint8_t> binary(words.size() * sizeof(uint32_t));
+    std::memcpy(binary.data(), words.data(), binary.size());
     return binary;
 }
 
 bool Module::save(const std::string_view path) const
 {
-    const std::vector<uint8_t> binary = serialize();
+    const std::vector<uint8_t> binary = serialize_bytes();
     std::ofstream file(std::string(path), std::ios::binary);
     if (!file.is_open()) {
         return false;
@@ -2462,7 +2468,7 @@ bool Module::validate() const noexcept
 std::string Module::validate_string() const noexcept
 {
     try {
-        const std::vector<uint8_t> binary = serialize();
+        const std::vector<uint8_t> binary = serialize_bytes();
         if (binary.size() % sizeof(uint32_t) != 0) return "binary size not word-aligned";
 
         // Copy words into a properly aligned vector
@@ -2630,7 +2636,7 @@ std::string Module::verify_integrity() const noexcept
 std::string Module::verify_round_trip() const
 {
     // Serialize the module.
-    const std::vector<uint8_t> original = serialize();
+    const std::vector<uint8_t> original = serialize_bytes();
 
     // Reload it with integrity checking.
     std::unique_ptr<Module> reloaded;
@@ -2642,7 +2648,7 @@ std::string Module::verify_round_trip() const
     }
 
     // Re-serialize and compare.
-    const std::vector<uint8_t> re_serialized = reloaded->serialize();
+    const std::vector<uint8_t> re_serialized = reloaded->serialize_bytes();
     if (original != re_serialized) {
         std::ostringstream out;
         out << "round-trip mismatch: original size="
@@ -2712,7 +2718,9 @@ uint32_t find_next_id(Module& module) noexcept
     // to find the lowest unused ID.
     for (uint32_t id = 1; id < scan_limit; ++id) {
         if (!used[id]) {
-            module.bound_ = id + 1;
+            if (id + 1 > module.bound_) {
+                module.bound_ = id + 1;
+            }
             debug_print("FIND_NEXT: found unused id=%u\n", id);
             return id;
         }
@@ -2720,7 +2728,9 @@ uint32_t find_next_id(Module& module) noexcept
 
     // No unused ID found — extend bound_
     uint32_t id = scan_limit;
-    module.bound_ = id + 1;
+    if (id + 1 > module.bound_) {
+        module.bound_ = id + 1;
+    }
     debug_print("FIND_NEXT: extending bound, new id=%u\n", id);
     return id;
 }
@@ -2855,10 +2865,12 @@ uint32_t wrap_matching_instructions(Module& module,
     if (!type_fn) {
         return 0;
     }
+    fprintf(stderr, "[WRAP] type_fn_id=%u\\n", type_fn->result_id());
     module.insert(module.end(), std::move(type_fn));
 
     // 2. OpFunction (allocate wrapper_id)
     uint32_t wrapper_id = find_next_id(module);
+    fprintf(stderr, "[WRAP] wrapper_id=%u\n", wrapper_id);
     std::unique_ptr<Instruction> func =
         make_function(module, sig.return_type_id, wrapper_id, 0);
     if (!func) {
@@ -2875,6 +2887,7 @@ uint32_t wrap_matching_instructions(Module& module,
             return 0;
         }
         param_ids.push_back(param->result_id());
+        fprintf(stderr, "[WRAP] param_id=%u\n", param->result_id());
         module.insert(module.end(), std::move(param));
     }
 
@@ -2903,6 +2916,7 @@ uint32_t wrap_matching_instructions(Module& module,
 
     // Assign a fresh result_id to the clone to avoid duplicates.
     uint32_t clone_id = find_next_id(module);
+    fprintf(stderr, "[WRAP] clone_id=%u\n", clone_id);
     clone->set_result_id(clone_id);
     for (auto& op : clone->operands()) {
         if (op.type == static_cast<uint32_t>(
@@ -2920,12 +2934,14 @@ uint32_t wrap_matching_instructions(Module& module,
     if (!ret_val) {
         return 0;
     }
+    fprintf(stderr, "[WRAP] ret_val_id=%u\n", ret_val->result_id());
     module.insert(module.end(), std::move(ret_val));
 
     std::unique_ptr<Instruction> ret = make_return(module);
     if (!ret) {
         return 0;
     }
+    fprintf(stderr, "[WRAP] ret_id=%u\n", ret->result_id());
     module.insert(module.end(), std::move(ret));
 
     std::unique_ptr<Instruction> func_end =
@@ -2933,7 +2949,260 @@ uint32_t wrap_matching_instructions(Module& module,
     if (!func_end) {
         return 0;
     }
+    fprintf(stderr, "[WRAP] func_end_id=%u\n", func_end->result_id());
     module.insert(module.end(), std::move(func_end));
+
+    // Ensure bound reflects all wrapper body IDs before replacement loop.
+    // This prevents find_next_id() from returning IDs already used by
+    // the wrapper body (clone, ret_val) or by the original module.
+    find_next_id(module);
+
+    // Remap duplicate IDs: collect all IDs that appear as result_id or
+    // as any ID-typed operand in any instruction, find duplicates among
+    // them, and remap to unique values.
+    {
+        fprintf(stderr, "[WRAP] DEBUG: bound before remap=%u\\n", module.bound());
+        // DEBUG: count all_ids
+        {
+            int count = 0;
+            for (const auto& inst : module.instructions()) {
+                if (inst->result_id() != 0) count++;
+                for (const auto& op : inst->operands()) count++;
+            }
+            fprintf(stderr, "[WRAP] DEBUG: total IDs collected (approx)=%d\n", count);
+        }
+        // Collect all IDs from result_id and ID-typed operands
+        std::vector<uint32_t> all_ids;
+        for (const auto& inst : module.instructions()) {
+            if (inst->result_id() != 0) {
+                all_ids.push_back(inst->result_id());
+            }
+            for (const auto& op : inst->operands()) {
+                if (op.type == static_cast<uint32_t>(
+                        spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
+                    op.type == static_cast<uint32_t>(
+                        spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID) ||
+                    op.type == static_cast<uint32_t>(
+                        spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+                    if (op.offset < inst->words().size()) {
+                        uint32_t val = inst->words()[op.offset];
+                        if (val != 0) {
+                            all_ids.push_back(val);
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Find duplicates
+        std::unordered_map<uint32_t, uint32_t> id_to_first;
+        std::unordered_map<uint32_t, uint32_t> id_remap;
+        for (uint32_t id : all_ids) {
+            if (id == 8) {
+                fprintf(stderr, "[WRAP] DEBUG: found id=8 (count=%zu)\n", id_to_first.size() + 1);
+            }
+            if (id_to_first.count(id)) {
+                if (id_remap.count(id) == 0) {
+                    id_remap[id] = find_next_id(module);
+                }
+            } else {
+                id_to_first[id] = id;
+            }
+        }
+        fprintf(stderr, "[WRAP] DEBUG: id_remap size=%zu\\n", id_remap.size());
+        for (auto& kv : id_remap) {
+            fprintf(stderr, "[WRAP] DEBUG: id_remap[%u] -> %u\\n", kv.first, kv.second);
+        }
+
+        // Apply remap: update result_id and all ID-typed operands
+        for (auto& inst : module.instructions()) {
+            uint32_t rid = inst->result_id();
+            if (rid == 8) {
+                fprintf(stderr, "[WRAP] DEBUG: found inst opcode=%u rid=%u words[1]=%u words[2]=%u\\n",
+                    inst->opcode(), rid, inst->words()[1], inst->words()[2]);
+            }
+            if (rid == 8 && id_remap.count(rid)) {
+                fprintf(stderr, "[WRAP] DEBUG: remapping result_id 8 -> %u, opcode=%u, words[1]=%u, words[2]=%u\\n",
+                    id_remap[rid], inst->opcode(), inst->words()[1], inst->words()[2]);
+            }
+            if (rid != 0 && id_remap.count(rid)) {
+                // Directly update the word at the RESULT_ID operand offset
+                std::span<uint32_t> w = inst->mutable_words();
+                bool updated = false;
+                for (const auto& op : inst->operands()) {
+                    if (op.type == static_cast<uint32_t>(
+                            spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID) &&
+                        op.offset < w.size()) {
+                        w[op.offset] = id_remap[rid];
+                        inst->set_result_id(id_remap[rid]);
+                        updated = true;
+                        break;
+                    }
+                }
+                // If no RESULT_ID operand found, update word[2] (standard result_id
+                // position for most SPIR-V instructions with result_id)
+                if (!updated && w.size() >= 3 && inst->result_id() != 0) {
+                    uint32_t rid = inst->result_id();
+                    if (id_remap.count(rid)) {
+                        w[2] = id_remap[rid];
+                        inst->set_result_id(id_remap[rid]);
+                    }
+                } else if (w.size() >= 3 && inst->result_id() == 0) {
+                    // Instruction has result_id=0 (either no RESULT_ID operand was
+                    // found, or the RESULT_ID operand value was 0) — assign a new ID
+                    uint32_t new_id = find_next_id(module);
+                    w[2] = new_id;
+                    inst->set_result_id(new_id);
+                    fprintf(stderr, "[WRAP] DEBUG: assigned new result_id=%u to opcode=%u\\n", new_id, inst->opcode());
+                }
+            }
+            for (auto& op : inst->operands()) {
+                if (op.type == static_cast<uint32_t>(
+                        spv_operand_type_t::SPV_OPERAND_TYPE_ID) ||
+                    op.type == static_cast<uint32_t>(
+                        spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID) ||
+                    op.type == static_cast<uint32_t>(
+                        spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+                    // Skip MemoryModel's MemoryModel operand (literal integer, not an ID)
+                    if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpMemoryModel)) {
+                        fprintf(stderr, "[WRAP] DEBUG: MemoryModel operands: op.offset=%u op.type=%u word[%u]=%u\\n",
+                            op.offset, op.type, op.offset, inst->words()[op.offset]);
+                    }
+                    if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpMemoryModel) && op.offset == 2) continue;
+                    if (op.offset < inst->words().size()) {
+                        uint32_t val = inst->words()[op.offset];
+                        if (val == 8) {
+                            fprintf(stderr, "[WRAP] DEBUG: operand type=%u offset=%u val=%u opcode=%u\\n",
+                                op.type, op.offset, val, inst->opcode());
+                        }
+                        if (id_remap.count(val)) {
+                            fprintf(stderr, "[WRAP] DEBUG: remapping operand %u -> %u in inst opcode=%u\\n",
+                                val, id_remap[val], inst->opcode());
+                            inst->words()[op.offset] = id_remap[val];
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Second pass: scan all words of all instructions and remap any remaining
+    // duplicate IDs. This catches IDs that aren't in the Instruction's operand
+    // list (e.g. OpDecorate Target which SPIRV-Tools may not expose as an
+    // ID-typed operand).
+    {
+        std::unordered_map<uint32_t, uint32_t> second_remap;
+        std::unordered_set<uint32_t> second_seen;
+        for (auto& inst : module.instructions()) {
+            for (size_t w = 0; w < inst->words().size(); ++w) {
+                uint32_t val = inst->words()[w];
+                // Fix: ensure result_id (word[2]) is never 0
+                if (w == 2 && val == 0) {
+                    uint32_t new_id = find_next_id(module);
+                    inst->words()[w] = new_id;
+                    inst->set_result_id(new_id);
+                    fprintf(stderr, "[WRAP] DEBUG: second pass fixed result_id=0 to %u in opcode=%u\\n", new_id, static_cast<unsigned>(inst->opcode()));
+                    val = new_id;  // update val for subsequent checks
+                }
+                if (val == 0) continue;
+                if (w == 0) continue; // skip word_count+opcode
+                if (w == 1) continue; // skip result_type (already handled)
+                // Skip known non-ID operand positions
+                uint16_t opc = static_cast<uint16_t>(inst->opcode());
+                if (opc == static_cast<uint16_t>(spv::Op::OpMemoryModel) && w >= 2 && w <= 3) {
+                    fprintf(stderr, "[WRAP] DEBUG: second pass skip memory_model word[%zu]=%u\\n", w, val);
+                    continue;
+                }
+                if (opc == static_cast<uint16_t>(spv::Op::OpSource) && w == 2) continue; // SourceLanguage
+                if (opc == static_cast<uint16_t>(spv::Op::OpSourceContinued) && w == 2) continue; // partial source
+                if (opc == static_cast<uint16_t>(spv::Op::OpMemberDecorate) && w == 3) continue; // Decoration
+                if (opc == static_cast<uint16_t>(spv::Op::OpDecorate) && w == 3) continue; // Decoration
+                if (opc == static_cast<uint16_t>(spv::Op::OpConstantTrue) ||
+                    opc == static_cast<uint16_t>(spv::Op::OpConstantFalse)) continue; // no value word
+                if (opc == static_cast<uint16_t>(spv::Op::OpLabel)) continue; // no operands
+                if (opc == static_cast<uint16_t>(spv::Op::OpBranch) ||
+                    opc == static_cast<uint16_t>(spv::Op::OpBranchConditional) ||
+                    opc == static_cast<uint16_t>(spv::Op::OpSelectionMerge) ||
+                    opc == static_cast<uint16_t>(spv::Op::OpLoopMerge)) continue;
+                if (opc == static_cast<uint16_t>(spv::Op::OpMemoryModel)) {
+                    fprintf(stderr, "[WRAP] DEBUG: second pass processing memory_model word[%zu]=%u\\n", w, val);
+                    if (second_remap.count(val)) {
+                        fprintf(stderr, "[WRAP] DEBUG: memory_model word[%zu] remapped %u -> %u\\n", w, val, second_remap[val]);
+                    }
+                }
+                if (second_seen.count(val)) {
+                    if (second_remap.count(val) == 0) {
+                        second_remap[val] = find_next_id(module);
+                    }
+                } else {
+                    second_seen.insert(val);
+                }
+            }
+        }
+        for (auto& inst : module.instructions()) {
+            for (size_t w = 2; w < inst->words().size(); ++w) {
+                // Skip memory model operands
+                if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpMemoryModel) && w >= 2 && w <= 3) continue;
+                if (second_remap.count(inst->words()[w])) {
+                    inst->words()[w] = second_remap[inst->words()[w]];
+                }
+            }
+        }
+        // Post-process: trim trailing zero ID operands from instructions
+        // that the GPU driver rejects (binary.cpp:529 rejects Id=0).
+        for (auto& inst : module.instructions()) {
+            if (auto load = spirv_rewriter::as<spirv_rewriter::LoadInstruction>(inst)) {
+                load->trim_trailing_zeros();
+            }
+            if (auto store = spirv_rewriter::as<spirv_rewriter::StoreInstruction>(inst)) {
+                store->trim_trailing_zeros();
+            }
+            // Fix type instructions where type_id==0: set it to result_id
+            // so the GPU driver's parser doesn't reject the Type Id operand.
+            static constexpr std::array<spv::Op, 11> type_opcode_values = {{
+                spv::Op::OpTypeVoid,
+                spv::Op::OpTypeInt,
+                spv::Op::OpTypeFloat,
+                spv::Op::OpTypeBool,
+                spv::Op::OpTypeVector,
+                spv::Op::OpTypeMatrix,
+                spv::Op::OpTypeArray,
+                spv::Op::OpTypeFunction,
+                spv::Op::OpTypePointer,
+                spv::Op::OpTypeStruct,
+                spv::Op::OpTypeImage,
+            }};
+            spv::Op opc = static_cast<spv::Op>(inst->opcode());
+            auto it2 = std::lower_bound(
+                type_opcode_values.begin(), type_opcode_values.end(),
+                opc, [](spv::Op lhs, spv::Op rhs) noexcept { return lhs < rhs; });
+            if (it2 != type_opcode_values.end() && *it2 == opc) {
+                // Type instruction: ensure type_id != 0 by mirroring result_id.
+                // If result_id is also 0, assign a fresh ID first.
+                if (inst->result_id() == 0) {
+                    uint32_t new_id = find_next_id(module);
+                    std::span<uint32_t> w = inst->mutable_words();
+                    if (w.size() >= 3) {
+                        w[2] = new_id;
+                    }
+                    inst->set_result_id(new_id);
+                }
+                if (inst->words().size() >= 2 && inst->words()[1] == 0 &&
+                    inst->result_id() != 0) {
+                    inst->mutable_words()[1] = inst->result_id();
+                    const uint32_t opcode_raw = static_cast<uint32_t>(inst->words()[0] & 0xFFFF);
+                    inst->words()[0] = (static_cast<uint32_t>(inst->words().size()) << 16) | opcode_raw;
+                }
+                // Also ensure the cached type_id_ field matches result_id,
+                // regardless of what words()[1] contains.  This covers
+                // instructions whose type_id comes from a non-zero operand
+                // position that the GPU driver still validates.
+                if (inst->type_id() != inst->result_id() && inst->result_id() != 0) {
+                    inst->set_type_id(inst->result_id());
+                }
+            }
+        }
+    }
 
     // Replace each matching instruction with OpFunctionCall.
     for (std::shared_ptr<Instruction>& match : matches) {
@@ -2950,8 +3219,10 @@ uint32_t wrap_matching_instructions(Module& module,
         if (!call) {
             return 0;
         }
-        // Preserve the original instruction's result ID.
-        call->set_result_id(match->result_id());
+        // Capture the result_id that make_function_call already assigned
+        // (via find_next_id).  Use this ID for the replacement call and
+        // remap all references from the original match's result_id to it.
+        uint32_t call_id = call->result_id();
         call->set_type_id(sig.return_type_id);
 
         // Find iterator to the exact instruction being replaced.
@@ -2964,10 +3235,123 @@ uint32_t wrap_matching_instructions(Module& module,
             continue;  // Already replaced.
         }
 
-        module.replace(it, std::move(call),
-                       match->result_id(), match->result_id());
+        module.replace(it, std::move(call), match->result_id(), call_id);
     }
 
+    // Re-apply type_id fix after the replacement loop — remap_id_references
+    // may have changed type_id_ on instructions that were processed during
+    // replacement (e.g. the clone's type_id gets set to old_type_id).
+    {
+        static constexpr std::array<spv::Op, 11> type_opcode_values = {{
+            spv::Op::OpTypeVoid,
+            spv::Op::OpTypeInt,
+            spv::Op::OpTypeFloat,
+            spv::Op::OpTypeBool,
+            spv::Op::OpTypeVector,
+            spv::Op::OpTypeMatrix,
+            spv::Op::OpTypeArray,
+            spv::Op::OpTypeFunction,
+            spv::Op::OpTypePointer,
+            spv::Op::OpTypeStruct,
+            spv::Op::OpTypeImage,
+        }};
+        for (auto& inst : module.instructions()) {
+            spv::Op opc = static_cast<spv::Op>(inst->opcode());
+            auto it2 = std::lower_bound(
+                type_opcode_values.begin(), type_opcode_values.end(),
+                opc, [](spv::Op lhs, spv::Op rhs) noexcept { return lhs < rhs; });
+            if (it2 != type_opcode_values.end() && *it2 == opc) {
+                if (inst->result_id() == 0) {
+                    uint32_t new_id = find_next_id(module);
+                    std::span<uint32_t> w = inst->mutable_words();
+                    if (w.size() >= 3) {
+                        w[2] = new_id;
+                    }
+                    inst->set_result_id(new_id);
+                }
+                // Ensure type_id_ always mirrors result_id for type instructions.
+                if (inst->type_id() != inst->result_id() && inst->result_id() != 0) {
+                    inst->set_type_id(inst->result_id());
+                }
+                // Also fix raw words[1] in case it fell out of sync.
+                if (inst->words().size() >= 2 && inst->words()[1] != inst->result_id()) {
+                    inst->mutable_words()[1] = inst->result_id();
+                    const uint32_t opcode_raw = static_cast<uint32_t>(inst->words()[0] & 0xFFFF);
+                    inst->words()[0] = (static_cast<uint32_t>(inst->words().size()) << 16) | opcode_raw;
+                }
+            }
+        }
+    }
+
+    // Fix up stale type_id references: the replacement loop may have replaced
+    // the original ExtInst (which served as a "type" via result_id=type_id)
+    // with a FunctionCall.  Any instruction whose type_id points to a non-type
+    // instruction should be updated to point to the wrapper type instead.
+    // Additionally, the wrapper type's result_id may have been remapped by the
+    // second pass — we need to update type_id values that point to the OLD
+    // wrapper type ID to the NEW wrapper type ID.
+    // wrapper_id is the wrapper function's result_id, and the wrapper type
+    // also has result_id == wrapper_id (set in make_type_function).
+    // The wrapper type is an OpTypeFunction (opcode 254).
+    {
+        static constexpr std::array<spv::Op, 11> type_opcode_values = {{
+            spv::Op::OpTypeVoid,
+            spv::Op::OpTypeInt,
+            spv::Op::OpTypeFloat,
+            spv::Op::OpTypeBool,
+            spv::Op::OpTypeVector,
+            spv::Op::OpTypeMatrix,
+            spv::Op::OpTypeArray,
+            spv::Op::OpTypeFunction,
+            spv::Op::OpTypePointer,
+            spv::Op::OpTypeStruct,
+            spv::Op::OpTypeImage,
+        }};
+
+        uint32_t wrapper_type_old_id = wrapper_id;  // wrapper type's original ID
+        std::vector<std::unique_ptr<Instruction>>& instrs = module.instructions();
+
+        // Find the wrapper type instruction. The wrapper type is an
+        // OpTypeFunction (opcode 254) that was created with result_id == wrapper_id.
+        // After remapping, its result_id may have changed, so find it by opcode.
+        uint32_t wrapper_type_new_id = 0;
+        for (auto& inst : instrs) {
+            if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpTypeFunction)) {
+                wrapper_type_new_id = inst->result_id();
+                break;
+            }
+        }
+
+        // Fix up ALL instructions whose type_id is stale (either 0 or pointing
+        // to a non-type instruction or pointing to the old wrapper type ID
+        // that was remapped).
+        for (auto& inst : instrs) {
+            // Check if type_id points to a valid type instruction
+            bool is_valid = false;
+            if (inst->type_id() != 0) {
+                for (auto& other : instrs) {
+                    if (other->result_id() == inst->type_id()) {
+                        spv::Op other_op = static_cast<spv::Op>(other->opcode());
+                        auto it3 = std::lower_bound(
+                            type_opcode_values.begin(), type_opcode_values.end(),
+                            other_op,
+                            [](spv::Op lhs, spv::Op rhs) noexcept { return lhs < rhs; });
+                        if (it3 != type_opcode_values.end() && *it3 == other_op) {
+                            is_valid = true;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            // If type_id is 0 or points to a non-type instruction, update to wrapper type
+            if (!is_valid && wrapper_type_new_id != 0) {
+                inst->set_type_id(wrapper_type_new_id);
+            }
+        }
+    }
+
+    fprintf(stderr, "[WRAP] DEBUG: bound after wrap=%u\\n", module.bound());
     return wrapper_id;
 }
 
@@ -3895,23 +4279,31 @@ size_t Module::fold_constants() noexcept
             if (new_const) {
                 debug_print("FOLD_NEW: old_rid=%u new_rid=%u opcode=%u\n",
                     cand.old_rid, new_rid, new_const->opcode());
+                debug_print("FOLD_NEW_DEBUG: before set_result_id, words[1]=%u words[2]=%u\n",
+                    new_const->words()[1], new_const->words().size() > 2 ? new_const->words()[2] : 0);
                 new_const->set_result_id(new_rid);
                 new_const->set_type_id(cand.type_id);
+                debug_print("FOLD_NEW_DEBUG: after set_type_id, words[1]=%u words[2]=%u type_id_=%u\n",
+                    new_const->words()[1], new_const->words().size() > 2 ? new_const->words()[2] : 0, new_const->type_id());
                 new_const->mutable_words()[1] = new_rid;
                 // Set type_id in words for instructions that have it
                 if (new_const->word_count() >= 3) {
                     new_const->mutable_words()[2] = cand.type_id;
                 }
+                debug_print("FOLD_NEW_DEBUG: after setting words, words[1]=%u words[2]=%u\n",
+                    new_const->words()[1], new_const->words().size() > 2 ? new_const->words()[2] : 0);
                 // Preserve the original instruction's word count so the
                 // GPU runtime's parser (which uses SPIRV-Tools) sees the
                 // expected operand count for this instruction slot.
-                // Only shrink (don't grow) to avoid padding with zeros that
-                // would be parsed as invalid IDs.
-                uint32_t orig_wc = cand.it->get()->word_count();
-                if (orig_wc < new_const->word_count()) {
+                // Read word count from the header word (words[0] >> 16), not
+                // the cached word_count_ member which may differ after
+                // manual word manipulation (e.g. test's Instruction(6)
+                // with header wc=5).
+                uint32_t orig_wc = static_cast<uint32_t>(cand.it->get()->words()[0]) >> 16;
+                if (orig_wc != new_const->word_count()) {
                     new_const->resize(orig_wc);
                 }
-                bound_ = new_rid + 2;
+                bound_ = std::max(bound_, new_rid + 2);
                 replacements.emplace_back(cand.it,
                     std::shared_ptr<Instruction>(new_const.release(),
                         [](Instruction*) {}), cand.old_rid);
@@ -3953,6 +4345,15 @@ size_t Module::fold_constants() noexcept
             changed = true;
             constant_ids.insert(new_id);
             constant_map[new_id] = constant_value_words(*new_it->get());
+        }
+    }
+
+    // After the while loop, scan all instructions to ensure bound_ covers
+    // all result IDs (find_next_id can reset bound_ to a lower value).
+    for (const auto& inst : instructions_) {
+        uint32_t rid = inst->result_id();
+        if (rid >= bound_) {
+            bound_ = rid + 1;
         }
     }
 

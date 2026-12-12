@@ -70,7 +70,7 @@ TEST(TypeRemapping, ReplaceTypeScalar)
     EXPECT_EQ(updated_int->words()[2], 64u);
 
     // Round-trip
-    auto serialized = mod->serialize();
+    auto serialized = mod->serialize_bytes();
     auto reloaded = spirv_rewriter::Module::load(std::span(serialized));
     ASSERT_NE(reloaded, nullptr);
 }
@@ -109,7 +109,7 @@ TEST(TypeRemapping, ReplaceTypePointer)
     EXPECT_EQ(ptr_type->words()[2], float_id);
 
     // Round-trip
-    auto serialized = mod->serialize();
+    auto serialized = mod->serialize_bytes();
     auto reloaded = spirv_rewriter::Module::load(std::span(serialized));
     ASSERT_NE(reloaded, nullptr);
 }
@@ -138,7 +138,7 @@ TEST(TypeRemapping, RemapTypeParameters)
     EXPECT_EQ(updated->words()[2], 64u);
 
     // Round-trip
-    auto serialized = mod->serialize();
+    auto serialized = mod->serialize_bytes();
     auto reloaded = spirv_rewriter::Module::load(std::span(serialized));
     ASSERT_NE(reloaded, nullptr);
 }
@@ -193,11 +193,11 @@ TEST(TypeRemapping, RoundTripConsistency)
 
         if (!ok) continue;
 
-        auto serialized = mod->serialize();
+        auto serialized = mod->serialize_bytes();
         auto reloaded = spirv_rewriter::Module::load(std::span(serialized));
         ASSERT_NE(reloaded, nullptr) << "Reload failed for " << file;
 
-        auto re_serialized = reloaded->serialize();
+        auto re_serialized = reloaded->serialize_bytes();
         EXPECT_EQ(serialized, re_serialized) << "Round-trip failed for " << file;
     }
 }

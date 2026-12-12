@@ -147,6 +147,16 @@ public:
     /// Mutable reference to the underlying words for in-place edits.
     std::vector<uint32_t>& words();
 
+    /// Serialize this instruction to raw SPIR-V words (uint32_t).
+    ///
+    /// Returns a vector of uint32_t words with the word count in words[0]
+    /// corrected to match the actual vector size, and type_id/result_id
+    /// swapped for opcodes where SPIRV-Tools reads IdResultType before
+    /// IdResult (OpConstant, OpConstantComposite, etc.).
+    ///
+    /// Subclasses can override for opcode-specific serialization logic.
+    virtual std::vector<uint32_t> serialize() const;
+
     /// Opcode of this instruction (settable).
     uint32_t& opcode();
     void set_opcode(uint32_t opcode) noexcept;
@@ -809,13 +819,29 @@ public:
      */
     void clear();
 
-    // ── Emission ─────────────────────────────────────────────────
+    // ── Emission ─────────────────────────────────────────────────\
 
     /**
-     * @brief Serialize the module to a SPIR-V binary.
-     * @return Raw SPIR-V binary data.
+     * @brief Serialize the module to raw SPIR-V words (uint32_t).
+     *
+     * Delegates to each instruction's serialize() method which handles
+     * opcode-specific serialization (word count fix, type/result swap).
+     * Returns a std::vector<uint32_t> containing: 5-word header + all
+     * serialized instruction words.
+     *
+     * @return Raw SPIR-V words as uint32_t.
      */
-    std::vector<uint8_t> serialize() const;
+    std::vector<uint32_t> serialize() const;
+
+    /**
+     * @brief Serialize the module to raw SPIR-V bytes (uint8_t).
+     *
+     * Converts the uint32_t word output of serialize() to a byte vector
+     * via memcpy. This is the format used by save() and round-trip checks.
+     *
+     * @return Raw SPIR-V binary data as uint8_t.
+     */
+    std::vector<uint8_t> serialize_bytes() const;
 
     /**
      * @brief Save the module to a file.

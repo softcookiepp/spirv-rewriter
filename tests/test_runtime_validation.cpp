@@ -167,7 +167,7 @@ TEST(RuntimeValidation, CompareOriginalAndDecomposed)
     uint32_t main_func_id = funcs[0].id;
 
     // Serialize original
-    auto original_spv = module->serialize();
+    auto original_spv = module->serialize_bytes();
     ASSERT_GT(original_spv.size(), size_t(0));
 
     // Provide a buffer for the test shader's StorageBuffer binding
@@ -340,11 +340,11 @@ void main() {
     EXPECT_EQ(found->opcode(), spv::Op::OpVariable);
 
     // Step 7: Serialize, verify structurally, and execute on GPU
-    auto modified_spv_words = module->serialize();
+    auto modified_spv_words = module->serialize_bytes();
     ASSERT_GT(modified_spv_words.size(), size_t(0));
 
     auto reloaded = spirv_rewriter::Module::load_with_verify(
-        std::span(modified_spv_words.data(), modified_spv_words.size()));
+        std::span(modified_spv_words));
     ASSERT_NE(reloaded, nullptr)
         << "Modified module failed load_with_verify";
 
@@ -418,7 +418,7 @@ void main() {
         std::span(reinterpret_cast<const uint8_t*>(spv.data()),
                   spv.size() * sizeof(uint32_t)));
     ASSERT_NE(module, nullptr);
-    auto original_spv = module->serialize();
+    auto original_spv = module->serialize_bytes();
 
     // Find and replace the second OpVariable (binding 1 — buffer B)
     auto vars = module->find_all(spv::Op::OpVariable);
@@ -481,14 +481,14 @@ void main() {
     EXPECT_EQ(module->find_by_id(old_id), nullptr);
 
     // Serialize and verify
-    auto modified = module->serialize();
+    auto modified = module->serialize_bytes();
     std::cerr << "Modified binary size: " << modified.size() << " bytes ("
               << modified.size() / 4 << " words)" << std::endl;
 
     // Compare: run ORIGINAL shader first to verify GPU works
     // Re-load original to get back the unmodified module
     auto original_module = spirv_rewriter::Module::load_with_verify(
-        std::span(original_spv.data(), original_spv.size()));
+        std::span(original_spv));
     ASSERT_NE(original_module, nullptr) << "Original module failed load";
 
     // Run ORIGINAL on GPU first

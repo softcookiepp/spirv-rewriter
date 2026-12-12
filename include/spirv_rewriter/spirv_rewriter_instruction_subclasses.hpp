@@ -146,6 +146,10 @@ public:
 
     /// Whether this load has memory semantics (volatile).
     bool is_volatile() const noexcept;
+
+    /// Trim trailing optional operands that are zero (GPU driver rejects
+    /// ID=0).  Mutates words_ in place.
+    void trim_trailing_zeros() noexcept;
 };
 
 // ── StoreInstruction (OpStore) ───────────────────────────────────────
@@ -172,6 +176,9 @@ public:
 
     /// Whether this store has memory semantics (volatile).
     bool is_volatile() const noexcept;
+
+    /// Trim trailing zero ID operands (GPU driver rejects Id=0).
+    void trim_trailing_zeros() noexcept;
 };
 
 // ── DecorateInstruction (OpDecorate) ────────────────────────────────

@@ -551,7 +551,7 @@ TEST(CoreModule, RoundTripAfterBoundChange) {
 
     // Change the bound, verify it serializes correctly.
     module->set_bound(200u);
-    auto serialized = module->serialize();
+    auto serialized = module->serialize_bytes();
     ASSERT_GT(serialized.size(), size_t(0));
 
     auto reloaded = spirv_rewriter::Module::load(std::span(serialized));

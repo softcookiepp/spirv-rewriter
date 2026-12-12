@@ -259,6 +259,34 @@ bool LoadInstruction::is_volatile() const noexcept
     return false;
 }
 
+void LoadInstruction::trim_trailing_zeros() noexcept
+{
+    // Trim from the underlying vector, then update the span's view.
+    std::vector<uint32_t>& vec = words();
+    static constexpr uint32_t kIdMemorySemantics = 13; // IdMemorySemantics
+    static constexpr uint32_t kOptionalId = 31;        // OptionalId
+    while (vec.size() > 4) {
+        size_t idx = vec.size() - 1;
+        bool is_id_type = false;
+        for (const auto& op : operands()) {
+            if (op.offset == idx &&
+                (op.type == kIdMemorySemantics || op.type == kOptionalId)) {
+                is_id_type = true;
+                break;
+            }
+        }
+        if (is_id_type && vec[idx] == 0) {
+            vec.pop_back();
+        } else {
+            break;
+        }
+    }
+    // Update word count in words[0]
+    const uint32_t opcode = static_cast<uint32_t>(words()[0] & 0xFFFF);
+    words()[0] = (static_cast<uint32_t>(words().size()) << 16) | opcode;
+    word_count_ = static_cast<uint16_t>(words().size());
+}
+
 // ── StoreInstruction ─────────────────────────────────────────────────
 
 uint32_t StoreInstruction::pointer() const noexcept
@@ -279,6 +307,32 @@ bool StoreInstruction::is_volatile() const noexcept
         if (op.type == 13u) return true;
     }
     return false;
+}
+
+void StoreInstruction::trim_trailing_zeros() noexcept
+{
+    std::vector<uint32_t>& vec = words();
+    static constexpr uint32_t kIdMemorySemantics = 13;
+    static constexpr uint32_t kOptionalId = 31;
+    while (vec.size() > 4) {
+        size_t idx = vec.size() - 1;
+        bool is_id_type = false;
+        for (const auto& op : operands()) {
+            if (op.offset == idx &&
+                (op.type == kIdMemorySemantics || op.type == kOptionalId)) {
+                is_id_type = true;
+                break;
+            }
+        }
+        if (is_id_type && vec[idx] == 0) {
+            vec.pop_back();
+        } else {
+            break;
+        }
+    }
+    const uint32_t opcode = static_cast<uint32_t>(words()[0] & 0xFFFF);
+    words()[0] = (static_cast<uint32_t>(words().size()) << 16) | opcode;
+    word_count_ = static_cast<uint16_t>(words().size());
 }
 
 // ── DecorateInstruction ──────────────────────────────────────────────

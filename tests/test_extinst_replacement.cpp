@@ -176,12 +176,10 @@ TEST(ExtInstReplacement, SinToAtan)
         << "Modified module validation error: " << sine_module->validate_string();
 
     // 6. Verify round-trip: serialize and reload.
-    auto serialized = sine_module->serialize();
+    auto serialized = sine_module->serialize_bytes();
     ASSERT_FALSE(serialized.empty()) << "serialize() returned empty";
     auto reloaded = spirv_rewriter::Module::load(
-        std::span(
-            reinterpret_cast<const uint8_t*>(serialized.data()),
-            serialized.size()));
+        std::span(serialized));
     ASSERT_TRUE(reloaded != nullptr) << "Failed to reload serialized module";
     EXPECT_TRUE(reloaded->validate())
         << "Reloaded module validation error: " << reloaded->validate_string();
@@ -328,7 +326,7 @@ TEST(ExtInstReplacement, AtanToSin)
     EXPECT_TRUE(atan_module->validate())
         << "Modified module validation error: " << atan_module->validate_string();
 
-    auto serialized = atan_module->serialize();
+    auto serialized = atan_module->serialize_bytes();
     ASSERT_FALSE(serialized.empty());
 
     // GPU comparison: run replaced shader vs original sine shader.
@@ -501,12 +499,10 @@ TEST(ExtInstReplacement, ReplaceAllSinToAtan)
         << "Expected " << original_count << " Atan instructions";
 
     // Round-trip through serialize/load.
-    auto serialized = sine_module->serialize();
+    auto serialized = sine_module->serialize_bytes();
     ASSERT_FALSE(serialized.empty());
     auto reloaded = spirv_rewriter::Module::load(
-        std::span(
-            reinterpret_cast<const uint8_t*>(serialized.data()),
-            serialized.size()));
+        std::span(serialized));
     ASSERT_TRUE(reloaded != nullptr);
     EXPECT_TRUE(reloaded->validate())
         << "Reloaded module validation error: " << reloaded->validate_string();
@@ -1277,7 +1273,7 @@ TEST(ExtInstReplacement, ModifyVectorWidth)
     }
 
     // Verify round-trip
-    auto serialized = module->serialize();
+    auto serialized = module->serialize_bytes();
     ASSERT_FALSE(serialized.empty());
 
     auto loaded = spirv_rewriter::Module::load_with_verify(serialized);
@@ -1410,14 +1406,12 @@ TEST(ExtInstReplacement, FoldCompositeConstants)
         << "Expected at least 1 folded constant composite";
 
     // Verify round-trip serialization works
-    auto serialized = module->serialize();
+    auto serialized = module->serialize_bytes();
     ASSERT_FALSE(serialized.empty())
         << "Serialized module should not be empty after composite folding";
 
     auto loaded = spirv_rewriter::Module::load(
-        std::span(
-            reinterpret_cast<const uint8_t*>(serialized.data()),
-            serialized.size()));
+        std::span(serialized));
     ASSERT_TRUE(loaded != nullptr)
         << "Deserialized module should not be null";
 
