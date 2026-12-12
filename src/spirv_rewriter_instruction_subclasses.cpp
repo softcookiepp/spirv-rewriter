@@ -488,6 +488,14 @@ std::vector<uint32_t> FunctionCallInstruction::serialize() const
         result[0] = new_raw;
     }
 
+    // OpFunctionCall spec: [wc+Op, result_type, result_id, function_id, ...]
+    // Builder sets result_id first, so swap if result[1] != type_id_.
+    if (result.size() > 2 && result[1] != type_id_) {
+        uint32_t tmp = result[1];
+        result[1] = result[2];
+        result[2] = tmp;
+    }
+
     return result;
 }
 
@@ -534,6 +542,14 @@ std::vector<uint32_t> ImageReadInstruction::serialize() const
         result[0] = new_raw;
     }
 
+    // OpImageRead spec: [wc+Op, result_type, result_id, image, coordinate, ...]
+    // Builder sets result_id first, so swap if result[1] != type_id_.
+    if (result.size() > 2 && result[1] != type_id_) {
+        uint32_t tmp = result[1];
+        result[1] = result[2];
+        result[2] = tmp;
+    }
+
     return result;
 }
 
@@ -558,6 +574,14 @@ std::vector<uint32_t> ReturnInstruction::serialize() const
     uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
     if (new_raw != raw) {
         result[0] = new_raw;
+    }
+
+    // OpReturnValue spec: [wc+Op, type_id, result_id, value]
+    // Builder sets result_id first, so swap if result[1] != type_id_.
+    if (result.size() > 2 && result[1] != type_id_) {
+        uint32_t tmp = result[1];
+        result[1] = result[2];
+        result[2] = tmp;
     }
 
     return result;
@@ -596,6 +620,15 @@ std::vector<uint32_t> BranchConditionalInstruction::serialize() const
     uint32_t new_raw = (static_cast<uint32_t>(result.size()) << 16) | opcode_val;
     if (new_raw != raw) {
         result[0] = new_raw;
+    }
+
+    // OpBranchConditional spec: [wc+Op, result_type, result_id, condition,
+    // true_label, false_label]
+    // Builder sets result_id first, so swap if result[1] != type_id_.
+    if (result.size() > 2 && result[1] != type_id_) {
+        uint32_t tmp = result[1];
+        result[1] = result[2];
+        result[2] = tmp;
     }
 
     return result;
