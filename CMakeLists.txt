@@ -69,6 +69,8 @@ add_library(spirv-rewriter STATIC
     src/spirv_rewriter_pass_invert.cpp
     src/spirv_rewriter_pass_descriptor.cpp
     src/spirv_rewriter_instruction.cpp
+    src/spirv_rewriter_instruction_intel.cpp
+    src/spirv_rewriter_instruction_intel_families.cpp
     src/spirv_rewriter_entry_point.cpp
     src/spirv_rewriter_capabilities.cpp
     src/spirv_rewriter_ext_ext.cpp
@@ -81,6 +83,7 @@ add_library(spirv_rewriter::spirv-rewriter ALIAS spirv-rewriter)
 
 target_include_directories(spirv-rewriter PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/spirv_rewriter>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
     $<BUILD_INTERFACE:${SPIRV_HEADERS_DIR}/include>
     $<BUILD_INTERFACE:${SPIRV_TOOLS_DIR}>

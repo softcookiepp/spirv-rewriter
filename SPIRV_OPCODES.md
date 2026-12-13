@@ -94,7 +94,7 @@ Each section lists **opcode name (decimal value)** followed by the **builder fun
 | OpFunctionParameter (55) | ✅ `make_function_parameter` |
 | OpFunctionEnd (56) | ✅ `make_function_end` |
 | OpFunctionCall (57) | ✅ `make_function_call` |
-| OpFunctionPointer (460) | ❌ |
+| OpFunctionPointer (460) | — confirmed absent from spec; no builder needed (removed) |
 
 ### Memory (9)
 

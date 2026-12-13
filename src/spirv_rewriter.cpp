@@ -645,6 +645,22 @@ void Instruction::refresh_id_fields() noexcept
     type_id_ = new_type_id;
 }
 
+void Instruction::mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept
+{
+    // Apply the mutation to the raw words.
+    mutator(mutable_words());
+
+    // Re-sync word count if the callback grew/shrank the word array.
+    const uint16_t new_wc = static_cast<uint16_t>(words().size());
+    if (new_wc != word_count_) {
+        resize(new_wc);
+    }
+
+    // Re-sync cached result_id_/type_id_ from the raw words so every consumer
+    // sees consistent state after arbitrary word mutation.
+    refresh_id_fields();
+}
+
 void Instruction::resize(const uint16_t new_word_count)
 {
     const size_t old_size = words_.size();

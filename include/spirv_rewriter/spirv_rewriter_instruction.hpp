@@ -50,6 +50,7 @@
 #include <vector>
 
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
+#include "spirv_rewriter/spirv_rewriter_instruction_subclasses.hpp"
 #include <functional>
 
 // ── Forward declarations ─────────────────────────────────────────

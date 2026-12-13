@@ -2754,7 +2754,7 @@ TEST(BuilderExt, MakeSubgroupBlockWriteINTEL)
     auto inst = spirv_rewriter::make_subgroup_block_write_inTEL(
         *mod, ptr->result_id(), data->result_id());
     ASSERT_NE(inst, nullptr);
-    EXPECT_EQ(inst->word_count(), 3u);
+    EXPECT_EQ(inst->word_count(), 9u);
     EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupBlockWriteINTEL);
     mod->insert(mod->end(), std::move(inst));
 }
@@ -2769,7 +2769,7 @@ TEST(BuilderExt, MakeSubgroupImageBlockReadINTEL)
     auto inst = spirv_rewriter::make_subgroup_image_block_read_inTEL(
         *mod, vec4_type->result_id(), image->result_id(), coord->result_id());
     ASSERT_NE(inst, nullptr);
-    EXPECT_EQ(inst->word_count(), 5u);
+    EXPECT_EQ(inst->word_count(), 9u);
     EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupImageBlockReadINTEL);
     mod->insert(mod->end(), std::move(inst));
 }
@@ -2803,7 +2803,7 @@ TEST(BuilderExt, MakeSubgroupImageMediaBlockWriteINTEL)
         *mod, image->result_id(), coord->result_id(), width->result_id(),
         height->result_id(), data->result_id());
     ASSERT_NE(inst, nullptr);
-    EXPECT_EQ(inst->word_count(), 6u);
+    EXPECT_EQ(inst->word_count(), 9u);
     EXPECT_EQ(inst->opcode(), spv::Op::OpSubgroupImageMediaBlockWriteINTEL);
     mod->insert(mod->end(), std::move(inst));
 }

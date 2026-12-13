@@ -27,6 +27,7 @@
 
 #include "spirv_rewriter/spirv_rewriter_instruction_intel.hpp"
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
+#include "spirv_rewriter/spirv_rewriter_instruction_intel_families.hpp"
 
 namespace spirv_rewriter {
 // ── Extension: INTEL (IntegerFunctions2) ────────────────────────────
@@ -73,16 +74,24 @@ std::unique_ptr<Instruction>
 make_u_count_leading_zeros_inTEL(Module& module, uint32_t result_type_id,
                                  uint32_t operand_id)
 {
-    return make_intel_int_unary(module, spv::Op::OpUCountLeadingZerosINTEL,
-                                result_type_id, operand_id);
+    auto inst = make_instruction(module, 4, spv::Op::OpUCountLeadingZerosINTEL);
+    auto typed = spirv_rewriter::as<UCountZerosInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_operand1(operand_id);
+    inst->set_type_id(result_type_id);
+    return inst;
 }
 
 std::unique_ptr<Instruction>
 make_u_count_trailing_zeros_inTEL(Module& module, uint32_t result_type_id,
                                   uint32_t operand_id)
 {
-    return make_intel_int_unary(module, spv::Op::OpUCountTrailingZerosINTEL,
-                                result_type_id, operand_id);
+    auto inst = make_instruction(module, 4, spv::Op::OpUCountTrailingZerosINTEL);
+    auto typed = spirv_rewriter::as<UCountZerosInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_operand1(operand_id);
+    inst->set_type_id(result_type_id);
+    return inst;
 }
 
 #define INTEL_INT_BINARY(name, opcode) \
@@ -115,11 +124,10 @@ std::unique_ptr<Instruction>
 make_convert_f_to_bf16_inTEL(Module& module, uint32_t result_type_id,
                              uint32_t float_value_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpConvertFToBF16INTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = float_value_id;
+    auto inst = make_instruction(module, 4, spv::Op::OpConvertFToBF16INTEL);
+    auto typed = spirv_rewriter::as<BFloatConversionInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_value(float_value_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -128,11 +136,10 @@ std::unique_ptr<Instruction>
 make_convert_bf16_to_f_inTEL(Module& module, uint32_t result_type_id,
                              uint32_t bf16_value_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpConvertBF16ToFINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = bf16_value_id;
+    auto inst = make_instruction(module, 4, spv::Op::OpConvertBF16ToFINTEL);
+    auto typed = spirv_rewriter::as<BFloatConversionInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_value(bf16_value_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -143,11 +150,10 @@ std::unique_ptr<Instruction>
 make_constant_function_pointer_inTEL(Module& module, uint32_t result_type_id,
                                      uint32_t function_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpConstantFunctionPointerINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = function_id;
+    auto inst = make_instruction(module, 4, spv::Op::OpConstantFunctionPointerINTEL);
+    auto typed = spirv_rewriter::as<ConstantFunctionPointerInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_function_id(function_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -156,12 +162,11 @@ std::unique_ptr<Instruction>
 make_function_pointer_call_inTEL(Module& module, uint32_t result_type_id,
                                  uint32_t function_id, uint32_t operand_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpFunctionPointerCallINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = function_id;
-    inst->words()[4] = operand_id;
+    auto inst = make_instruction(module, 5, spv::Op::OpFunctionPointerCallINTEL);
+    auto typed = spirv_rewriter::as<FunctionPointerCallInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_function_id(function_id);
+    typed->set_operand(operand_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -173,14 +178,13 @@ make_masked_gather_inTEL(Module& module, uint32_t result_type_id,
                          uint32_t ptr_vector_id, uint32_t alignment_id,
                          uint32_t mask_id, uint32_t fill_empty_id)
 {
-    constexpr uint16_t wc = 7;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpMaskedGatherINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = ptr_vector_id;
-    inst->words()[4] = alignment_id;
-    inst->words()[5] = mask_id;
-    inst->words()[6] = fill_empty_id;
+    auto inst = make_instruction(module, 7, spv::Op::OpMaskedGatherINTEL);
+    auto typed = spirv_rewriter::as<MaskedGatherInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_ptr_vector_id(ptr_vector_id);
+    typed->set_alignment_id(alignment_id);
+    typed->set_mask_id(mask_id);
+    typed->set_fill_empty_id(fill_empty_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -190,13 +194,12 @@ make_masked_scatter_inTEL(Module& module, uint32_t input_vector_id,
                           uint32_t ptr_vector_id, uint32_t alignment_id,
                           uint32_t mask_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpMaskedScatterINTEL);
-    inst->words()[1] = input_vector_id;
-    inst->words()[2] = ptr_vector_id;
-    inst->words()[3] = alignment_id;
-    inst->words()[4] = mask_id;
+    auto inst = make_instruction(module, 5, spv::Op::OpMaskedScatterINTEL);
+    auto typed = spirv_rewriter::as<MaskedScatterInstruction>(inst);
+    typed->set_result_type(input_vector_id);
+    typed->set_ptr_vector_id(ptr_vector_id);
+    typed->set_alignment_id(alignment_id);
+    typed->set_mask_id(mask_id);
     return inst;
 }
 
@@ -206,11 +209,10 @@ std::unique_ptr<Instruction>
 make_variable_length_array_inTEL(Module& module, uint32_t result_type_id,
                                  uint32_t length_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpVariableLengthArrayINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = length_id;
+    auto inst = make_instruction(module, 4, spv::Op::OpVariableLengthArrayINTEL);
+    auto typed = spirv_rewriter::as<VariableLengthArrayInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_length_id(length_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -218,10 +220,9 @@ make_variable_length_array_inTEL(Module& module, uint32_t result_type_id,
 std::unique_ptr<Instruction>
 make_save_memory_inTEL(Module& module, uint32_t ptr_id)
 {
-    constexpr uint16_t wc = 2;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSaveMemoryINTEL);
-    inst->words()[1] = ptr_id;
+    auto inst = make_instruction(module, 2, spv::Op::OpSaveMemoryINTEL);
+    auto typed = spirv_rewriter::as<SaveMemoryInstruction>(inst);
+    typed->set_ptr_id(ptr_id);
     return inst;
 }
 
@@ -238,12 +239,11 @@ std::unique_ptr<Instruction>
 make_subgroup_shuffle_inTEL(Module& module, uint32_t result_type_id,
                             uint32_t data_id, uint32_t invocation_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupShuffleINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = data_id;
-    inst->words()[4] = invocation_id;
+    auto inst = make_instruction(module, 5, spv::Op::OpSubgroupShuffleINTEL);
+    auto typed = spirv_rewriter::as<SubgroupSwapInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_current_id(data_id);
+    typed->set_next_id(invocation_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -253,13 +253,12 @@ make_subgroup_shuffle_down_inTEL(Module& module, uint32_t result_type_id,
                                  uint32_t current_id, uint32_t next_id,
                                  uint32_t delta_id)
 {
-    constexpr uint16_t wc = 6;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupShuffleDownINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = current_id;
-    inst->words()[4] = next_id;
-    inst->words()[5] = delta_id;
+    auto inst = make_instruction(module, 6, spv::Op::OpSubgroupShuffleDownINTEL);
+    auto typed = spirv_rewriter::as<SubgroupSwapInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_current_id(current_id);
+    typed->set_next_id(next_id);
+    typed->set_delta_id(delta_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -269,13 +268,12 @@ make_subgroup_shuffle_up_inTEL(Module& module, uint32_t result_type_id,
                                uint32_t previous_id, uint32_t current_id,
                                uint32_t delta_id)
 {
-    constexpr uint16_t wc = 6;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupShuffleUpINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = previous_id;
-    inst->words()[4] = current_id;
-    inst->words()[5] = delta_id;
+    auto inst = make_instruction(module, 6, spv::Op::OpSubgroupShuffleUpINTEL);
+    auto typed = spirv_rewriter::as<SubgroupSwapInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_previous_id(previous_id);
+    typed->set_current_id(current_id);
+    typed->set_delta_id(delta_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -284,12 +282,11 @@ std::unique_ptr<Instruction>
 make_subgroup_shuffle_xor_inTEL(Module& module, uint32_t result_type_id,
                                 uint32_t data_id, uint32_t value_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupShuffleXorINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = data_id;
-    inst->words()[4] = value_id;
+    auto inst = make_instruction(module, 5, spv::Op::OpSubgroupShuffleXorINTEL);
+    auto typed = spirv_rewriter::as<SubgroupSwapInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_current_id(data_id);
+    typed->set_next_id(value_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -300,11 +297,10 @@ std::unique_ptr<Instruction>
 make_subgroup_block_read_inTEL(Module& module, uint32_t result_type_id,
                                uint32_t ptr_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupBlockReadINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = ptr_id;
+    auto inst = make_instruction(module, 4, spv::Op::OpSubgroupBlockReadINTEL);
+    auto typed = spirv_rewriter::as<SubgroupBlockInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_ptr_id(ptr_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -313,11 +309,12 @@ std::unique_ptr<Instruction>
 make_subgroup_block_write_inTEL(Module& module, uint32_t ptr_id,
                                 uint32_t data_id)
 {
-    constexpr uint16_t wc = 3;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupBlockWriteINTEL);
-    inst->words()[1] = ptr_id;
-    inst->words()[2] = data_id;
+    // SubgroupBlockInstruction setters access words[2]-[8], so resize to 9
+    auto inst = make_instruction(module, 3, spv::Op::OpSubgroupBlockWriteINTEL);
+    inst->resize(9);
+    auto typed = spirv_rewriter::as<SubgroupBlockInstruction>(inst);
+    typed->set_ptr_id(ptr_id);
+    typed->set_data_id(data_id);
     return inst;
 }
 
@@ -326,12 +323,13 @@ make_subgroup_image_block_read_inTEL(Module& module, uint32_t result_type_id,
                                      uint32_t image_id,
                                      uint32_t coordinate_id)
 {
-    constexpr uint16_t wc = 5;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupImageBlockReadINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = image_id;
-    inst->words()[4] = coordinate_id;
+    // SubgroupBlockInstruction setters access words[2]-[8], so resize to 9
+    auto inst = make_instruction(module, 5, spv::Op::OpSubgroupImageBlockReadINTEL);
+    inst->resize(9);
+    auto typed = spirv_rewriter::as<SubgroupBlockInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_image_id(image_id);
+    typed->set_coordinate_id(coordinate_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -341,31 +339,30 @@ make_subgroup_image_block_write_inTEL(Module& module, uint32_t image_id,
                                       uint32_t coordinate_id,
                                       uint32_t data_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupImageBlockWriteINTEL);
-    inst->words()[1] = image_id;
-    inst->words()[2] = coordinate_id;
-    inst->words()[3] = data_id;
+    // SubgroupBlockInstruction setters access words[2]-[8], so resize to 9
+    auto inst = make_instruction(module, 4, spv::Op::OpSubgroupImageBlockWriteINTEL);
+    inst->resize(9);
+    auto typed = spirv_rewriter::as<SubgroupBlockInstruction>(inst);
+    typed->set_image_id(image_id);
+    typed->set_coordinate_id(coordinate_id);
+    typed->set_data_id(data_id);
     return inst;
 }
 
 std::unique_ptr<Instruction>
-make_subgroup_image_media_block_read_inTEL(Module& module,
-                                           uint32_t result_type_id,
+make_subgroup_image_media_block_read_inTEL(Module& module, uint32_t result_type_id,
                                            uint32_t image_id,
                                            uint32_t coordinate_id,
                                            uint32_t width_id,
                                            uint32_t height_id)
 {
-    constexpr uint16_t wc = 7;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupImageMediaBlockReadINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = image_id;
-    inst->words()[4] = coordinate_id;
-    inst->words()[5] = width_id;
-    inst->words()[6] = height_id;
+    auto inst = make_instruction(module, 7, spv::Op::OpSubgroupImageMediaBlockReadINTEL);
+    auto typed = spirv_rewriter::as<SubgroupBlockInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_image_id(image_id);
+    typed->set_coordinate_id(coordinate_id);
+    typed->set_width_id(width_id);
+    typed->set_height_id(height_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -378,14 +375,16 @@ make_subgroup_image_media_block_write_inTEL(Module& module,
                                             uint32_t height_id,
                                             uint32_t data_id)
 {
-    constexpr uint16_t wc = 6;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupImageMediaBlockWriteINTEL);
-    inst->words()[1] = image_id;
-    inst->words()[2] = coordinate_id;
-    inst->words()[3] = width_id;
-    inst->words()[4] = height_id;
-    inst->words()[5] = data_id;
+    // SubgroupBlockInstruction setters access words[2]-[8], so we resize
+    // after make_instruction (which creates 6 words) to 9 before calling setters.
+    auto inst = make_instruction(module, 6, spv::Op::OpSubgroupImageMediaBlockWriteINTEL);
+    inst->resize(9);
+    auto typed = spirv_rewriter::as<SubgroupBlockInstruction>(inst);
+    typed->set_image_id(image_id);
+    typed->set_coordinate_id(coordinate_id);
+    typed->set_width_id(width_id);
+    typed->set_height_id(height_id);
+    typed->set_data_id(data_id);
     return inst;
 }
 
@@ -395,9 +394,11 @@ std::unique_ptr<Instruction>
 make_subgroup_bitcast_shuffle_inTEL(Module& module, uint32_t result_type_id,
                                     uint32_t operand_id)
 {
-    constexpr uint16_t wc = 4;
-    std::unique_ptr<Instruction> inst =
-        make_instruction(module, wc, spv::Op::OpSubgroupBitcastShuffleINTEL);
+    auto inst = make_instruction(module, 4, spv::Op::OpSubgroupBitcastShuffleINTEL);
+    auto typed = spirv_rewriter::as<SubgroupSwapInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_current_id(operand_id);
+    inst->set_type_id(result_type_id);
     inst->words()[2] = result_type_id;
     inst->words()[3] = operand_id;
     inst->set_type_id(result_type_id);
@@ -445,15 +446,15 @@ make_convert_handle_to_sampler_inTEL(Module& module, uint32_t result_type_id,
 }
 
 std::unique_ptr<Instruction>
-make_convert_handle_to_sampled_image_inTEL(Module& module,
-                                           uint32_t result_type_id,
+make_convert_handle_to_sampled_image_inTEL(Module& module, uint32_t result_type_id,
                                            uint32_t operand_id)
 {
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConvertHandleToSampledImageINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = operand_id;
+    auto typed = spirv_rewriter::as<ConvertHandleInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_handle_id(operand_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -467,8 +468,9 @@ make_clamp_convert_f_to_s_inTEL(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpClampConvertFToSINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = value_id;
+    auto typed = spirv_rewriter::as<ClampInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_convert_id(value_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -480,8 +482,8 @@ make_round_f_to_tf32_inTEL(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpRoundFToTF32INTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = float_value_id;
+    auto typed = spirv_rewriter::as<SimpleInstruction>(inst);
+    typed->set_value_id(float_value_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -493,10 +495,10 @@ make_stochastic_round_f_to_f_inTEL(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpStochasticRoundFToFINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = value_id;
-    inst->words()[4] = seed_id;
-    inst->words()[5] = seed_id;  // Next seed = seed for simplicity
+    auto typed = spirv_rewriter::as<SimpleInstruction>(inst);
+    typed->set_value_id(value_id);
+    typed->set_seed_id(seed_id);
+    typed->set_next_seed_id(seed_id);  // Next seed = seed for simplicity
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -510,10 +512,11 @@ make_clamp_stochastic_round_f_to_s_inTEL(Module& module,
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpClampStochasticRoundFToSINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = value_id;
-    inst->words()[4] = seed_id;
-    inst->words()[5] = seed_id;
+    auto typed = spirv_rewriter::as<ClampInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_convert_id(value_id);
+    typed->set_seed_id(seed_id);
+    typed->set_next_seed_id(seed_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -527,9 +530,10 @@ make_predicated_store_inTEL(Module& module, uint32_t ptr_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpPredicatedStoreINTEL);
-    inst->words()[1] = ptr_id;
-    inst->words()[2] = object_id;
-    inst->words()[3] = predicate_id;
+    auto typed = spirv_rewriter::as<PredicatedInstruction>(inst);
+    typed->set_store_ptr_id(ptr_id);
+    typed->set_object_id(object_id);
+    typed->set_predicate_id(predicate_id);
     return inst;
 }
 
@@ -541,10 +545,11 @@ make_predicated_load_inTEL(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpPredicatedLoadINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = ptr_id;
-    inst->words()[4] = predicate_id;
-    inst->words()[5] = default_value_id;
+    auto typed = spirv_rewriter::as<PredicatedInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_ptr_id(ptr_id);
+    typed->set_predicate_id(predicate_id);
+    typed->set_default_value_id(default_value_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1017,23 +1022,24 @@ make_conditional_extension_inTEL(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConditionalExtensionINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = extension_id;
+    auto typed = spirv_rewriter::as<ConditionalInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_extension_id(extension_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
 
 std::unique_ptr<Instruction>
 make_conditional_entry_point_inTEL(Module& module, uint32_t result_type_id,
-                                   uint32_t entry_point_id,
-                                   uint32_t name_id)
+                                   uint32_t entry_point_id, uint32_t name_id)
 {
     constexpr uint16_t wc = 5;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConditionalEntryPointINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = entry_point_id;
-    inst->words()[4] = name_id;
+    auto typed = spirv_rewriter::as<ConditionalInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_entry_point_id(entry_point_id);
+    typed->set_name_id(name_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1045,8 +1051,9 @@ make_conditional_capability_inTEL(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 4;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConditionalCapabilityINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = capability_id;
+    auto typed = spirv_rewriter::as<ConditionalInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_capability_id(capability_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1060,10 +1067,11 @@ make_conditional_copy_object_inTEL(Module& module, uint32_t result_type_id,
     constexpr uint16_t wc = 6;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpConditionalCopyObjectINTEL);
-    inst->words()[2] = result_type_id;
-    inst->words()[3] = condition_id;
-    inst->words()[4] = true_value_id;
-    inst->words()[5] = false_value_id;
+    auto typed = spirv_rewriter::as<ConditionalInstruction>(inst);
+    typed->set_result_type(result_type_id);
+    typed->set_condition_id(condition_id);
+    typed->set_true_value_id(true_value_id);
+    typed->set_false_value_id(false_value_id);
     inst->set_type_id(result_type_id);
     return inst;
 }
@@ -1545,8 +1553,9 @@ make_type_vme_image_inTEL(Module& module, uint32_t result_id,
     constexpr uint16_t wc = 3;
     std::unique_ptr<Instruction> inst =
         make_instruction(module, wc, spv::Op::OpTypeVmeImageINTEL);
-    inst->words()[1] = result_id;
-    inst->words()[2] = image_type_id;
+    auto typed = spirv_rewriter::as<VmeImageInstruction>(inst);
+    typed->set_result_type(result_id);
+    typed->set_image_id(image_type_id);
     return inst;
 }
 

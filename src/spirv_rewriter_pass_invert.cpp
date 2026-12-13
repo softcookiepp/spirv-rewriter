@@ -25,9 +25,10 @@
  * @brief Invert pass implementation: mark variables for negation.
  */
 
-#include <spirv_rewriter/spirv_rewriter_pass_invert.hpp>
-#include <spirv_rewriter/spirv_rewriter_core.hpp>
-#include <spirv/unified1/spirv.hpp>
+#include "spirv_rewriter/spirv_rewriter_pass_invert.hpp"
+#include "spirv_rewriter/spirv_rewriter_core.hpp"
+#include "spirv/unified1/spirv.hpp"
+#include "spirv_rewriter/spirv_rewriter_instruction_subclasses.hpp"
 
 namespace spirv_rewriter {
 
@@ -136,7 +137,8 @@ void run_invert_pass(Module& module)
         if (!ptr_type || ptr_type->words().size() < 4) {
             continue;
         }
-        const uint32_t element_type_id = ptr_type->words()[3];
+        // The pointer type's pointed-to type, via the typed facade.
+        const uint32_t element_type_id = as<TypePointerInstruction>(ptr_type)->type();
 
         if (!is_numeric_type(element_type_id, module)) {
             continue;

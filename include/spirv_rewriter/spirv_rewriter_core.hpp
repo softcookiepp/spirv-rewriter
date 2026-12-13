@@ -102,6 +102,19 @@ public:
     /// that does not go through set_result_id() / set_type_id().
     void refresh_id_fields() noexcept;
 
+    /**
+     * @brief Mutate instruction words in-place via callback, re-syncing cached
+     *        IDs from the raw words.
+     *
+     * Subclasses use this typed facade to encapsulate opcode-specific word
+     * manipulation (trailing-zero trimming, ID remapping, ...) so that complex
+     * SPIR-V word handling lives inside the instruction class instead of in
+     * Module / pass code. The caller owns bound_ updates (module-level state).
+     *
+     * @param mutator Lambda receiving the mutable word span.
+     */
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+
     /// Raw SPIR-V words for this instruction.
     std::span<const uint32_t> words() const noexcept;
 
@@ -161,15 +174,13 @@ public:
     uint32_t& opcode();
     void set_opcode(uint32_t opcode) noexcept;
 
-protected:
-    friend class Module;
     /// Resize the instruction (adjust word_count, update words span).
     void resize(uint16_t new_word_count);
 
-    uint32_t word_count_;
-    uint32_t opcode_;
-    uint32_t result_id_;
-    uint32_t type_id_;
+    uint32_t word_count_ = 0;
+    uint32_t opcode_ = 0;
+    uint32_t result_id_ = 0;
+    uint32_t type_id_ = 0;
     std::vector<uint32_t> words_;
     std::vector<Operand> operands_;
 };

@@ -43,8 +43,20 @@ std::shared_ptr<T> as_impl(Instruction* inst)
     if (result) return std::shared_ptr<T>(result, [](T*) {});
 
     // Path 2: opcode check + static_cast
-    // Handles plain Instruction objects from Module::load
-    if (inst->opcode() == T::opcode_id()) {
+    // Handles plain Instruction objects from Module::load.
+    // Classes that handle a family of opcodes define matching_opcodes()
+    // (defaulting to a single-element array with opcode_id()).
+    auto check_opcodes = [&](uint32_t op) -> bool {
+        if constexpr (requires { T::matching_opcodes(); }) {
+            for (uint32_t expected : T::matching_opcodes()) {
+                if (op == expected) return true;
+            }
+            return false;
+        } else {
+            return op == T::opcode_id();
+        }
+    };
+    if (check_opcodes(inst->opcode())) {
         result = static_cast<T*>(static_cast<void*>(inst));
         return std::shared_ptr<T>(result, [](T*) {});
     }
@@ -234,6 +246,237 @@ template std::shared_ptr<TypeArrayInstruction>
     as<TypeArrayInstruction>(const std::shared_ptr<const Instruction>&);
 template std::shared_ptr<TypePointerInstruction>
     as<TypePointerInstruction>(const std::shared_ptr<const Instruction>&);
+
+// ── Intel instruction type explicit instantiations ────────────────────
+
+template std::shared_ptr<UCountZerosInstruction>
+    as<UCountZerosInstruction>(Instruction*);
+template std::shared_ptr<BFloatConversionInstruction>
+    as<BFloatConversionInstruction>(Instruction*);
+template std::shared_ptr<ConstantFunctionPointerInstruction>
+    as<ConstantFunctionPointerInstruction>(Instruction*);
+template std::shared_ptr<FunctionPointerCallInstruction>
+    as<FunctionPointerCallInstruction>(Instruction*);
+template std::shared_ptr<MaskedGatherInstruction>
+    as<MaskedGatherInstruction>(Instruction*);
+template std::shared_ptr<MaskedScatterInstruction>
+    as<MaskedScatterInstruction>(Instruction*);
+template std::shared_ptr<VariableLengthArrayInstruction>
+    as<VariableLengthArrayInstruction>(Instruction*);
+template std::shared_ptr<SaveMemoryInstruction>
+    as<SaveMemoryInstruction>(Instruction*);
+template std::shared_ptr<RestoreMemoryInstruction>
+    as<RestoreMemoryInstruction>(Instruction*);
+template std::shared_ptr<SubgroupSwapInstruction>
+    as<SubgroupSwapInstruction>(Instruction*);
+template std::shared_ptr<SubgroupBlockInstruction>
+    as<SubgroupBlockInstruction>(Instruction*);
+template std::shared_ptr<ConvertHandleInstruction>
+    as<ConvertHandleInstruction>(Instruction*);
+template std::shared_ptr<ClampInstruction>
+    as<ClampInstruction>(Instruction*);
+template std::shared_ptr<PredicatedInstruction>
+    as<PredicatedInstruction>(Instruction*);
+template std::shared_ptr<AsmInstruction>
+    as<AsmInstruction>(Instruction*);
+template std::shared_ptr<SpecConstantInstruction>
+    as<SpecConstantInstruction>(Instruction*);
+template std::shared_ptr<ConditionalInstruction>
+    as<ConditionalInstruction>(Instruction*);
+template std::shared_ptr<VmeImageInstruction>
+    as<VmeImageInstruction>(Instruction*);
+template std::shared_ptr<SimpleInstruction>
+    as<SimpleInstruction>(Instruction*);
+template std::shared_ptr<ArbitraryFloatInstruction>
+    as<ArbitraryFloatInstruction>(Instruction*);
+template std::shared_ptr<AvcInstruction>
+    as<AvcInstruction>(Instruction*);
+template std::shared_ptr<TypeInstruction>
+    as<TypeInstruction>(Instruction*);
+
+// unique_ptr<Instruction>& overloads — Intel types
+template std::shared_ptr<UCountZerosInstruction>
+    as<UCountZerosInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<BFloatConversionInstruction>
+    as<BFloatConversionInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<ConstantFunctionPointerInstruction>
+    as<ConstantFunctionPointerInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<FunctionPointerCallInstruction>
+    as<FunctionPointerCallInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<MaskedGatherInstruction>
+    as<MaskedGatherInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<MaskedScatterInstruction>
+    as<MaskedScatterInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<VariableLengthArrayInstruction>
+    as<VariableLengthArrayInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<SaveMemoryInstruction>
+    as<SaveMemoryInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<RestoreMemoryInstruction>
+    as<RestoreMemoryInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<SubgroupSwapInstruction>
+    as<SubgroupSwapInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<SubgroupBlockInstruction>
+    as<SubgroupBlockInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<ConvertHandleInstruction>
+    as<ConvertHandleInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<ClampInstruction>
+    as<ClampInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<PredicatedInstruction>
+    as<PredicatedInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<AsmInstruction>
+    as<AsmInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<SpecConstantInstruction>
+    as<SpecConstantInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<ConditionalInstruction>
+    as<ConditionalInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<VmeImageInstruction>
+    as<VmeImageInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<SimpleInstruction>
+    as<SimpleInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<ArbitraryFloatInstruction>
+    as<ArbitraryFloatInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<AvcInstruction>
+    as<AvcInstruction>(std::unique_ptr<Instruction>&);
+template std::shared_ptr<TypeInstruction>
+    as<TypeInstruction>(std::unique_ptr<Instruction>&);
+
+// shared_ptr<Instruction>& overloads — Intel types
+template std::shared_ptr<UCountZerosInstruction>
+    as<UCountZerosInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<BFloatConversionInstruction>
+    as<BFloatConversionInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<ConstantFunctionPointerInstruction>
+    as<ConstantFunctionPointerInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<FunctionPointerCallInstruction>
+    as<FunctionPointerCallInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<MaskedGatherInstruction>
+    as<MaskedGatherInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<MaskedScatterInstruction>
+    as<MaskedScatterInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<VariableLengthArrayInstruction>
+    as<VariableLengthArrayInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<SaveMemoryInstruction>
+    as<SaveMemoryInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<RestoreMemoryInstruction>
+    as<RestoreMemoryInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<SubgroupSwapInstruction>
+    as<SubgroupSwapInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<SubgroupBlockInstruction>
+    as<SubgroupBlockInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<ConvertHandleInstruction>
+    as<ConvertHandleInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<ClampInstruction>
+    as<ClampInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<PredicatedInstruction>
+    as<PredicatedInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<AsmInstruction>
+    as<AsmInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<SpecConstantInstruction>
+    as<SpecConstantInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<ConditionalInstruction>
+    as<ConditionalInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<VmeImageInstruction>
+    as<VmeImageInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<SimpleInstruction>
+    as<SimpleInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<ArbitraryFloatInstruction>
+    as<ArbitraryFloatInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<AvcInstruction>
+    as<AvcInstruction>(std::shared_ptr<Instruction>&);
+template std::shared_ptr<TypeInstruction>
+    as<TypeInstruction>(std::shared_ptr<Instruction>&);
+
+// shared_ptr<const Instruction>& overloads — Intel types
+template std::shared_ptr<UCountZerosInstruction>
+    as<UCountZerosInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<BFloatConversionInstruction>
+    as<BFloatConversionInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ConstantFunctionPointerInstruction>
+    as<ConstantFunctionPointerInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<FunctionPointerCallInstruction>
+    as<FunctionPointerCallInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<MaskedGatherInstruction>
+    as<MaskedGatherInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<MaskedScatterInstruction>
+    as<MaskedScatterInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<VariableLengthArrayInstruction>
+    as<VariableLengthArrayInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<SaveMemoryInstruction>
+    as<SaveMemoryInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<RestoreMemoryInstruction>
+    as<RestoreMemoryInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<SubgroupSwapInstruction>
+    as<SubgroupSwapInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<SubgroupBlockInstruction>
+    as<SubgroupBlockInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ConvertHandleInstruction>
+    as<ConvertHandleInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ClampInstruction>
+    as<ClampInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<PredicatedInstruction>
+    as<PredicatedInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<AsmInstruction>
+    as<AsmInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<SpecConstantInstruction>
+    as<SpecConstantInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ConditionalInstruction>
+    as<ConditionalInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<VmeImageInstruction>
+    as<VmeImageInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<SimpleInstruction>
+    as<SimpleInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ArbitraryFloatInstruction>
+    as<ArbitraryFloatInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<AvcInstruction>
+    as<AvcInstruction>(std::shared_ptr<const Instruction>&);
+template std::shared_ptr<TypeInstruction>
+    as<TypeInstruction>(std::shared_ptr<const Instruction>&);
+
+// const shared_ptr<const Instruction>& overloads — Intel types
+template std::shared_ptr<UCountZerosInstruction>
+    as<UCountZerosInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<BFloatConversionInstruction>
+    as<BFloatConversionInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ConstantFunctionPointerInstruction>
+    as<ConstantFunctionPointerInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<FunctionPointerCallInstruction>
+    as<FunctionPointerCallInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<MaskedGatherInstruction>
+    as<MaskedGatherInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<MaskedScatterInstruction>
+    as<MaskedScatterInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<VariableLengthArrayInstruction>
+    as<VariableLengthArrayInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<SaveMemoryInstruction>
+    as<SaveMemoryInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<RestoreMemoryInstruction>
+    as<RestoreMemoryInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<SubgroupSwapInstruction>
+    as<SubgroupSwapInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<SubgroupBlockInstruction>
+    as<SubgroupBlockInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ConvertHandleInstruction>
+    as<ConvertHandleInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ClampInstruction>
+    as<ClampInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<PredicatedInstruction>
+    as<PredicatedInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<AsmInstruction>
+    as<AsmInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<SpecConstantInstruction>
+    as<SpecConstantInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ConditionalInstruction>
+    as<ConditionalInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<VmeImageInstruction>
+    as<VmeImageInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<SimpleInstruction>
+    as<SimpleInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<ArbitraryFloatInstruction>
+    as<ArbitraryFloatInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<AvcInstruction>
+    as<AvcInstruction>(const std::shared_ptr<const Instruction>&);
+template std::shared_ptr<TypeInstruction>
+    as<TypeInstruction>(const std::shared_ptr<const Instruction>&);
 
 // ── VariableInstruction ──────────────────────────────────────────────
 
@@ -872,7 +1115,506 @@ std::vector<uint32_t> TypePointerInstruction::serialize() const
     return result;
 }
 
-// ── Instruction factory ──────────────────────────────────────────────
+// ── Word-manipulation implementations ──────────────────────────────
+
+/**
+ * @brief Replace every occurrence of old_id with new_id in this instruction's
+ *        raw words, then re-sync cached result_id_/type_id_ fields.
+ *
+ * Implemented uniformly so every subclass exposes the same typed facade; the
+ * operand offsets are handled by the base Instruction::refresh_id_fields()
+ * after mutation. Module-level remapping (Module::remap_id_references) now
+ * delegates this word-level work to the polymorphic subclass.
+ */
+void VariableInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void VariableInstruction::set_storage_class(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 3) {
+        w[3] = id;
+    }
+}
+
+// ── LoadInstruction word manipulation ──────────────────────────────────
+
+void LoadInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void LoadInstruction::set_pointer(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 3) {
+        w[3] = id;
+    }
+}
+
+void LoadInstruction::set_volatile(bool volatile_flag) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    for (const auto& op : operands()) {
+        if (op.type == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_MEMORY_SEMANTICS_ID)) {
+            if (op.offset < w.size()) {
+                w[op.offset] = (volatile_flag ? 1u : 0u);
+            }
+            break;
+        }
+    }
+}
+
+// ── StoreInstruction word manipulation ─────────────────────────────────
+
+void StoreInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void StoreInstruction::set_pointer(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 1) {
+        w[1] = id;
+    }
+}
+
+void StoreInstruction::set_value(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 2) {
+        w[2] = id;
+    }
+}
+
+void StoreInstruction::set_volatile(bool volatile_flag) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    for (const auto& op : operands()) {
+        if (op.type == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_MEMORY_SEMANTICS_ID)) {
+            if (op.offset < w.size()) {
+                w[op.offset] = (volatile_flag ? 1u : 0u);
+            }
+            break;
+        }
+    }
+}
+
+// ── DecorateInstruction word manipulation ───────────────────────────────
+
+void DecorateInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void DecorateInstruction::set_target(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 3) {
+        w[3] = id;
+    }
+}
+
+void DecorateInstruction::set_decoration(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+}
+
+// ── FunctionCallInstruction word manipulation ─────────────────────────
+
+void FunctionCallInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void FunctionCallInstruction::set_function(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+    refresh_id_fields();
+}
+
+void FunctionCallInstruction::set_arguments(std::span<const uint32_t> args) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    size_t offset = 5;
+    for (uint32_t arg : args) {
+        if (offset < w.size()) {
+            w[offset++] = arg;
+        }
+    }
+    refresh_id_fields();
+}
+
+// ── ImageReadInstruction word manipulation ─────────────────────────────
+
+void ImageReadInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void ImageReadInstruction::set_image(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 3) {
+        w[3] = id;
+    }
+}
+
+void ImageReadInstruction::set_coordinate(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+    refresh_id_fields();
+}
+
+void ImageReadInstruction::set_lod(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 5) {
+        w[5] = id;
+    }
+}
+
+// ── ReturnInstruction word manipulation ─────────────────────────────────
+
+void ReturnInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void ReturnInstruction::set_value(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+}
+
+// ── BranchConditionalInstruction word manipulation ──────────────────────
+
+void BranchConditionalInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void BranchConditionalInstruction::set_condition(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+    refresh_id_fields();
+}
+
+void BranchConditionalInstruction::set_true_target(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 5) {
+        w[5] = id;
+    }
+    refresh_id_fields();
+}
+
+void BranchConditionalInstruction::set_false_target(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 6) {
+        w[6] = id;
+    }
+    refresh_id_fields();
+}
+
+// ── CapabilityInstruction word manipulation ─────────────────────────────
+
+void CapabilityInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void CapabilityInstruction::set_capability(spv::Capability cap) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 3) {
+        w[3] = static_cast<uint32_t>(cap);
+    }
+}
+
+// ── FunctionInstruction word manipulation ──────────────────────────────
+
+void FunctionInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void FunctionInstruction::set_function_control(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+    refresh_id_fields();
+}
+
+void FunctionInstruction::set_function_type_id(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 5) {
+        w[5] = id;
+    }
+    refresh_id_fields();
+}
+
+// ── ExtInstInstruction word manipulation ────────────────────────────────
+
+void ExtInstInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void ExtInstInstruction::set_extinst_set_id(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+    refresh_id_fields();
+}
+
+void ExtInstInstruction::set_selector(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 5) {
+        w[5] = id;
+    }
+    refresh_id_fields();
+}
+
+void ExtInstInstruction::set_arguments(std::span<const uint32_t> args) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    size_t offset = 6;
+    for (uint32_t arg : args) {
+        if (offset < w.size()) {
+            w[offset++] = arg;
+        }
+    }
+    refresh_id_fields();
+}
+
+// ── TypeVectorInstruction word manipulation ─────────────────────────────
+
+void TypeVectorInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void TypeVectorInstruction::set_component_type(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+    refresh_id_fields();
+}
+
+void TypeVectorInstruction::set_component_count(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 5) {
+        w[5] = id;
+    }
+}
+
+// ── TypeMatrixInstruction word manipulation ─────────────────────────────
+
+void TypeMatrixInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void TypeMatrixInstruction::set_column_type(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+    refresh_id_fields();
+}
+
+void TypeMatrixInstruction::set_column_count(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 5) {
+        w[5] = id;
+    }
+}
+
+// ── TypeArrayInstruction word manipulation ─────────────────────────────
+
+void TypeArrayInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void TypeArrayInstruction::set_element_type(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+    refresh_id_fields();
+}
+
+void TypeArrayInstruction::set_size(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 5) {
+        w[5] = id;
+    }
+    refresh_id_fields();
+}
+
+// ── TypePointerInstruction word manipulation ─────────────────────────────
+
+void TypePointerInstruction::remap_id_references(uint32_t old_id, uint32_t new_id) noexcept
+{
+    if (old_id == new_id) return;
+    std::span<uint32_t> w = mutable_words();
+    for (size_t i = 0; i < w.size(); ++i) {
+        if (w[i] == old_id) {
+            w[i] = new_id;
+        }
+    }
+    refresh_id_fields();
+}
+
+void TypePointerInstruction::set_storage_class(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 3) {
+        w[3] = id;
+    }
+}
+
+void TypePointerInstruction::set_type(uint32_t id) noexcept
+{
+    std::span<uint32_t> w = mutable_words();
+    if (w.size() > 4) {
+        w[4] = id;
+    }
+    refresh_id_fields();
+}
+
+// ── Instruction factory ───────────────────────────────────────────────
 
 std::unique_ptr<Instruction> create_polymorphic_instruction(
     std::span<const uint32_t> words)

@@ -965,6 +965,549 @@ make_sic_configure_ipe_luma_chroma_inTEL(Module& module,
                                          uint32_t ur_corner_id,
                                          uint32_t payload_id);
 
+// ── Instruction subclasses: Extension INTEL ───────────────────────────
+// Typed accessors + word facades for every INTEL instruction family, so that
+// instruction-specific word handling lives in the Instruction subclasses.
+
+class UCountZerosInstruction : public Instruction {
+public:
+    virtual ~UCountZerosInstruction() = default;
+    UCountZerosInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id(uint32_t opcode)
+    {
+        switch (opcode) {
+        case static_cast<uint32_t>(spv::Op::OpUCountLeadingZerosINTEL):
+            return static_cast<uint32_t>(spv::Op::OpUCountLeadingZerosINTEL);
+        case static_cast<uint32_t>(spv::Op::OpUCountTrailingZerosINTEL):
+            return static_cast<uint32_t>(spv::Op::OpUCountTrailingZerosINTEL);
+        default:
+            return static_cast<uint32_t>(spv::Op::OpUCountZerosINTEL);
+        }
+    }
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpUCountZerosINTEL); }
+
+    static constexpr std::array<uint32_t, 3> matching_opcodes()
+    {
+        return {
+            static_cast<uint32_t>(spv::Op::OpUCountZerosINTEL),
+            static_cast<uint32_t>(spv::Op::OpUCountLeadingZerosINTEL),
+            static_cast<uint32_t>(spv::Op::OpUCountTrailingZerosINTEL)
+        };
+    }
+
+    uint32_t result_type() const noexcept;
+    uint32_t operand1() const noexcept;
+    uint32_t operand2() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_operand1(uint32_t id) noexcept;
+    void set_operand2(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class ConstantFunctionPointerInstruction : public Instruction {
+public:
+    virtual ~ConstantFunctionPointerInstruction() = default;
+    ConstantFunctionPointerInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpConstantFunctionPointerINTEL); }
+
+    uint32_t result_type() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    uint32_t function_id() const noexcept;
+    void set_function_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class FunctionPointerCallInstruction : public Instruction {
+public:
+    virtual ~FunctionPointerCallInstruction() = default;
+    FunctionPointerCallInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpFunctionPointerCallINTEL); }
+
+    uint32_t result_type() const noexcept;
+    uint32_t function_id() const noexcept;
+    uint32_t operand() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_function_id(uint32_t id) noexcept;
+    void set_operand(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class MaskedGatherInstruction : public Instruction {
+public:
+    virtual ~MaskedGatherInstruction() = default;
+    MaskedGatherInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpMaskedGatherINTEL); }
+
+    uint32_t result_type() const noexcept;
+    uint32_t ptr_vector_id() const noexcept;
+    uint32_t alignment_id() const noexcept;
+    uint32_t mask_id() const noexcept;
+    uint32_t fill_empty_id() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_ptr_vector_id(uint32_t id) noexcept;
+    void set_alignment_id(uint32_t id) noexcept;
+    void set_mask_id(uint32_t id) noexcept;
+    void set_fill_empty_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class MaskedScatterInstruction : public Instruction {
+public:
+    virtual ~MaskedScatterInstruction();
+    MaskedScatterInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpMaskedScatterINTEL); }
+
+    uint32_t input_vector_id() const noexcept;
+    void set_input_vector_id(uint32_t id) noexcept;
+    uint32_t result_type() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_ptr_vector_id(uint32_t id) noexcept;
+    void set_alignment_id(uint32_t id) noexcept;
+    void set_mask_id(uint32_t id) noexcept;
+    uint32_t fill_empty_id() const noexcept;
+    void set_fill_empty_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class VariableLengthArrayInstruction : public Instruction {
+public:
+    virtual ~VariableLengthArrayInstruction() = default;
+    VariableLengthArrayInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpVariableLengthArrayINTEL); }
+
+    uint32_t result_type() const noexcept;
+    uint32_t length_id() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_length_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class SaveMemoryInstruction : public Instruction {
+public:
+    virtual ~SaveMemoryInstruction() = default;
+    SaveMemoryInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpSaveMemoryINTEL); }
+
+    uint32_t ptr_id() const noexcept;
+    void set_ptr_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class RestoreMemoryInstruction : public Instruction {
+public:
+    virtual ~RestoreMemoryInstruction() = default;
+    RestoreMemoryInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpRestoreMemoryINTEL); }
+
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class SubgroupSwapInstruction : public Instruction {
+public:
+    virtual ~SubgroupSwapInstruction() = default;
+    SubgroupSwapInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpSubgroupSwapINTEL); }
+
+    static constexpr std::array<uint32_t, 5> matching_opcodes()
+    {
+        return {
+            static_cast<uint32_t>(spv::Op::OpSubgroupSwapINTEL),
+            static_cast<uint32_t>(spv::Op::OpSubgroupShuffleINTEL),
+            static_cast<uint32_t>(spv::Op::OpSubgroupShuffleDownINTEL),
+            static_cast<uint32_t>(spv::Op::OpSubgroupShuffleUpINTEL),
+            static_cast<uint32_t>(spv::Op::OpSubgroupShuffleXorINTEL)
+        };
+    }
+
+    uint32_t result_type() const noexcept;
+    uint32_t current_id() const noexcept;
+    uint32_t next_id() const noexcept;
+    uint32_t delta_id() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_current_id(uint32_t id) noexcept;
+    void set_next_id(uint32_t id) noexcept;
+    void set_delta_id(uint32_t id) noexcept;
+    void set_previous_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class SubgroupBlockInstruction : public Instruction {
+public:
+    virtual ~SubgroupBlockInstruction() = default;
+    SubgroupBlockInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpSubgroupBlockReadINTEL); }
+
+    static constexpr std::array<uint32_t, 6> matching_opcodes()
+    {
+        return {
+            static_cast<uint32_t>(spv::Op::OpSubgroupBlockReadINTEL),
+            static_cast<uint32_t>(spv::Op::OpSubgroupBlockWriteINTEL),
+            static_cast<uint32_t>(spv::Op::OpSubgroupImageBlockReadINTEL),
+            static_cast<uint32_t>(spv::Op::OpSubgroupImageBlockWriteINTEL),
+            static_cast<uint32_t>(spv::Op::OpSubgroupImageMediaBlockReadINTEL),
+            static_cast<uint32_t>(spv::Op::OpSubgroupImageMediaBlockWriteINTEL)
+        };
+    }
+
+    uint32_t result_type() const noexcept;
+    uint32_t data_id() const noexcept;
+    uint32_t ptr_id() const noexcept;
+    uint32_t image_id() const noexcept;
+    uint32_t coordinate_id() const noexcept;
+    uint32_t width_id() const noexcept;
+    uint32_t height_id() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_data_id(uint32_t id) noexcept;
+    void set_ptr_id(uint32_t id) noexcept;
+    void set_image_id(uint32_t id) noexcept;
+    void set_coordinate_id(uint32_t id) noexcept;
+    void set_width_id(uint32_t id) noexcept;
+    void set_height_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class ConvertHandleInstruction : public Instruction {
+public:
+    virtual ~ConvertHandleInstruction() = default;
+    ConvertHandleInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpConvertHandleToImageINTEL); }
+
+    static constexpr std::array<uint32_t, 3> matching_opcodes()
+    {
+        return {
+            static_cast<uint32_t>(spv::Op::OpConvertHandleToImageINTEL),
+            static_cast<uint32_t>(spv::Op::OpConvertHandleToSamplerINTEL),
+            static_cast<uint32_t>(spv::Op::OpConvertHandleToSampledImageINTEL)
+        };
+    }
+
+    uint32_t result_type() const noexcept;
+    uint32_t handle_id() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_handle_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class ClampInstruction : public Instruction {
+public:
+    virtual ~ClampInstruction() = default;
+    ClampInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpClampConvertFToSINTEL); }
+
+    static constexpr std::array<uint32_t, 2> matching_opcodes()
+    {
+        return {
+            static_cast<uint32_t>(spv::Op::OpClampConvertFToSINTEL),
+            static_cast<uint32_t>(spv::Op::OpClampStochasticRoundFToSINTEL)
+        };
+    }
+
+    uint32_t result_type() const noexcept;
+    uint32_t convert_id() const noexcept;
+    uint32_t seed_id() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_convert_id(uint32_t id) noexcept;
+    void set_seed_id(uint32_t id) noexcept;
+    void set_next_seed_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class PredicatedInstruction : public Instruction {
+public:
+    virtual ~PredicatedInstruction() = default;
+    PredicatedInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpPredicatedStoreINTEL); }
+
+    static constexpr std::array<uint32_t, 2> matching_opcodes()
+    {
+        return {
+            static_cast<uint32_t>(spv::Op::OpPredicatedStoreINTEL),
+            static_cast<uint32_t>(spv::Op::OpPredicatedLoadINTEL)
+        };
+    }
+
+    uint32_t result_type() const noexcept;
+    uint32_t ptr_id() const noexcept;
+    uint32_t predicate_id() const noexcept;
+    uint32_t default_value_id() const noexcept;
+    uint32_t object_id() const noexcept;
+    uint32_t store_ptr_id() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_ptr_id(uint32_t id) noexcept;
+    void set_predicate_id(uint32_t id) noexcept;
+    void set_default_value_id(uint32_t id) noexcept;
+    void set_object_id(uint32_t id) noexcept;
+    void set_store_ptr_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class AsmInstruction : public Instruction {
+public:
+    virtual ~AsmInstruction() = default;
+    AsmInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpAsmCallINTEL); }
+
+    uint32_t result_type() const noexcept;
+    uint32_t assembly_id() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_assembly_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class SpecConstantInstruction : public Instruction {
+public:
+    virtual ~SpecConstantInstruction() = default;
+    SpecConstantInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpSpecConstantTargetINTEL); }
+
+    uint32_t result_type() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class ConditionalInstruction : public Instruction {
+public:
+    virtual ~ConditionalInstruction() = default;
+    ConditionalInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpConditionalCapabilityINTEL); }
+
+    static constexpr std::array<uint32_t, 4> matching_opcodes()
+    {
+        return {
+            static_cast<uint32_t>(spv::Op::OpConditionalCapabilityINTEL),
+            static_cast<uint32_t>(spv::Op::OpConditionalExtensionINTEL),
+            static_cast<uint32_t>(spv::Op::OpConditionalEntryPointINTEL),
+            static_cast<uint32_t>(spv::Op::OpConditionalCopyObjectINTEL)
+        };
+    }
+
+    uint32_t result_type() const noexcept;
+    uint32_t condition_id() const noexcept;
+    uint32_t extension_id() const noexcept;
+    uint32_t entry_point_id() const noexcept;
+    uint32_t name_id() const noexcept;
+    uint32_t true_value_id() const noexcept;
+    uint32_t false_value_id() const noexcept;
+    uint32_t capability_id() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_condition_id(uint32_t id) noexcept;
+    void set_extension_id(uint32_t id) noexcept;
+    void set_entry_point_id(uint32_t id) noexcept;
+    void set_name_id(uint32_t id) noexcept;
+    void set_true_value_id(uint32_t id) noexcept;
+    void set_false_value_id(uint32_t id) noexcept;
+    void set_capability_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
+
+class VmeImageInstruction : public Instruction {
+public:
+    virtual ~VmeImageInstruction() = default;
+    VmeImageInstruction(uint32_t word_count, uint32_t opcode,
+        uint32_t result_id, uint32_t type_id,
+        std::vector<uint32_t> words, std::vector<Operand> operands)
+        : Instruction(word_count, opcode, result_id, type_id,
+                      std::move(words), std::move(operands)) {}
+
+    static constexpr uint32_t opcode_id()
+    { return static_cast<uint32_t>(spv::Op::OpVmeImageINTEL); }
+
+    uint32_t result_type() const noexcept;
+    uint32_t image_id() const noexcept;
+    uint32_t coordinate_id() const noexcept;
+    uint32_t width_id() const noexcept;
+    uint32_t height_id() const noexcept;
+    uint32_t data_id() const noexcept;
+    void set_result_type(uint32_t id) noexcept;
+    void set_image_id(uint32_t id) noexcept;
+    void set_coordinate_id(uint32_t id) noexcept;
+    void set_width_id(uint32_t id) noexcept;
+    void set_height_id(uint32_t id) noexcept;
+    void set_data_id(uint32_t id) noexcept;
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+    std::vector<uint32_t> serialize() const override;
+};
 
 }  // namespace spirv_rewriter
 

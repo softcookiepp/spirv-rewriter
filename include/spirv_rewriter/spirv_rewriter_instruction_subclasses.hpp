@@ -21,11 +21,15 @@
 
 /**
  * @file spirv_rewriter_instruction_subclasses.hpp
- * @brief Instruction subclasses with typed operand accessors.
+ * @brief Instruction subclasses with typed operand accessors and word
+ *        manipulation.
  *
  * Provides a thin subclass hierarchy over Instruction so that each opcode
- * carries its own typed accessors (e.g. VariableInstruction::storage_class()).
- * This replaces raw word-index magic numbers with self-documenting methods.
+ * carries its own typed accessors (e.g. VariableInstruction::storage_class())
+ * and its own word-manipulation facade (e.g. VariableInstruction::mutate()).
+ * This replaces raw word-index magic numbers with self-documenting methods and
+ * encapsulates SPIR-V word handling inside the instruction class itself,
+ * making word handling far more maintainable.
  *
  * Current subclasses:
  *   VariableInstruction          — OpVariable (storage_class)
@@ -49,6 +53,8 @@
  * for (const std::unique_ptr<Instruction>& inst : module->instructions()) {
  *     if (auto var = spirv_rewriter::as<VariableInstruction>(inst.get())) {
  *         uint32_t sc = var->storage_class();
+ *         // typed word mutation:
+ *         var->mutate([](std::span<uint32_t> w) { w[1] = 42; });
  *     }
  * }
  * @endcode
@@ -60,10 +66,17 @@
 #include <memory>
 #include <span>
 #include <vector>
+#include <functional>
 #include <spirv/unified1/spirv.hpp>
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
+#include "spirv_rewriter/spirv_rewriter_instruction_intel.hpp"
+#include "spirv_rewriter/spirv_rewriter_instruction_intel_families.hpp"
 
 namespace spirv_rewriter {
+
+// Forward-declare the base class so the `as` template signatures above see it
+// (core.hpp declares Instruction later, after this header is included).
+class Instruction;
 
 // ── as<T> helper templates ───────────────────────────────────────────
 
@@ -105,10 +118,56 @@ std::shared_ptr<T> as(std::shared_ptr<const Instruction>& inst);
 template<typename T>
 std::shared_ptr<T> as(const std::shared_ptr<const Instruction>& inst);
 
+// ── Word-manipulation facade (common to every subclass) ────────────────
+
+/**
+ * @brief Mutate instruction words in-place via callback, re-syncing cached
+ *        result_id_/type_id_ from the raw words.
+ *
+ * Subclasses use this typed facade to encapsulate opcode-specific word
+ * manipulation (trailing-zero trimming, ID remapping, ...) so complex SPIR-V
+ * word handling lives inside the instruction class instead of in Module /
+ * pass code. The caller owns bound_ updates (module-level state).
+ *
+ * @param mutator Lambda receiving the mutable word span.
+ */
+template<typename F>
+void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+
+/**
+ * @brief Set the instruction's result ID, writing the raw word at the
+ *        RESULT_ID operand offset and syncing cached fields.
+ *
+ * @param id The new result ID.
+ */
+void set_result_id(uint32_t id) noexcept;
+
+/**
+ * @brief Set the instruction's type ID, writing the raw word at the
+ *        TYPE_ID operand offset and syncing cached fields.
+ *
+ * @param id The new type ID.
+ */
+void set_type_id(uint32_t id) noexcept;
+
+/**
+ * @brief Replace all occurrences of old_id with new_id within this
+ *        instruction's words, then re-sync cached fields.
+ *
+ * @param old_id The ID being remapped.
+ * @param new_id The replacement ID.
+ */
+void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+
+/**
+ * @brief Trim trailing zero ID operands (GPU driver rejects Id=0).
+ */
+void trim_trailing_zeros() noexcept;
+
 // ── VariableInstruction (OpVariable) ─────────────────────────────────
 
 /**
- * @brief OpVariable with typed storage_class accessor.
+ * @brief OpVariable with typed storage_class accessor and word mutation.
  */
 class VariableInstruction : public Instruction {
 public:
@@ -124,6 +183,16 @@ public:
     /// Storage class (e.g. UniformConstant, Uniform, StorageBuffer).
     uint32_t storage_class() const noexcept;
 
+    /// Set the storage class, writing the raw word at its operand offset.
+    void set_storage_class(uint32_t id) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpVariable: copy words, fix word count, swap
     /// IdResultType/IdResult for SPIR-V compliance (parser expects
     /// type_id before result_id for OpVariable).
@@ -133,7 +202,7 @@ public:
 // ── LoadInstruction (OpLoad) ─────────────────────────────────────────
 
 /**
- * @brief OpLoad with typed pointer accessor and volatile flag.
+ * @brief OpLoad with typed pointer accessor, volatile flag, and word mutation.
  */
 class LoadInstruction : public Instruction {
 public:
@@ -152,9 +221,21 @@ public:
     /// Whether this load has memory semantics (volatile).
     bool is_volatile() const noexcept;
 
+    /// Set the pointer being loaded from, writing the raw word at its offset.
+    void set_pointer(uint32_t id) noexcept;
+
+    /// Set the volatile flag, writing the raw word at its offset.
+    void set_volatile(bool volatile_flag) noexcept;
+
     /// Trim trailing optional operands that are zero (GPU driver rejects
     /// ID=0).  Mutates words_ in place.
     void trim_trailing_zeros() noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
 
     /// Serialize this OpLoad: copy words, fix word count, swap
     /// IdResultType/IdResult when needed.
@@ -164,7 +245,7 @@ public:
 // ── StoreInstruction (OpStore) ───────────────────────────────────────
 
 /**
- * @brief OpStore with typed pointer and value accessors.
+ * @brief OpStore with typed pointer and value accessors, and word mutation.
  */
 class StoreInstruction : public Instruction {
 public:
@@ -186,8 +267,23 @@ public:
     /// Whether this store has memory semantics (volatile).
     bool is_volatile() const noexcept;
 
+    /// Set the pointer being stored to, writing the raw word at its offset.
+    void set_pointer(uint32_t id) noexcept;
+
+    /// Set the value being stored, writing the raw word at its offset.
+    void set_value(uint32_t id) noexcept;
+
+    /// Set the volatile flag, writing the raw word at its offset.
+    void set_volatile(bool volatile_flag) noexcept;
+
     /// Trim trailing zero ID operands (GPU driver rejects Id=0).
     void trim_trailing_zeros() noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
 
     /// Serialize this OpStore: copy words, fix word count, swap
     /// IdResultType/IdResult when needed.
@@ -197,7 +293,7 @@ public:
 // ── DecorateInstruction (OpDecorate) ────────────────────────────────
 
 /**
- * @brief OpDecorate with typed target and decoration accessor.
+ * @brief OpDecorate with typed target and decoration accessor, and word mutation.
  */
 class DecorateInstruction : public Instruction {
 public:
@@ -219,14 +315,27 @@ public:
     /// Additional operands after the decoration kind.
     std::span<const uint32_t> operands() const noexcept;
 
+    /// Set the target ID being decorated, writing the raw word at its offset.
+    void set_target(uint32_t id) noexcept;
+
+    /// Set the decoration kind, writing the raw word at its offset.
+    void set_decoration(uint32_t id) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpDecorate: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
 
-// ── FunctionCallInstruction (OpFunctionCall) ─────────────────────────
+// ── FunctionCallInstruction (OpFunctionCall) ────────────────────────
 
 /**
- * @brief OpFunctionCall with typed function and argument accessors.
+ * @brief OpFunctionCall with typed function and argument accessors, and word mutation.
  */
 class FunctionCallInstruction : public Instruction {
 public:
@@ -248,6 +357,19 @@ public:
     /// Number of arguments.
     uint32_t argument_count() const noexcept;
 
+    /// Set the function being called, writing the raw word at its offset.
+    void set_function(uint32_t id) noexcept;
+
+    /// Set the argument IDs, writing the raw words at their offsets.
+    void set_arguments(std::span<const uint32_t> args) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpFunctionCall: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
@@ -255,7 +377,7 @@ public:
 // ── ImageReadInstruction (OpImageRead) ───────────────────────────────
 
 /**
- * @brief OpImageRead with typed image, coordinate, and LOD accessors.
+ * @brief OpImageRead with typed image, coordinate, and LOD accessors, and word mutation.
  */
 class ImageReadInstruction : public Instruction {
 public:
@@ -280,6 +402,22 @@ public:
     /// Whether ImageOperands is present.
     bool has_image_operands() const noexcept;
 
+    /// Set the image sample being read, writing the raw word at its offset.
+    void set_image(uint32_t id) noexcept;
+
+    /// Set the coordinate (vector ID) used for the read, writing the raw word.
+    void set_coordinate(uint32_t id) noexcept;
+
+    /// Set the LOD level, writing the raw word at its offset.
+    void set_lod(uint32_t id) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpImageRead: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
@@ -287,7 +425,7 @@ public:
 // ── ReturnInstruction (OpReturnValue) ────────────────────────────────
 
 /**
- * @brief OpReturnValue with typed returned value accessor.
+ * @brief OpReturnValue with typed returned value accessor and word mutation.
  */
 class ReturnInstruction : public Instruction {
 public:
@@ -303,6 +441,16 @@ public:
     /// The value being returned (0 if void return).
     uint32_t value() const noexcept;
 
+    /// Set the returned value, writing the raw word at its offset.
+    void set_value(uint32_t id) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpReturnValue: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
@@ -310,7 +458,7 @@ public:
 // ── BranchConditionalInstruction (OpBranchConditional) ───────────────
 
 /**
- * @brief OpBranchConditional with typed condition and target accessors.
+ * @brief OpBranchConditional with typed condition and target accessors, and word mutation.
  */
 class BranchConditionalInstruction : public Instruction {
 public:
@@ -332,6 +480,22 @@ public:
     /// Target block ID for false branch.
     uint32_t false_target() const noexcept;
 
+    /// Set the condition ID being tested, writing the raw word at its offset.
+    void set_condition(uint32_t id) noexcept;
+
+    /// Set the true-branch target block ID, writing the raw word at its offset.
+    void set_true_target(uint32_t id) noexcept;
+
+    /// Set the false-branch target block ID, writing the raw word at its offset.
+    void set_false_target(uint32_t id) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpBranchConditional: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
@@ -339,7 +503,7 @@ public:
 // ── CapabilityInstruction (OpCapability) ─────────────────────────────
 
 /**
- * @brief OpCapability with typed capability accessor.
+ * @brief OpCapability with typed capability accessor and word mutation.
  */
 class CapabilityInstruction : public Instruction {
 public:
@@ -355,6 +519,16 @@ public:
     /// The SPIR-V capability being declared.
     spv::Capability capability() const noexcept;
 
+    /// Set the capability being declared, writing the raw word at its offset.
+    void set_capability(spv::Capability cap) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpCapability: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
@@ -362,7 +536,7 @@ public:
 // ── FunctionInstruction (OpFunction) ─────────────────────────────────
 
 /**
- * @brief OpFunction with typed function_control and function_type accessors.
+ * @brief OpFunction with typed function_control and function_type accessors, and word mutation.
  */
 class FunctionInstruction : public Instruction {
 public:
@@ -381,6 +555,19 @@ public:
     /// Function type ID (OpTypeFunction result_id).
     uint32_t function_type_id() const noexcept;
 
+    /// Set the function control mask, writing the raw word at its offset.
+    void set_function_control(uint32_t id) noexcept;
+
+    /// Set the function type ID, writing the raw word at its offset.
+    void set_function_type_id(uint32_t id) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpFunction: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
@@ -388,7 +575,7 @@ public:
 // ── ExtInstInstruction (OpExtInst) ────────────────────────────────────
 
 /**
- * @brief OpExtInst with typed extended instruction set, selector, and args.
+ * @brief OpExtInst with typed extended instruction set, selector, and args, and word mutation.
  */
 class ExtInstInstruction : public Instruction {
 public:
@@ -410,6 +597,22 @@ public:
     /// Argument IDs passed to the extended instruction.
     std::span<const uint32_t> arguments() const noexcept;
 
+    /// Set the extended instruction set ID, writing the raw word at its offset.
+    void set_extinst_set_id(uint32_t id) noexcept;
+
+    /// Set the instruction selector within the set, writing the raw word at its offset.
+    void set_selector(uint32_t id) noexcept;
+
+    /// Set the argument IDs, writing the raw words at their offsets.
+    void set_arguments(std::span<const uint32_t> args) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpExtInst: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
@@ -417,7 +620,7 @@ public:
 // ── TypeVectorInstruction (OpTypeVector) ──────────────────────────────
 
 /**
- * @brief OpTypeVector with typed component_type and component_count.
+ * @brief OpTypeVector with typed component_type and component_count, and word mutation.
  */
 class TypeVectorInstruction : public Instruction {
 public:
@@ -436,14 +639,27 @@ public:
     /// Number of components (e.g. 2, 3, 4 for vec2/vec3/vec4).
     uint32_t component_count() const noexcept;
 
+    /// Set the component type ID, writing the raw word at its offset.
+    void set_component_type(uint32_t id) noexcept;
+
+    /// Set the number of components, writing the raw word at its offset.
+    void set_component_count(uint32_t id) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpTypeVector: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
 
-// ── TypeMatrixInstruction (OpTypeMatrix) ─────────────────────────────
+// ── TypeMatrixInstruction (OpTypeMatrix) ──────────────────────────────
 
 /**
- * @brief OpTypeMatrix with typed column_type accessor.
+ * @brief OpTypeMatrix with typed column_type accessor and word mutation.
  */
 class TypeMatrixInstruction : public Instruction {
 public:
@@ -462,6 +678,19 @@ public:
     /// Column count (literal integer).
     uint32_t column_count() const noexcept;
 
+    /// Set the column type ID, writing the raw word at its offset.
+    void set_column_type(uint32_t id) noexcept;
+
+    /// Set the column count, writing the raw word at its offset.
+    void set_column_count(uint32_t id) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpTypeMatrix: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
@@ -469,7 +698,7 @@ public:
 // ── TypeArrayInstruction (OpTypeArray) ───────────────────────────────
 
 /**
- * @brief OpTypeArray with typed element_type and size accessors.
+ * @brief OpTypeArray with typed element_type and size, and word mutation.
  */
 class TypeArrayInstruction : public Instruction {
 public:
@@ -488,6 +717,19 @@ public:
     /// Size ID (constant OpConstant result_id).
     uint32_t size() const noexcept;
 
+    /// Set the element type ID, writing the raw word at its offset.
+    void set_element_type(uint32_t id) noexcept;
+
+    /// Set the size, writing the raw word at its offset.
+    void set_size(uint32_t id) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpTypeArray: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
@@ -495,7 +737,7 @@ public:
 // ── TypePointerInstruction (OpTypePointer) ───────────────────────────
 
 /**
- * @brief OpTypePointer with typed storage_class and type accessors.
+ * @brief OpTypePointer with typed storage_class and type accessors, and word mutation.
  */
 class TypePointerInstruction : public Instruction {
 public:
@@ -514,11 +756,24 @@ public:
     /// Pointed-to type ID.
     uint32_t type() const noexcept;
 
+    /// Set the storage class, writing the raw word at its offset.
+    void set_storage_class(uint32_t id) noexcept;
+
+    /// Set the pointed-to type ID, writing the raw word at its offset.
+    void set_type(uint32_t id) noexcept;
+
+    /// Word-manipulation facade: typed mutation of SPIR-V words.
+    void mutate(std::function<void(std::span<uint32_t>)> mutator) noexcept;
+    void set_result_id(uint32_t id) noexcept;
+    void set_type_id(uint32_t id) noexcept;
+    void remap_id_references(uint32_t old_id, uint32_t new_id) noexcept;
+    void trim_trailing_zeros() noexcept;
+
     /// Serialize this OpTypePointer: copy words, fix word count.
     std::vector<uint32_t> serialize() const override;
 };
 
-// ── Instruction factory ──────────────────────────────────────────────
+// ── Instruction factory ───────────────────────────────────────────────
 
 /**
  * @brief Parse words and return a subclass-aware Instruction.

@@ -38,6 +38,7 @@
 
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
 #include "spirv_rewriter/spirv_rewriter_pass.hpp"
+#include "spirv_rewriter/spirv_rewriter_instruction_subclasses.hpp"
 #include <spirv/unified1/spirv.hpp>
 
 namespace spirv_rewriter {
@@ -121,8 +122,9 @@ public:
             bool has_precise = false;
             for (const auto& d : module.find_all(static_cast<spv::Op>(71))) {
                 if (d->words().size() >= 3 &&
-                    d->words()[1] == var_id &&
-                    d->words()[2] == static_cast<uint32_t>(spv::Decoration(52))) {
+                    as<DecorateInstruction>(d)->target() == var_id &&
+                    as<DecorateInstruction>(d)->decoration() ==
+                        static_cast<uint32_t>(spv::Decoration(52))) {
                     has_precise = true;
                     break;
                 }
