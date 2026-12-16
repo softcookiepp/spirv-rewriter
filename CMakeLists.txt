@@ -117,6 +117,8 @@ if(SPIRV_REWRITER_BUILD_TESTS)
         tests/test_pass_invert.cpp
         tests/test_pass_descriptor.cpp
         tests/test_core_module.cpp
+        tests/test_optimization_passes.cpp
+        tests/test_modify_vector_width_gpu.cpp
     )
 
     target_link_libraries(test-spirv-rewriter

@@ -2189,6 +2189,11 @@ uint32_t Module::modify_vector_width(
     if (!old_vec || old_vec->opcode() != static_cast<uint32_t>(spv::Op::OpTypeVector))
         return 0;
 
+    // Keep a raw pointer to the old instruction so we can skip it in the
+    // final remap pass (otherwise its result_id gets remapped away and
+    // erase_by_id() can't find it).
+    Instruction* old_vec_raw = old_vec.get();
+
     // 2. Extract component type.
     //    For 5-word layout: [wc+Op, result_type, result_id, component_type,
     //    component_count] → component_type at words[3].
@@ -2315,6 +2320,11 @@ uint32_t Module::modify_vector_width(
         uint32_t operand_id = 0;
         uint32_t result_id = inst->result_id();
 
+        // Skip the old vector type itself — erase_by_id() at the end
+        // will remove it.  Remapping it would give it new_vector_id,
+        // creating a duplicate with the actual replacement.
+        if (result_id == old_vector_type_id) continue;
+
         if (op == static_cast<uint32_t>(spv::Op::OpTypeMatrix)) {
             // Column type is at words[2].
             const auto& w = inst->words();
@@ -2374,18 +2384,36 @@ uint32_t Module::modify_vector_width(
             else if (op == static_cast<uint32_t>(spv::Op::OpTypePointer)) {
                 new_w[3] = new_vector_id;
             }
+            else if (op == static_cast<uint32_t>(spv::Op::OpTypeArray) ||
+                     op == static_cast<uint32_t>(spv::Op::OpTypeRuntimeArray)) {
+                // [wc+Op, result_id, element_count, element_type]
+                new_w[3] = new_vector_id;
+            }
+            else if (op == static_cast<uint32_t>(spv::Op::OpTypeStruct)) {
+                // Remap all operand words that reference old/new vector IDs.
+                for (size_t w = 2; w < new_w.size(); ++w) {
+                    if (new_w[w] == old_vector_type_id ||
+                        new_w[w] == new_vector_id) {
+                        new_w[w] = new_vector_id;
+                    }
+                }
+            }
             else {
                 new_w[1] = new_vector_id;
             }
 
             auto new_inst = create_instruction(new_w);
             if (new_inst) {
-                replace(
-                    std::find_if(instructions_.begin(), instructions_.end(),
-                        [&inst](const std::unique_ptr<Instruction>& instr) {
-                            return instr.get() == inst;
-                        }),
-                    std::move(new_inst), result_id, result_id);
+                auto it = std::find_if(instructions_.begin(), instructions_.end(),
+                    [&inst](const std::unique_ptr<Instruction>& instr) {
+                        return instr.get() == inst;
+                    });
+                replace(it, std::move(new_inst), result_id, result_id);
+                // replace() inserts before the old instruction and only erases
+                // the old one when old_id != new_id.  Since we pass the same
+                // ID for both (result_id), the old instruction remains.  Erase
+                // it manually here to avoid duplicate-ID errors.
+                erase(std::next(it));
             }
 
             // Restore original component_count for vector types.
@@ -2406,7 +2434,19 @@ uint32_t Module::modify_vector_width(
         }
     }
 
-    // 6. Remove the old vector type instruction.
+    // 7. Remap all remaining references to old_vector_type_id -> new_vector_id
+    //    in non-dependent instructions (e.g. OpConstantComposite, OpLoad,
+    //    OpFunctionParameter, etc.) that were not covered by the per-type
+    //    remap above.
+    //    Skip the old vec type itself so its result_id stays intact for
+    //    erase_by_id() to find it afterwards.
+    for (auto& instr : instructions_) {
+        if (instr.get() == old_vec_raw) continue;
+        remap_id_references(*instr, old_vector_type_id, new_vector_id,
+                            true, new_vector_id);
+    }
+
+    // 8. Remove the old vector type instruction.
     erase_by_id(old_vector_type_id);
 
     return new_vector_id;
