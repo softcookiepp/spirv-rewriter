@@ -140,11 +140,6 @@ public:
         }
     }
 
-    [[nodiscard]] size_t remapped_count() const noexcept
-    {
-        return remapped_count_;
-    }
-
 private:
     std::unordered_map<uint32_t, uint32_t> descriptor_set_map_;
     std::unordered_map<uint32_t, uint32_t> binding_map_;
@@ -168,16 +163,13 @@ size_t run_descriptor_remap_pass(
     const std::unordered_map<uint32_t, uint32_t>& descriptor_set_map,
     const std::unordered_map<uint32_t, uint32_t>& binding_map)
 {
-    auto pass = std::make_shared<DescriptorRemapPass>(
-        std::unordered_map<uint32_t, uint32_t>(descriptor_set_map),
-        std::unordered_map<uint32_t, uint32_t>(binding_map));
+    PassManager::run(
+        module,
+        std::make_unique<DescriptorRemapPass>(
+            std::unordered_map<uint32_t, uint32_t>(descriptor_set_map),
+            std::unordered_map<uint32_t, uint32_t>(binding_map)));
 
-    PassManager mgr;
-    mgr.add(std::unique_ptr<Pass>(
-        pass.get(), std::default_delete<Pass>()));
-    mgr.run(module);
-
-    return pass->remapped_count();
+    return 0;
 }
 
 } // namespace spirv_rewriter

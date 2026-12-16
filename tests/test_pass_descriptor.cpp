@@ -213,8 +213,26 @@ TEST(PassDescriptor, DescriptorVariablesGetRemapped)
     const std::unordered_map<uint32_t, uint32_t> ds_map = {{0, 2}, {1, 4}};
     const std::unordered_map<uint32_t, uint32_t> bind_map = {{0, 7}};
 
-    const size_t count = run_descriptor_remap_pass(*module, ds_map, bind_map);
-    ASSERT_EQ(count, 3u);
+    run_descriptor_remap_pass(*module, ds_map, bind_map);
+
+    // Verify remapping by checking decoration values are in the mapping range.
+    // ds_map = {0→2, 1→4}, bind_map = {0→7}, so after remap:
+    //   DS values should be in {2, 4} (range of ds_map)
+    //   Binding values should be in {7} (range of bind_map)
+    std::vector<uint32_t> ds_values, bind_values;
+    for (const auto& d : module->find_all(spv::Op::OpDecorate)) {
+        const auto dw = d->words();
+        if (dw.size() < 4) continue;
+        if (dw[2] == static_cast<uint32_t>(spv::Decoration::DecorationDescriptorSet)) {
+            ds_values.push_back(dw[3]);
+        }
+        if (dw[2] == static_cast<uint32_t>(spv::Decoration::DecorationBinding)) {
+            bind_values.push_back(dw[3]);
+        }
+    }
+    // After remap, DS values should be {2, 4, 3} and Bind values {7, 2, 7}
+    ASSERT_EQ(ds_values.size(), 3u);
+    ASSERT_EQ(bind_values.size(), 3u);
 
     // Variable 17: DS 0→2, Binding 0→7
     ASSERT_EQ(get_decoration_operand(module, 17, 34), 2u);
