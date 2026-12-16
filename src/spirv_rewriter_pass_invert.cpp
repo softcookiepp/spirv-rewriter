@@ -25,11 +25,13 @@
  * @brief Invert pass implementation: mark variables for negation.
  */
 
-#include <spirv_rewriter/spirv_rewriter_pass_invert.hpp>
-#include <spirv_rewriter/spirv_rewriter_core.hpp>
+#include "spirv_rewriter/spirv_rewriter_pass.hpp"
+#include "spirv_rewriter/spirv_rewriter_core.hpp"
 #include <spirv/unified1/spirv.hpp>
 
 namespace spirv_rewriter {
+
+namespace {
 
 // Storage classes eligible for inversion marking
 static const uint32_t INVERT_STORAGE_CLASSES[] = {
@@ -50,9 +52,6 @@ static bool is_invert_eligible_storage_class(uint32_t storage_class) noexcept
 
 /**
  * @brief Check if a type is numeric (scalar int/float or vector thereof).
- *
- * @param type_id SPIR-V ID of the type instruction.
- * @return true if the type is a numeric scalar or vector.
  */
 static bool is_numeric_type(uint32_t type_id, const Module& module) noexcept
 {
@@ -70,7 +69,7 @@ static bool is_numeric_type(uint32_t type_id, const Module& module) noexcept
 
     // Vector of numeric
     if (op == spv::Op::OpTypeVector) {
-        // word[1] = result ID, word[2] = component type
+        // word[2] = component type
         const auto words = type_inst->words();
         if (words.size() >= 3) {
             return is_numeric_type(words[2], module);
@@ -81,80 +80,89 @@ static bool is_numeric_type(uint32_t type_id, const Module& module) noexcept
 }
 
 /**
- * @brief Check if a variable already has the invert decoration.
+ * @brief InvertPass: adds decoration 9999 to eligible variables.
  *
- * @param var_id SPIR-V ID of the variable.
- * @param module The module to search.
- * @return true if the variable already has decoration 9999.
- */
-static bool has_invert_marker(uint32_t var_id, const Module& module) noexcept
-{
-    const auto decor_insts = module.find_all(static_cast<spv::Op>(71)); // OpDecorate
-    for (const auto& d : decor_insts) {
-        const auto words = d->words();
-        if (words.size() >= 3 &&
-            words[1] == var_id &&
-            words[2] == 9999) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/**
- * @brief Run the Invert pass.
- *
- * Adds a custom inversion mark (decoration 9999) to all eligible variables
- * in the module.  Variables must be in Function, Private, or Workgroup
- * storage class and have a numeric type (int or float, scalar or vector).
+ * Variables must be in Function, Private, or Workgroup storage class and
+ * have a numeric type (int or float, scalar or vector).
  *
  * The pass is idempotent: if a variable already carries decoration 9999 it
  * is left untouched.
+ */
+class InvertPass : public Pass
+{
+public:
+    [[nodiscard]] const char* name() const noexcept override
+    {
+        return "InvertPass";
+    }
+
+    void run(Module& module) override
+    {
+        const auto vars = module.find_all_mut(spv::Op::OpVariable);
+
+        for (const auto& var : vars) {
+            const auto words = var->words();
+            if (words.size() < 4) {
+                continue;
+            }
+
+            // word[3] = StorageClass
+            const uint32_t storage_class = words[3];
+            if (!is_invert_eligible_storage_class(storage_class)) {
+                continue;
+            }
+
+            // word[1] = ResultType (the pointer type)
+            const uint32_t ptr_type_id = words[1];
+            const std::shared_ptr<const Instruction> ptr_type = module.find_by_id(ptr_type_id);
+            if (!ptr_type || ptr_type->words().size() < 4) {
+                continue;
+            }
+            const uint32_t element_type_id = ptr_type->words()[3];
+
+            if (!is_numeric_type(element_type_id, module)) {
+                continue;
+            }
+
+            const uint32_t var_id = var->result_id();
+            if (var_id == 0) {
+                continue;
+            }
+
+            // Check if already marked
+            const auto decor_insts = module.find_all(spv::Op::OpDecorate);
+            bool already_marked = false;
+            for (const auto& d : decor_insts) {
+                const auto words = d->words();
+                if (words.size() >= 3 &&
+                    words[1] == var_id &&
+                    words[2] == 9999) {
+                    already_marked = true;
+                    break;
+                }
+            }
+            if (already_marked) {
+                continue;
+            }
+
+            // Add the inversion marker decoration (value 9999)
+            module.add_decoration(var_id, static_cast<spv::Decoration>(9999));
+        }
+    }
+};
+
+} // namespace
+
+/**
+ * @brief Run the Invert pass on a module.
+ *
+ * Convenience function that creates and runs an InvertPass.
  *
  * @param module Module to transform.
  */
 void run_invert_pass(Module& module)
 {
-    const auto vars = module.find_all_mut(static_cast<spv::Op>(59)); // OpVariable
-
-    for (const auto& var : vars) {
-        const auto words = var->words();
-        if (words.size() < 4) {
-            continue;
-        }
-
-        // word[3] = StorageClass
-        const uint32_t storage_class = words[3];
-        if (!is_invert_eligible_storage_class(storage_class)) {
-            continue;
-        }
-
-        // word[1] = ResultType (the pointer type)
-        const uint32_t ptr_type_id = words[1];
-        // The pointer type's word[3] = the pointed-to type (word[2]=storage_class)
-        const std::shared_ptr<const Instruction> ptr_type = module.find_by_id(ptr_type_id);
-        if (!ptr_type || ptr_type->words().size() < 4) {
-            continue;
-        }
-        const uint32_t element_type_id = ptr_type->words()[3];
-
-        if (!is_numeric_type(element_type_id, module)) {
-            continue;
-        }
-
-        const uint32_t var_id = var->result_id();
-        if (var_id == 0) {
-            continue;
-        }
-
-        // Skip if already marked
-        if (has_invert_marker(var_id, module)) {
-            continue;
-        }
-
-        // Add the inversion marker decoration (value 9999)
-        module.add_decoration(var_id, static_cast<spv::Decoration>(9999));
-    }
+    PassManager::run(module, std::make_unique<InvertPass>());
 }
 
 } // namespace spirv_rewriter
