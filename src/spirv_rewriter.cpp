@@ -545,13 +545,16 @@ const char* op_name(spv::Op opcode) noexcept
 Instruction::Instruction(const uint32_t word_count)
     : word_count_(word_count), opcode_(0), result_id_(0), type_id_(0)
 {
-    words_.resize(word_count, 0);
+    // Pre-allocate the cached words vector
+    cached_words_.resize(word_count, 0);
+    // Pre-populate operands_ from initial (zeroed) cache
+    operands_.resize(word_count);
+    set_result_id(0);  // mark cache dirty so build_words_ syncs operands_
 }
 
 spv::Op Instruction::opcode() const noexcept
 {
-    // Opcode is in the high 16 bits of the first word.
-    return static_cast<spv::Op>(words_.front() & 0xFFFF);
+    return static_cast<spv::Op>(build_words_()[0] & 0xFFFF);
 }
 
 uint16_t Instruction::word_count() const noexcept
@@ -571,23 +574,28 @@ uint32_t Instruction::type_id() const noexcept
 
 std::span<const uint32_t> Instruction::words() const noexcept
 {
-    return words_;
+    build_words_();
+    return cached_words_;
 }
 
 std::vector<uint32_t>& Instruction::words()
 {
-    return words_;
+    build_words_();
+    words_cached_ = false;
+    return cached_words_;
 }
 
 std::span<uint32_t> Instruction::mutable_words() noexcept
 {
-    return words_;
+    build_words_();
+    words_cached_ = false;
+    return cached_words_;
 }
 
 uint32_t& Instruction::opcode()
 {
-    // Keep opcode_ in sync with words_[0]
-    opcode_ = words_.front() & 0xFFFF;
+    // Keep opcode_ in sync with the first word
+    opcode_ = build_words_()[0] & 0xFFFF;
     return opcode_;
 }
 
@@ -599,6 +607,7 @@ std::span<const Instruction::Operand> Instruction::operands() const noexcept
 void Instruction::set_operands(const std::vector<Operand>& ops)
 {
     operands_ = ops;
+    words_cached_ = false;
 }
 
 const char* Instruction::operand_type_name(const uint32_t type_code) noexcept
@@ -622,41 +631,35 @@ const char* Instruction::operand_type_name() const noexcept
 uint32_t Instruction::operand_value_at(size_t index) const noexcept
 {
     if (index >= operands_.size()) return 0;
-    const Operand& op = operands_[index];
-    if (op.offset < words_.size()) {
-        return words_[op.offset];
-    }
-    return 0;
+    return operands_[index].value;
 }
 
 void Instruction::set_result_id(const uint32_t id) noexcept
 {
     result_id_ = id;
-    // Also update the raw words at the result_id operand offset
-    std::span<uint32_t> w = mutable_words();
-    for (const Operand& op : operands_) {
-        if (op.type == static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-            w[op.offset] = id;
+    // Update the operand value at the result_id operand index
+    for (size_t i = 0; i < operands_.size(); ++i) {
+        if (operands_[i].type ==
+                static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
+            operands_[i].value = id;
             break;
         }
     }
+    words_cached_ = false;
 }
 
 void Instruction::set_type_id(uint32_t id) noexcept
 {
     type_id_ = id;
-    // Update the raw word at the TYPE_ID operand offset, not blindly at w[1]
-    // (w[1] is result_id for most opcodes, not type_id).
-    std::span<uint32_t> w = mutable_words();
-    for (const Operand& op : operands_) {
-        if (op.type == static_cast<uint32_t>(
-                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
-            if (op.offset < w.size()) {
-                w[op.offset] = id;
-            }
+    // Update the operand value at the TYPE_ID operand index
+    for (size_t i = 0; i < operands_.size(); ++i) {
+        if (operands_[i].type ==
+                static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
+            operands_[i].value = id;
             break;
         }
     }
+    words_cached_ = false;
 }
 
 void Instruction::refresh_id_fields() noexcept
@@ -666,15 +669,11 @@ void Instruction::refresh_id_fields() noexcept
     for (const auto& op : operands_) {
         if (op.type == static_cast<uint32_t>(
                 spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-            if (op.offset < words_.size()) {
-                new_id = words_[op.offset];
-            }
+            new_id = op.value;
         }
         else if (op.type == static_cast<uint32_t>(
                 spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
-            if (op.offset < words_.size()) {
-                new_type_id = words_[op.offset];
-            }
+            new_type_id = op.value;
         }
     }
     result_id_ = new_id;
@@ -683,45 +682,127 @@ void Instruction::refresh_id_fields() noexcept
 
 void Instruction::resize(const uint16_t new_word_count)
 {
-    const size_t old_size = words_.size();
-    words_.resize(new_word_count, 0);
-    // Adjust operand offsets if we grew
-    for (Instruction::Operand& op : operands_) {
-        if (op.offset >= static_cast<uint32_t>(old_size)) {
-            op.offset += new_word_count - old_size;
+    word_count_ = new_word_count;
+    // Ensure the cached word vector is sized correctly
+    if (cached_words_.size() > static_cast<size_t>(new_word_count)) {
+        cached_words_.resize(new_word_count);
+    }
+    words_cached_ = false;
+}
+
+std::vector<uint32_t>& Instruction::build_words_() noexcept
+{
+#ifdef SPIRV_REWRITER_DEBUG
+    debug_print("[BUILD_WORDS] entering, word_count_=%u operands_.size()=%zu words_cached_=%d\n",
+                word_count_, operands_.size(), words_cached_);
+    for (size_t i = 0; i < operands_.size(); ++i) {
+        if (operands_[i].offset < cached_words_.size())
+            debug_print("[BUILD_WORDS]   op[%zu] offset=%u type=%u value=%u cache[%u]=%u\n",
+                        i, operands_[i].offset, operands_[i].type,
+                        operands_[i].value, operands_[i].offset,
+                        operands_[i].offset < cached_words_.size() ? cached_words_[operands_[i].offset] : 0);
+    }
+#endif
+    // If operands_ is empty, use the pre-allocated cache as-is
+    if (operands_.empty()) return cached_words_;
+
+    // If cache is dirty, sync operands_ from the authoritative cache
+    // (captures direct word-level modifications from mutable_words/replace).
+    // Skip offset 0 since it encodes word_count + opcode (not a true operand).
+    if (!words_cached_) {
+        for (size_t i = 0; i < operands_.size(); ++i) {
+            if (operands_[i].offset == 0) continue;
+            if (operands_[i].offset < cached_words_.size()) {
+                operands_[i].value = cached_words_[operands_[i].offset];
+            }
         }
     }
-    word_count_ = new_word_count;
+
+    // Rebuild the cache from the authoritative operands_.
+    // Ensure the cache is sized to word_count_.
+    if (cached_words_.size() < static_cast<size_t>(word_count_)) {
+        cached_words_.resize(word_count_, 0);
+    }
+    // Overwrite only operand slots (preserves words[0] = word count + opcode
+    // when no operand exists at offset 0).
+    for (const auto& op : operands_) {
+        if (op.offset == 0) continue;
+        if (op.offset < cached_words_.size()) {
+            cached_words_[op.offset] = op.value;
+        }
+    }
+    words_cached_ = true;
+    return cached_words_;
+}
+
+const std::vector<uint32_t>& Instruction::build_words_() const noexcept
+{
+    // If operands_ is empty, use the pre-allocated cache as-is
+    if (operands_.empty()) return cached_words_;
+
+    if (words_cached_) return cached_words_;
+
+    Instruction* self = const_cast<Instruction*>(this);
+
+    // If cache is dirty, sync operands_ from the authoritative cache
+    // (captures direct word-level modifications from mutable_words/replace).
+    // Skip offset 0 since it encodes word_count + opcode (not a true operand).
+    if (!self->words_cached_) {
+        for (size_t i = 0; i < self->operands_.size(); ++i) {
+            if (self->operands_[i].offset == 0) continue;
+            if (self->operands_[i].offset < self->cached_words_.size()) {
+                self->operands_[i].value = self->cached_words_[self->operands_[i].offset];
+            }
+        }
+    }
+
+    // Rebuild the cache from the authoritative operands_.
+    // Ensure the cache is sized to word_count_.
+    if (self->cached_words_.size() < static_cast<size_t>(self->word_count_)) {
+        self->cached_words_.resize(self->word_count_, 0);
+    }
+    // Overwrite only operand slots (preserves words[0] = word count + opcode
+    // when no operand exists at offset 0).
+    for (const auto& op : self->operands_) {
+        if (op.offset == 0) continue;
+        if (op.offset < self->cached_words_.size()) {
+            self->cached_words_[op.offset] = op.value;
+        }
+    }
+    self->words_cached_ = true;
+    return self->cached_words_;
+}
+
+void Instruction::set_operand_value(size_t operand_index,
+                                    uint32_t value) noexcept
+{
+    if (operand_index >= operands_.size()) return;
+    operands_[operand_index].value = value;
+    words_cached_ = false;
 }
 
 // ── Module ─────────────────────────────────────────────────────────────
 
 // Scan an instruction's operand words for @p id. Returns true if found.
-// Used as the robust fallback when cached result_id_/type_id_ may be stale.
+// Uses cached operands_.value instead of raw word access.
 static bool find_id_in_operands(const Instruction& inst, uint32_t id) noexcept
 {
-    const auto& ops = inst.operands();
-    for (const auto& op : ops) {
-        if (op.offset < inst.words().size() &&
-            inst.words()[op.offset] == id) {
+    for (const auto& op : inst.operands()) {
+        if (op.value == id) {
             return true;
         }
     }
     return false;
 }
 
-// Return the value stored at this instruction's RESULT_ID operand offset,
-// or 0 if the operand is missing. Used as a compact fallback for ID lookups
-// when the cached result_id_ may be stale after a raw-word mutator.
+// Return the value stored at this instruction's RESULT_ID operand,
+// or 0 if the operand is missing. Uses cached operands_.value.
 static uint32_t get_result_id_from_operands(const Instruction& inst) noexcept
 {
     for (const auto& op : inst.operands()) {
         if (op.type == static_cast<uint32_t>(
                 spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-            if (op.offset < inst.words().size()) {
-                return inst.words()[op.offset];
-            }
-            break;
+            return op.value;
         }
     }
     return 0;
@@ -803,8 +884,8 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
         const uint32_t num_words = parsed->num_words;
         auto inst = std::make_unique<Instruction>(num_words);
 
-        // Copy words
-        std::memcpy(inst->words_.data(), parsed->words,
+        // Copy words into the pre-allocated cache
+        std::memcpy(inst->cached_words_.data(), parsed->words,
                     num_words * sizeof(uint32_t));
 
         // Collect operands
@@ -866,7 +947,13 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
             operand.offset = op.offset;
             operand.type = static_cast<uint32_t>(op.type);
             operand.name = operand_type_name_from_code(static_cast<uint32_t>(op.type));
-            inst->operands_.push_back(operand);
+            // Cache the decoded value from the raw words
+            if (op.offset < num_words) {
+                operand.value = parsed->words[op.offset];
+            } else {
+                operand.value = 0;
+            }
+            inst->operands_[op.offset] = operand;
         }
 
         module->instructions_.push_back(std::move(inst));
@@ -1213,8 +1300,19 @@ void Module::modify_instruction(
         inst.resize(new_wc);
     }
 
+    // Sync operand values from the rebuilt word cache.
+    // After mutable_words() invalidated the cache, rebuild it from operands_,
+    // then sync back any operands that are stale (cache differs from operand).
+    const auto &w = inst.words();
+    for (size_t i = 0; i < inst.operands_.size(); ++i) {
+        const auto &op = inst.operands_[i];
+        if (op.offset < w.size() && op.value != w[op.offset]) {
+            inst.operands_[i].value = w[op.offset];
+        }
+    }
+
     // Update bound and sync cached fields by scanning the operands list
-    // for the authoritative RESULT_ID and TYPE_ID offsets. This is robust
+    // for the authoritative RESULT_ID and TYPE_ID values. This is robust
     // against opcodes where result_id/type_id are not at words[1]/words[2]
     // (e.g. OpVariable: ResultType ResultId StorageClass).
     debug_print("[MODIFY_INST] inst op=%s words[1]=%u words[2]=%u operands.size()=%zu\n",
@@ -1225,15 +1323,11 @@ void Module::modify_instruction(
     for (const auto& op : inst.operands()) {
         if (op.type == static_cast<uint32_t>(
                 spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID)) {
-            if (op.offset < inst.words().size()) {
-                new_id = inst.words()[op.offset];
-            }
+            new_id = op.value;
         }
         else if (op.type == static_cast<uint32_t>(
                 spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
-            if (op.offset < inst.words().size()) {
-                new_type_id = inst.words()[op.offset];
-            }
+            new_type_id = op.value;
         }
     }
 
@@ -1264,8 +1358,39 @@ void Module::replace_operand(Instruction& inst, const size_t operand_index,
     const std::span<const Instruction::Operand>& ops = inst.operands();
     if (operand_index >= ops.size()) return;
 
-    const uint32_t offset = ops[operand_index].offset;
+    // Get offset of the Nth real operand (skip implicit word_count entry at
+    // offset 0).  operand_index is 0-based among real operands only.
+    size_t real_idx = 0;
+    uint32_t offset = 0;
+    for (const auto& op : ops) {
+        if (op.offset == 0) continue;
+        if (real_idx == operand_index) {
+            offset = op.offset;
+            break;
+        }
+        ++real_idx;
+    }
+    if (offset == 0) return;  // operand_index out of range
+
     inst.mutable_words()[offset] = value;
+
+    // Update the operand with the matching offset (same skipping logic).
+    real_idx = 0;
+    for (auto &op : inst.operands_) {
+        if (op.offset == 0) continue;
+        if (real_idx == operand_index) {
+            op.value = value;
+            break;
+        }
+        ++real_idx;
+    }
+    const auto &w = inst.words();
+    for (size_t i = 0; i < inst.operands_.size(); ++i) {
+        const auto &op = inst.operands_[i];
+        if (op.offset < w.size() && op.value != w[op.offset]) {
+            inst.operands_[i].value = w[op.offset];
+        }
+    }
 
     // Update bound_ if the replaced operand is a RESULT_ID or TYPE_ID.
     const uint32_t operand_type = ops[operand_index].type;
@@ -1714,7 +1839,7 @@ Module::create_instruction(const std::span<const uint32_t> words)
     }
 
     std::unique_ptr<Instruction> inst(new Instruction(word_count));
-    std::memcpy(inst->words_.data(), words.data(), word_count * sizeof(uint32_t));
+    std::memcpy(inst->cached_words_.data(), words.data(), word_count * sizeof(uint32_t));
 
     inst->opcode_ = static_cast<uint32_t>(opcode_val);
 
@@ -1757,6 +1882,12 @@ Module::create_instruction(const std::span<const uint32_t> words)
                 operand.type = parsed.operands[i].type;
                 operand.name =
                     operand_type_name_from_code(parsed.operands[i].type);
+                // Cache the decoded value from the raw words
+                if (parsed.operands[i].offset < word_count) {
+                    operand.value = words[parsed.operands[i].offset];
+                } else {
+                    operand.value = 0;
+                }
                 inst->operands_.push_back(operand);
             }
             inst->result_id_ = parsed.result_id;
@@ -1894,6 +2025,7 @@ void Module::remap_id_references(Instruction& inst, const uint32_t old_id,
     for (Instruction::Operand& op : inst.operands_) {
         if (op.offset < w.size() && w[op.offset] == old_id) {
             w[op.offset] = new_id;
+            op.value = new_id;
         }
     }
 
@@ -1917,21 +2049,15 @@ void Module::add_decoration(uint32_t target_id, spv::Decoration decor,
         // Found matching decoration — append additional operands
         std::unique_ptr<Instruction>& inst = *it;
         for (const uint32_t val : operands) {
-            const uint32_t offset = static_cast<uint32_t>(inst->words_.size());
-            inst->words_.push_back(val);
-
-            Instruction::Operand op;
-            op.offset = offset;
-            op.type = 0;
-            op.name = "Additional";
-            inst->operands_.push_back(op);
+            const uint32_t offset = static_cast<uint32_t>(inst->word_count());
+            inst->operands_.push_back(Instruction::Operand{nullptr, 0, offset, val});
         }
-
-        // Update word count in the first word
+        inst->word_count_ += static_cast<uint32_t>(operands.size());
+        // Update cached word count in the first word
+        inst->build_words_();
         inst->mutable_words()[0] =
-            (static_cast<uint32_t>(inst->word_count() + operands.size()) << 16) |
+            (static_cast<uint32_t>(inst->word_count()) << 16) |
             (inst->opcode() & 0xFFFF);
-        inst->resize(static_cast<uint16_t>(inst->words().size()));
         return;
     }
 

@@ -851,11 +851,11 @@ TEST(ExtInstReplacement, FoldConstants)
         inst->set_type_id(1);
         // Set up operands list for proper operand parsing
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), "IdType"},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), "IdResult"},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+            {"IdType", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"IdResult", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
         module->insert(module->end(), std::move(inst));
@@ -875,11 +875,11 @@ TEST(ExtInstReplacement, FoldConstants)
         inst->set_result_id(6);
         inst->set_type_id(1);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), "IdType"},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), "IdResult"},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+            {"IdType", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"IdResult", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
         module->insert(module->end(), std::move(inst));
@@ -944,11 +944,11 @@ TEST(ExtInstReplacement, KillUnusedVariables)
         inst->set_result_id(5);
         inst->set_type_id(1);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
         module->insert(module->end(), std::move(inst));
@@ -971,11 +971,11 @@ TEST(ExtInstReplacement, KillUnusedVariables)
         inst->set_result_id(6);
         inst->set_type_id(1);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
         module->insert(module->end(), std::move(inst));
@@ -1045,11 +1045,11 @@ TEST(ExtInstReplacement, FoldIdentities)
         inst->set_result_id(5);
         inst->set_type_id(1);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
         module->insert(module->end(), std::move(inst));
@@ -1068,11 +1068,11 @@ TEST(ExtInstReplacement, FoldIdentities)
         inst->set_result_id(6);
         inst->set_type_id(1);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
         module->insert(module->end(), std::move(inst));
@@ -1091,11 +1091,11 @@ TEST(ExtInstReplacement, FoldIdentities)
         inst->set_result_id(7);
         inst->set_type_id(1);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
         module->insert(module->end(), std::move(inst));
@@ -1114,11 +1114,11 @@ TEST(ExtInstReplacement, FoldIdentities)
         inst->set_result_id(8);
         inst->set_type_id(1);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
         module->insert(module->end(), std::move(inst));
@@ -1137,11 +1137,11 @@ TEST(ExtInstReplacement, FoldIdentities)
         inst->set_result_id(9);
         inst->set_type_id(1);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
         module->insert(module->end(), std::move(inst));
@@ -1244,9 +1244,9 @@ TEST(ExtInstReplacement, ModifyVectorWidth)
         inst->set_result_id(6);
         inst->set_type_id(2);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+3));
         module->insert(module->end(), std::move(inst));
@@ -1265,12 +1265,12 @@ TEST(ExtInstReplacement, ModifyVectorWidth)
         inst->set_result_id(5);
         inst->set_type_id(3);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), ""},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), ""},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
-            {6, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), ""},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 1, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 2, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
+            {"", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 6, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+6));
         module->insert(module->end(), std::move(inst));
@@ -1377,11 +1377,11 @@ TEST(ExtInstReplacement, FoldCompositeConstants)
         inst->set_result_id(8);
         inst->set_type_id(2);
         spirv_rewriter::Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), "IdType"},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), "IdResult"},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
-            {4, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
-            {5, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), "Id"},
+            {"IdType", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
+            {"IdResult", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
+            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
+            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
+            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
         };
         inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
         module->insert(module->end(), std::move(inst));

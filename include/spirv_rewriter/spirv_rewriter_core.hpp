@@ -106,11 +106,13 @@ public:
     /// Mutable reference to the underlying words for in-place edits.
     std::span<uint32_t> mutable_words() noexcept;
 
-    /// Operand at position @p index.
+    /// Structured operand — the value is cached here so we never need raw
+    /// words_ after construction.  The offset is kept for SPIRV-Tools compat.
     struct Operand {
-        uint32_t offset;    // word offset from instruction start
-        uint32_t type;      // SPIRV-Tools operand type (spv_operand_type_t)
-        const char* name;   // human-readable operand name (e.g. "IdResult")
+        const char* name;               // "IdResult", "IdResultType", etc.
+        uint32_t type;                  // SPIRV-Tools operand type (spv_operand_type_t)
+        uint32_t offset;                // word offset from instruction start
+        uint32_t value;                 // cached operand value
     };
 
     /// Human-readable name for an operand type code.
@@ -145,15 +147,28 @@ public:
 
 private:
     friend class Module;
-    /// Resize the instruction (adjust word_count, update words span).
+    /// Resize the instruction (adjust operand count, rebuild word cache).
     void resize(uint16_t new_word_count);
+
+    /// Build the raw word stream from structured operands (lazy cache).
+    std::vector<uint32_t>& build_words_() noexcept;
+
+    /// Build the raw word stream from structured operands (const).
+    const std::vector<uint32_t>& build_words_() const noexcept;
+
+    /// Set operand value by operand index (updates cache).
+    void set_operand_value(size_t operand_index, uint32_t value) noexcept;
 
     uint32_t word_count_;
     uint32_t opcode_;
     uint32_t result_id_;
     uint32_t type_id_;
-    std::vector<uint32_t> words_;
+    /// Structured operand list — the authoritative source of truth.
     std::vector<Operand> operands_;
+    /// Lazy word cache — rebuilt from operands_ on first access after
+    /// operands change.  Replaces the old raw words_ storage.
+    mutable std::vector<uint32_t> cached_words_;
+    bool words_cached_ = true;
 };
 
 // ── Function / Block Abstractions ──────────────────────────────────────

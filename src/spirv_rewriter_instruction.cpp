@@ -967,9 +967,9 @@ make_constant_composite(Module& module,
         arr_type->set_type_id(composite_type_id);
 
         Instruction::Operand ops[] = {
-            {1, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), "IdResult"},
-            {2, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), "IdType"},
-            {3, static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_LITERAL_INTEGER), "Length"},
+            {"IdResult", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 1, composite_type_id},
+            {"IdType", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 2, composite_type_id},
+            {"Length", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_LITERAL_INTEGER), 3, static_cast<uint32_t>(len)},
         };
         arr_type->set_operands(std::vector<Instruction::Operand>(ops, ops+3));
         module.insert(module.end(), std::move(arr_type));
