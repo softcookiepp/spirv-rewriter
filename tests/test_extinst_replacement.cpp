@@ -1203,24 +1203,25 @@ TEST(ExtInstReplacement, ModifyVectorWidth)
     std::cerr << std::endl;
     module->insert(module->end(), std::move(vec4));
 
-    // Widen vec2 (rid=2) → vec4 (new_component_count=4)
-    uint32_t new_vec4_id = module->modify_vector_width(2, 4);
-    ASSERT_NE(new_vec4_id, uint32_t(0))
-        << "modify_vector_width(2, 4) should return a new ID";
+    // Widen vec2 (rid=2) → vec4 in-place (returns same id).
+    uint32_t widened_id = module->modify_vector_width(2, 4);
+    ASSERT_NE(widened_id, uint32_t(0))
+        << "modify_vector_width(2, 4) should return the vector type id";
+    EXPECT_EQ(widened_id, uint32_t(2))
+        << "In-place modification should return the same id";
 
-    // Debug: check vec4's words after modify_vector_width
-    auto vec4_check = module->find_by_id(3);
-    if (vec4_check) {
+    // Debug: check vec2's words after modify_vector_width
+    auto widened_vec = module->find_by_id(2);
+    if (widened_vec) {
         std::cerr << "DEBUG: vec4 after modify_vector_width words=";
-        for (uint16_t w = 0; w < vec4_check->word_count(); ++w) {
+        for (uint16_t w = 0; w < widened_vec->word_count(); ++w) {
             if (w > 0) std::cerr << ",";
-            std::cerr << vec4_check->words()[w];
+            std::cerr << widened_vec->words()[w];
         }
         std::cerr << std::endl;
     }
 
-    // The original vec2 instruction was replaced — check at the NEW ID
-    auto widened_vec = module->find_by_id(new_vec4_id);
+    // The vec2 at id=2 is now vec4 in-place.
     ASSERT_TRUE(widened_vec != nullptr);
     EXPECT_EQ(widened_vec->opcode(), static_cast<uint32_t>(spv::Op::OpTypeVector));
     // Check the component count in the new instruction's words
@@ -1282,8 +1283,8 @@ TEST(ExtInstReplacement, ModifyVectorWidth)
 
     auto loaded = spirv_rewriter::Module::load_with_verify(serialized);
     ASSERT_TRUE(loaded != nullptr);
-    // The widened type should still be vec4
-    auto loaded_widened = loaded->find_by_id(new_vec4_id);
+    // The widened type (in-place at id=2) should still be vec4
+    auto loaded_widened = loaded->find_by_id(2);
     ASSERT_TRUE(loaded_widened != nullptr);
     const auto& loaded_words = loaded_widened->words();
     if (loaded_words.size() >= 4) {
@@ -1292,18 +1293,18 @@ TEST(ExtInstReplacement, ModifyVectorWidth)
     }
 
     // Verify all original instructions survived the round-trip.
-    // After modify_vector_width: vec2 (rid=2) replaced in-place by widened vec4 (rid=4).
-    // Actual result_ids after reload: float_type=1, widened_vec4=4, vec4=3,
+    // After modify_vector_width: vec2 (rid=2) modified in-place to vec4.
+    // Actual result_ids after reload: float_type=1, widened_vec4=2, vec4=3,
     // variable=6, const_composite=5.
     ASSERT_NE(loaded->find_by_id(1), nullptr) << "Round-trip should preserve float type rid=1";
-    ASSERT_NE(loaded->find_by_id(4), nullptr) << "Round-trip should preserve widened vec4 rid=4";
+    ASSERT_NE(loaded->find_by_id(2), nullptr) << "Round-trip should preserve widened vec4 rid=2";
     ASSERT_NE(loaded->find_by_id(3), nullptr) << "Round-trip should preserve vec4 type rid=3";
     ASSERT_NE(loaded->find_by_id(6), nullptr) << "Round-trip should preserve variable rid=6";
     ASSERT_NE(loaded->find_by_id(5), nullptr) << "Round-trip should preserve const-composite rid=5";
 
     // Verify opcodes survived
     auto float_inst = loaded->find_by_id(1);
-    auto widened_vec4 = loaded->find_by_id(4);
+    auto widened_vec4 = loaded->find_by_id(2);
     auto vec4_inst = loaded->find_by_id(3);
     auto var_inst = loaded->find_by_id(6);
     auto comp_inst = loaded->find_by_id(5);

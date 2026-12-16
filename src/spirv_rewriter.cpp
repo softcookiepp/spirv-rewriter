@@ -904,7 +904,9 @@ std::unique_ptr<Module> Module::load(const std::span<const uint8_t> data)
                 if (parsed->operands[i].offset < num_words &&
                     parsed->operands[i].offset > 1) {
                     uint32_t raw_val = parsed->words[parsed->operands[i].offset];
-                    if (raw_val != inst->type_id_) {
+                    // Skip if the found type_id is the result_id itself
+                    // (e.g. OpConstantComposite: type at [1], result_id at [2])
+                    if (raw_val != inst->result_id_ && raw_val != inst->type_id_) {
                         inst->type_id_ = raw_val;
                     }
                 }
@@ -2189,24 +2191,14 @@ uint32_t Module::modify_vector_width(
     if (!old_vec || old_vec->opcode() != static_cast<uint32_t>(spv::Op::OpTypeVector))
         return 0;
 
-    // Keep a raw pointer to the old instruction so we can skip it in the
-    // final remap pass (otherwise its result_id gets remapped away and
-    // erase_by_id() can't find it).
-    Instruction* old_vec_raw = old_vec.get();
-
-    // 2. Extract component type.
-    //    For 5-word layout: [wc+Op, result_type, result_id, component_type,
-    //    component_count] → component_type at words[3].
-    //    For 4-word layout (SPIRV-Tools implicit): [wc+Op, result_id,
-    //    type_id, component_type, count] → component_type at words[3].
-    //    For make_type_vector's compact layout: [wc+Op, result_id,
-    //    component_type, count] → component_type at words[2].
     const auto& old_words = old_vec->words();
     if (old_words.size() < 3) return 0;
 
-    // Try to find component_type via operands (type=SPV_OPERAND_TYPE_ID at
-    // offset > 2 is the canonical ID_REF).  Fall back to words[2] for
-    // compact 4-word vectors created by make_type_vector.
+    // 2. Extract component_type ID from the vector.
+    //    SPIRV-Tools parsed vectors (5 words):
+    //      [wc+Op, result_type, result_id, component_type, component_count]
+    //    make_type_vector compact vectors (4 words):
+    //      [wc+Op, result_id, component_type, component_count]
     uint32_t component_type_id = 0;
     for (const auto& op : old_vec->operands()) {
         if (op.type == static_cast<uint32_t>(
@@ -2220,9 +2212,11 @@ uint32_t Module::modify_vector_width(
         // Fallback: for 4-word compact vectors, component_type is at words[2].
         component_type_id = old_words[2];
     }
+    if (component_type_id == 0) return 0;
 
-    // 3. If scalarizing (new_component_count == 1), create a new scalar
-    //    component type if the old component is itself a vector.
+    // 3. Determine the replacement component type.
+    //    When scalarizing (new_component_count == 1) and the component is
+    //    itself a vector, recursively find the underlying scalar.
     uint32_t new_component_id = component_type_id;
 
     if (new_component_count == 1) {
@@ -2230,7 +2224,6 @@ uint32_t Module::modify_vector_width(
         if (comp_inst && comp_inst->opcode() == static_cast<uint32_t>(spv::Op::OpTypeVector)) {
             // Old component is a vector (e.g. vec4<vec2> → vec4<float>).
             // Recursively scalarize: find the underlying scalar.
-            // Standard layout: [wc+Op, result_type, result_id, component_type, component_count]
             const auto& comp_words = comp_inst->words();
             uint32_t inner_id = comp_words.size() >= 4 ? comp_words[3] : 0;
 
@@ -2250,206 +2243,103 @@ uint32_t Module::modify_vector_width(
                 }
             }
         }
-        else {
-            // Component is already scalar — use it directly.
-            new_component_id = component_type_id;
+    }
+
+    // 4. If the component type changed (e.g. scalarizing vec4<vec2> to vec4<float>),
+    //    remap struct members that referenced the old component type.
+    //    For widening/narrowing (same component type) this is a no-op.
+    if (new_component_id != component_type_id) {
+        for (auto& inst : instructions_) {
+            if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpTypeStruct)) {
+                const auto& w = inst->words();
+                for (size_t i = 2; i < w.size(); ++i) {
+                    if (w[i] == component_type_id) {
+                        std::vector<uint32_t> new_w = w;
+                        new_w[i] = new_component_id;
+                        inst = create_instruction(new_w);
+                        break;
+                    }
+                }
+            }
         }
     }
 
-    // 4. Create the new replacement type (scalar or vector).
-    uint32_t new_vector_id = 0;
+    // 5. Update instructions that use the old vector type as their result_type.
+    //    When widening (e.g. vec2→vec4), duplicate operand values.
+    //    When narrowing (e.g. vec4→vec2), truncate to the first N operands.
+    //    Covers both OpConstantComposite (constants) and OpCompositeConstruct
+    //    (runtime composite construction) since both have [wc+Op, result_type,
+    //    result_id, operand0, operand1, ...] layout.
+    for (auto& inst : instructions_) {
+        // Skip the vector type instruction itself.
+        if (inst.get() == old_vec.get()) continue;
 
-    if (new_component_count == 1) {
-        // Scalar: OpTypeFloat or OpTypeInt.
-        auto comp = find_by_id(new_component_id);
-        if (comp) {
-            if (comp->opcode() == static_cast<uint32_t>(spv::Op::OpTypeFloat)) {
-                auto new_scalar = make_type_float(*this, 32);
-                new_vector_id = new_scalar->result_id();
-                // Insert the scalar type before the old vector type.
-                instructions_.insert(
-                    std::find_if(instructions_.begin(), instructions_.end(),
-                        [&old_vec](const std::unique_ptr<Instruction>& instr) {
-                            return instr.get() == old_vec.get();
-                        }),
-                    std::move(new_scalar));
-            }
-            else if (comp->opcode() == static_cast<uint32_t>(spv::Op::OpTypeInt)) {
-                auto new_scalar = make_type_int(*this, 32,
-                    comp->words().size() >= 5 ? comp->words()[4] != 0 : true);
-                new_vector_id = new_scalar->result_id();
-                // Insert the scalar type before the old vector type.
-                instructions_.insert(
-                    std::find_if(instructions_.begin(), instructions_.end(),
-                        [&old_vec](const std::unique_ptr<Instruction>& instr) {
-                            return instr.get() == old_vec.get();
-                        }),
-                    std::move(new_scalar));
+        const auto& cw = inst->words();
+        if (cw.size() < 4) continue;
+
+        // Check if the instruction has the vector type as its result_type (words[1]).
+        uint32_t type_id = cw[1];
+        if (type_id != old_vector_type_id) continue;
+
+        // Number of existing operands (after result_type at [1] and result_id at [2]).
+        uint32_t old_count = static_cast<uint32_t>(cw.size()) - 3;
+        if (old_count == 0) continue;
+
+        // Rebuild: opcode word (updated wc), result_type, result_id,
+        // then constituents.
+        uint32_t new_wc = 3 + new_component_count;  // opcode + type + result + constituents
+        std::vector<uint32_t> new_cw;
+        new_cw.push_back((new_wc << 16) | static_cast<uint32_t>(cw[0] & 0xFFFF));
+        new_cw.push_back(type_id);         // result_type
+        new_cw.push_back(cw[2]);           // result_id (unchanged)
+
+        if (new_component_count > old_count) {
+            // Widening: repeat existing values to fill.
+            for (uint32_t i = 0; i < new_component_count; ++i) {
+                new_cw.push_back(cw[3 + (i % old_count)]);
             }
         }
+        else {
+            // Narrowing: keep only the first N.
+            for (uint32_t i = 0; i < new_component_count; ++i) {
+                new_cw.push_back(cw[3 + i]);
+            }
+        }
+
+        auto new_inst = create_instruction(new_cw);
+        if (new_inst) {
+            // For instructions where create_instruction may set type_id_
+            // from the wrong operand, fix it: words[1] is always the
+            // result type for these opcodes.
+            if (new_inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantComposite) ||
+                new_inst->opcode() == static_cast<uint32_t>(spv::Op::OpCompositeConstruct)) {
+                new_inst->type_id_ = new_inst->words()[1];
+            }
+            auto it = std::find_if(instructions_.begin(), instructions_.end(),
+                [&inst](const std::unique_ptr<Instruction>& instr) {
+                    return instr.get() == inst.get();
+                });
+            if (it != instructions_.end()) {
+                *it = std::move(new_inst);
+            }
+        }
+    }
+
+    // 6. In-place: change the vector's component_count.
+    //    For SPIRV-Tools parsed (5 words): component_count at words[4].
+    //    For make_type_vector compact (4 words): component_count at words[3].
+    auto w = old_vec->mutable_words();
+    if (w.size() >= 5) {
+        w[4] = static_cast<uint32_t>(new_component_count);
+    }
+    else if (w.size() >= 4) {
+        w[3] = static_cast<uint32_t>(new_component_count);
     }
     else {
-        // Vector: OpTypeVector with old component type.
-        auto new_vec = make_type_vector(*this, component_type_id, new_component_count);
-        new_vector_id = new_vec->result_id();
-        // Insert the new vector type before the old one.
-        instructions_.insert(
-            std::find_if(instructions_.begin(), instructions_.end(),
-                [&old_vec](const std::unique_ptr<Instruction>& instr) {
-                    return instr.get() == old_vec.get();
-                }),
-            std::move(new_vec));
+        return 0;
     }
 
-    if (new_vector_id == 0) return 0;
-
-    // 5. Remap dependent types whose operand references the old/new vector IDs.
-    //    This handles OpTypeMatrix, OpTypeArray, OpTypePointer, and
-    //    OpTypeStruct member types.
-    //
-    //    We iterate over a copy of the current instruction pointers (snapshot)
-    //    so that inserts/erases during the loop don't invalidate the range.
-    std::vector<Instruction*> snapshot;
-    snapshot.reserve(instructions_.size());
-    for (const auto& inst : instructions_) {
-        snapshot.push_back(inst.get());
-    }
-
-    for (Instruction* inst : snapshot) {
-        uint32_t op = inst->opcode();
-        uint32_t operand_id = 0;
-        uint32_t result_id = inst->result_id();
-
-        // Skip the old vector type itself — erase_by_id() at the end
-        // will remove it.  Remapping it would give it new_vector_id,
-        // creating a duplicate with the actual replacement.
-        if (result_id == old_vector_type_id) continue;
-
-        if (op == static_cast<uint32_t>(spv::Op::OpTypeMatrix)) {
-            // Column type is at words[2].
-            const auto& w = inst->words();
-            operand_id = w.size() >= 3 ? w[2] : 0;
-        }
-        else if (op == static_cast<uint32_t>(spv::Op::OpTypeArray) ||
-                 op == static_cast<uint32_t>(spv::Op::OpTypeRuntimeArray)) {
-            // Element type is at words[1].
-            const auto& w = inst->words();
-            operand_id = w.size() >= 2 ? w[1] : 0;
-        }
-        else if (op == static_cast<uint32_t>(spv::Op::OpTypePointer)) {
-            // Type is at words[3].
-            const auto& w = inst->words();
-            operand_id = w.size() >= 4 ? w[3] : 0;
-        }
-        else if (op == static_cast<uint32_t>(spv::Op::OpTypeStruct)) {
-            // Member types at words[2..N].
-            const auto& w = inst->words();
-            for (size_t i = 2; i < w.size(); ++i) {
-                if (w[i] == old_vector_type_id || w[i] == new_vector_id) {
-                    std::vector<uint32_t> new_w = w;
-                    new_w[i] = new_vector_id;
-                    auto new_struct = create_instruction(new_w);
-                    if (new_struct) {
-                        replace(
-                            std::find_if(instructions_.begin(), instructions_.end(),
-                                [&inst](const std::unique_ptr<Instruction>& instr) {
-                                    return instr.get() == inst;
-                                }),
-                            std::move(new_struct), result_id, new_vector_id);
-                    }
-                    break;
-                }
-            }
-            continue;
-        }
-        else {
-            continue;
-        }
-
-        if (operand_id == old_vector_type_id || operand_id == new_vector_id) {
-            // Create new type with the updated operand.
-            // For vector types, save the original component_count before
-            // modifying new_w, since replace() copies ALL words from new_inst
-            // into the old instruction (including component_count).
-            uint32_t orig_component_count = 0;
-            if (op == static_cast<uint32_t>(spv::Op::OpTypeVector)) {
-                orig_component_count =
-                    inst->words().size() >= 4 ? inst->words()[3] : 0;
-            }
-
-            std::vector<uint32_t> new_w = inst->words();
-            if (op == static_cast<uint32_t>(spv::Op::OpTypeMatrix)) {
-                new_w[2] = new_vector_id;
-            }
-            else if (op == static_cast<uint32_t>(spv::Op::OpTypePointer)) {
-                new_w[3] = new_vector_id;
-            }
-            else if (op == static_cast<uint32_t>(spv::Op::OpTypeArray) ||
-                     op == static_cast<uint32_t>(spv::Op::OpTypeRuntimeArray)) {
-                // [wc+Op, result_id, element_count, element_type]
-                new_w[3] = new_vector_id;
-            }
-            else if (op == static_cast<uint32_t>(spv::Op::OpTypeStruct)) {
-                // Remap all operand words that reference old/new vector IDs.
-                for (size_t w = 2; w < new_w.size(); ++w) {
-                    if (new_w[w] == old_vector_type_id ||
-                        new_w[w] == new_vector_id) {
-                        new_w[w] = new_vector_id;
-                    }
-                }
-            }
-            else {
-                new_w[1] = new_vector_id;
-            }
-
-            auto new_inst = create_instruction(new_w);
-            if (new_inst) {
-                auto it = std::find_if(instructions_.begin(), instructions_.end(),
-                    [&inst](const std::unique_ptr<Instruction>& instr) {
-                        return instr.get() == inst;
-                    });
-                replace(it, std::move(new_inst), result_id, result_id);
-                // replace() inserts before the old instruction and only erases
-                // the old one when old_id != new_id.  Since we pass the same
-                // ID for both (result_id), the old instruction remains.  Erase
-                // it manually here to avoid duplicate-ID errors.
-                erase(std::next(it));
-            }
-
-            // Restore original component_count for vector types.
-            // replace() copies all words from new_inst (which has the updated
-            // component_type in words[2]), overwriting the component_count.
-            // The vector's component_count must stay the same — only the
-            // component type changes.
-            if (op == static_cast<uint32_t>(spv::Op::OpTypeVector) &&
-                orig_component_count != 0) {
-                auto it = std::find_if(instructions_.begin(), instructions_.end(),
-                    [&inst](const std::unique_ptr<Instruction>& instr) {
-                        return instr.get() == inst;
-                    });
-                if (it != instructions_.end() && (*it)->words().size() >= 4) {
-                    (*it)->mutable_words()[3] = orig_component_count;
-                }
-            }
-        }
-    }
-
-    // 7. Remap all remaining references to old_vector_type_id -> new_vector_id
-    //    in non-dependent instructions (e.g. OpConstantComposite, OpLoad,
-    //    OpFunctionParameter, etc.) that were not covered by the per-type
-    //    remap above.
-    //    Skip the old vec type itself so its result_id stays intact for
-    //    erase_by_id() to find it afterwards.
-    for (auto& instr : instructions_) {
-        if (instr.get() == old_vec_raw) continue;
-        remap_id_references(*instr, old_vector_type_id, new_vector_id,
-                            true, new_vector_id);
-    }
-
-    // 8. Remove the old vector type instruction.
-    erase_by_id(old_vector_type_id);
-
-    return new_vector_id;
+    return old_vector_type_id;
 }
 
 std::vector<uint8_t> Module::serialize() const

@@ -116,34 +116,24 @@ void main() {
     ASSERT_NE(vec2_type_id, uint32_t(0))
         << "Could not find vec2 type in compiled shader";
 
-    // Widen vec2 → vec4.
+    // Widen vec2 → vec4 (in-place; same ID).
     uint32_t new_vec4_id = module->modify_vector_width(vec2_type_id, 4);
     ASSERT_NE(new_vec4_id, uint32_t(0))
         << "modify_vector_width(vec2, 4) returned 0";
 
-    // Debug: print all IDs and their types
-    for (const auto& inst : module->instructions()) {
-        if (inst->result_id() != 0) {
-            printf("  DEBUG: id=%u opcode=%u words[1]=%u words[3]=%u\n",
-                   inst->result_id(),
-                   inst->opcode(),
-                   inst->words().size() >= 2 ? inst->words()[1] : 0,
-                   inst->words().size() >= 4 ? inst->words()[3] : 0);
-        }
-    }
-    printf("  DEBUG new_vec4_id=%u, bound=%u\n", new_vec4_id, module->bound());
-
-    // verify: the new ID points to a vec4.
+    // Verify: the same ID now points to a vec4.
     auto vec4_inst = module->find_by_id(new_vec4_id);
     ASSERT_NE(vec4_inst, nullptr)
-        << "New vec4 type ID should exist";
+        << "Same ID should still point to the modified vector type";
     EXPECT_EQ(vec4_inst->opcode(), static_cast<uint32_t>(spv::Op::OpTypeVector));
-    EXPECT_EQ(vec4_inst->words()[3], 4u)
+    // The component count should now be 4.
+    // For SPIRV-Tools 5-word layout: component_count at words[4].
+    // For make_type_vector 4-word layout: component_count at words[3].
+    const auto& v4w = vec4_inst->words();
+    uint32_t count = v4w.size() >= 5 ? v4w[4] :
+                     (v4w.size() >= 4 ? v4w[3] : 0);
+    EXPECT_EQ(count, 4u)
         << "The widened vector should have component count 4";
-
-    // Remove the old vec2 instruction — modify_vector_width inserts the
-    // new one but leaves the old vec2 in the module, causing duplicate IDs.
-    module->erase_by_id(vec2_type_id);
 
     // Serialize and run on GPU.
     auto modified_spv = module->serialize();
@@ -250,8 +240,7 @@ void main() {
     ASSERT_NE(new_vec4_id, uint32_t(0))
         << "modify_vector_width failed";
 
-    // Remove the old vec2 instruction.
-    module->erase_by_id(vec2_type_id);
+    // In-place modification: same ID, no erase needed.
 
     // Serialize and run on GPU.
     auto modified_spv = module->serialize();
