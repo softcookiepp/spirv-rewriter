@@ -2,6 +2,13 @@
 build/
 third_party/*/build/
 
+# CTest artifacts
+Testing/
+
+# Stale build artifacts
+debug_test
+*.o
+
 # IDE
 .idea/
 .vscode/

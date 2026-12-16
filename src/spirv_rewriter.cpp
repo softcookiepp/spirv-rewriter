@@ -3129,23 +3129,6 @@ static std::vector<uint32_t> constant_value_words(const Instruction& inst)
 }
 
 /**
- * @brief Get the result type ID from an instruction.
- */
-static uint32_t get_result_type_id(const Instruction& inst)
-{
-    for (const auto& op : inst.operands()) {
-        if (op.type == static_cast<uint32_t>(
-                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID)) {
-            if (op.offset < inst.words().size()) {
-                return inst.words()[op.offset];
-            }
-            break;
-        }
-    }
-    return 0;
-}
-
-/**
  * @brief Get the operand ID at a given operand index.
  */
 static uint32_t get_operand_id(const Instruction& inst, size_t operand_idx)
@@ -3200,37 +3183,6 @@ static uint32_t get_operand_type(const Instruction& inst, size_t operand_idx)
         return inst.operands()[operand_idx].type;
     }
     return 0;
-}
-
-/**
- * @brief Extract all ID-type operand values from an instruction.
- *
- * Returns the IDs referenced by this instruction (result_id, type_id,
- * and all ID/ResultId/Type-type operands).
- */
-static std::vector<uint32_t> get_all_id_operands(const Instruction& inst)
-{
-    std::vector<uint32_t> ids;
-    for (const auto& op : inst.operands()) {
-        uint32_t t = op.type;
-        if (t == static_cast<uint32_t>(
-                spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID) ||
-            t == static_cast<uint32_t>(
-                spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID) ||
-            t == static_cast<uint32_t>(
-                spv_operand_type_t::SPV_OPERAND_TYPE_ID)) {
-            if (op.offset < inst.words().size()) {
-                ids.push_back(inst.words()[op.offset]);
-            }
-        }
-    }
-    debug_print("ALL_ID_OPS: rid=%u ops=%zu ids=[", inst.result_id(), ids.size());
-    for (size_t i = 0; i < ids.size(); ++i) {
-        if (i > 0) debug_print(",");
-        debug_print("%u", ids[i]);
-    }
-    debug_print("]\n");
-    return ids;
 }
 
 /**
