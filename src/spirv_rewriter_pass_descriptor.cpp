@@ -135,15 +135,12 @@ public:
                     }
                 }
             }
-
-            remapped_count_++;
         }
     }
 
 private:
     std::unordered_map<uint32_t, uint32_t> descriptor_set_map_;
     std::unordered_map<uint32_t, uint32_t> binding_map_;
-    size_t remapped_count_ = 0;
 };
 
 } // namespace
