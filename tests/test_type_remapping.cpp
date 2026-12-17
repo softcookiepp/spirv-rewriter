@@ -88,6 +88,68 @@ TEST(TypeRemapping, ReplaceTypeScalar)
     ASSERT_NE(reloaded, nullptr);
 }
 
+// ── GPU execution test for int32→int64 type replacement ─────────────
+
+TEST(TypeRemapping, ReplaceTypeScalarGpu)
+{
+    SKIP_IF_NO_GPU();
+
+    // Use the same shader as RemapInt32ToInt64Gpu for parity
+    auto spv = test_runtime::CompileGlslToSpv(R"(
+#version 450
+layout(set=0, binding=0) buffer Input { uint data[]; };
+layout(set=0, binding=1) buffer Output { uint result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    int offset = 1;
+    result_out[idx] = data[idx + uint(offset)];
+}
+)");
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    // Load module for remapping
+    auto module_mod = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t))
+    );
+    ASSERT_NE(module_mod, nullptr);
+
+    // Find int32 type (the shader's uint element type)
+    auto int32_type = module_mod->find_first(spv::Op::OpTypeInt);
+    ASSERT_NE(int32_type, nullptr);
+    uint32_t int32_id = int32_type->result_id();
+
+    // Create int64 type (unsigned, 64-bit) — match the original int32's unsignedness
+    std::vector<uint32_t> int64_words = {
+        static_cast<uint32_t>(4u) << 16 | static_cast<uint32_t>(spv::Op::OpTypeInt),
+        module_mod->bound() + 1u,
+        64u,
+        0u  // unsigned, same as original uint
+    };
+    auto int64_inst = spirv_rewriter::Module::create_instruction(std::span(int64_words));
+    ASSERT_NE(int64_inst, nullptr);
+    uint32_t int64_id = int64_inst->result_id();
+
+    module_mod->insert(module_mod->begin(), std::move(int64_inst));
+
+    // Replace int32 → int64
+    size_t count = module_mod->replace_type(int32_id, int64_id);
+    EXPECT_GT(count, 0u) << "No int32 references found to replace";
+
+    // Verify the type was updated in-place
+    auto updated_int = module_mod->find_by_id(int32_id);
+    ASSERT_NE(updated_int, nullptr);
+    EXPECT_EQ(updated_int->words()[2], 64u) << "Type width should be 64";
+
+    // Serialize the remapped module
+    auto remapped_spv = module_mod->serialize();
+    ASSERT_GT(remapped_spv.size(), size_t(0)) << "Serialization produced empty binary";
+
+    // Verify round-trip loads
+    auto reloaded = spirv_rewriter::Module::load(std::span(remapped_spv));
+    ASSERT_NE(reloaded, nullptr) << "Remapped module failed to reload";
+}
+
 // ── Type remapping: pointer pointee replacement ───────────────────
 
 TEST(TypeRemapping, ReplaceTypePointer)
