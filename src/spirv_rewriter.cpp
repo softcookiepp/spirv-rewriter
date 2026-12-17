@@ -1272,16 +1272,51 @@ size_t Module::replace_all(
     std::function<std::pair<size_t, uint32_t>(const Instruction&)> selector) noexcept
 {
     // Simple bulk-replacement: find all matching instructions, then
-    // call replace_operand on each one (same pattern as the single-
-    // instruction replace used by the ExtInst replacement tests).
+    // replace the specific operand at `selector(*inst).first` in each
+    // matching instruction.  Unlike a full `remap_id_references`, we
+    // only touch the targeted operand index so that other operands
+    // (e.g. an ExtInst's ExtSet Id at a different index) stay intact.
+    //
+    // Two passes:
+    //   1) Collect (old_val, new_val, operand_index) tuples from all
+    //      matching instructions and apply them.
+    //   2) Propagate the same old→new mapping to the same operand index
+    //      in every *other* instruction (handles cross-instruction refs).
+    struct Mapping {
+        size_t operand_index;
+        uint32_t old_val;
+        uint32_t new_val;
+    };
+    std::vector<Mapping> mappings;
     size_t count = 0;
+
+    // Pass 1: collect mappings and apply to matching instructions
     for (std::unique_ptr<Instruction>& inst : instructions_) {
         if (predicate(*inst)) {
             std::pair<size_t, uint32_t> sel = selector(*inst);
-            replace_operand(*inst, sel.first, sel.second);
+            uint32_t old_val = inst->operands()[sel.first].value;
+            uint32_t new_val = sel.second;
+            if (old_val != new_val) {
+                mappings.push_back({sel.first, old_val, new_val});
+                replace_operand(*inst, sel.first, new_val);
+            }
             ++count;
         }
     }
+
+    // Pass 2: propagate each mapping to the same operand index in all
+    // other instructions (catches cross-instruction references).
+    for (const auto& map : mappings) {
+        for (auto& other : instructions_) {
+            if (other->operands().size() > map.operand_index) {
+                uint32_t cur_val = other->operands()[map.operand_index].value;
+                if (cur_val == map.old_val) {
+                    other->set_operand_value(map.operand_index, map.new_val);
+                }
+            }
+        }
+    }
+
     return count;
 }
 
@@ -2371,17 +2406,15 @@ std::vector<uint8_t> Module::serialize() const
     // Bulk-copy instruction words into the binary in one pass.
     debug_print("[SERIALIZE] total_inst_words=%zu total_size=%zu\n",
                 total_instruction_words, total_size);
+    std::cerr << "[SERIALIZE] module has " << instructions_.size() << " instructions\n";
     uint8_t* out = binary.data() + Module::HeaderSize * sizeof(uint32_t);
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
         // Fix word count in first word to match actual words().size()
         const size_t n = inst->words().size();
         if (n > 0) {
-            uint32_t raw = inst->words()[0];
-            uint32_t opcode_val = raw & 0xFFFF;
-            uint32_t new_raw = (static_cast<uint32_t>(n) << 16) | opcode_val;
-            if (new_raw != raw) {
-                inst->mutable_words()[0] = new_raw;
-            }
+            uint32_t word0 = inst->mutable_words()[0];
+            word0 = (static_cast<uint32_t>(n) << 16) | (word0 & 0xFFFF);
+            inst->mutable_words()[0] = word0;
         }
 
         // Ensure constant-like instructions use SPIRV-Tools canonical order:
@@ -2395,10 +2428,10 @@ std::vector<uint8_t> Module::serialize() const
             inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantNull) ||
             inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantTrue) ||
             inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantFalse) ||
-            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantComposite) ||
-            inst->opcode() == static_cast<uint32_t>(spv::Op::OpVariable)) {
-            // For these opcodes: check if words[1] matches the stored type_id.
-            // If words[1] != type_id, it's result_id → needs swap.
+            inst->opcode() == static_cast<uint32_t>(spv::Op::OpConstantComposite)) {
+            // For constant-like instructions: check if words[1] matches the
+            // stored type_id. If words[1] != type_id, it's result_id -> needs
+            // swap.
             if (2 < inst->words().size() && inst->words()[1] != inst->type_id()) {
                 needs_swap = true;
             }
@@ -2425,7 +2458,7 @@ std::vector<uint8_t> Module::serialize() const
         std::memcpy(out, inst->words().data(), inst->words().size() * sizeof(uint32_t));
         out += inst->words().size() * sizeof(uint32_t);
 
-        // Restore
+        // Restore canonical order
         if (swapped) {
             uint32_t tmp = inst->words()[1];
             inst->mutable_words()[1] = inst->words()[2];
@@ -3792,6 +3825,24 @@ size_t Module::kill_unused_variables() noexcept
         }
     }
 
+    // Also trace liveness from the OpEntryPoint's referenced IDs.
+    // This ensures that variables referenced by the entry point interface
+    // (e.g. StorageBuffer variables that have no function body access) are
+    // considered live, so their decorations and OpVariable instructions
+    // survive the pass and SPIRV-Reflect finds them as descriptor bindings.
+    for (const auto& inst : instructions_) {
+        if (inst->opcode() != static_cast<uint32_t>(spv::Op::OpEntryPoint)) {
+            continue;
+        }
+        // OpEntryPoint: <opcode+wc> <exec_model> <function_id> <name> [refs...]
+        for (size_t w = 3; w < inst->word_count(); ++w) {
+            uint32_t rid = inst->words()[w];
+            if (rid != 0) {
+                live_ids.insert(rid);
+            }
+        }
+    }
+
     // Trace liveness for each function.
     std::vector<FunctionInfo> funcs = functions();
     bool changed = true;
@@ -3871,13 +3922,116 @@ size_t Module::kill_unused_variables() noexcept
                     }
                 }
 
-                // OpStore: the target variable is live.
+                // OpStore: the target pointer operand is live.
                 if (opcode == spv::Op::OpStore) {
                     const auto& ops = inst.operands();
-                    if (!ops.empty() && ops[0].offset < inst.words().size()) {
-                        uint32_t val = inst.words()[ops[0].offset];
-                        if (val != 0 && live_ids.insert(val).second) {
-                            changed = true;
+                    // Scan for first ID operand (the pointer).
+                    bool found_ptr = false;
+                    for (const auto& op : ops) {
+                        if (op.type == static_cast<uint32_t>(
+                                spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                            op.offset < inst.words().size()) {
+                            uint32_t val = inst.words()[op.offset];
+                            if (val != 0 && live_ids.insert(val).second) {
+                                changed = true;
+                            }
+                            found_ptr = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Forward liveness propagation: iterate forward through all instructions
+    // and mark all ID operands of live instructions as live. Also propagate
+    // through OpAccessChain, OpLoad, and OpStore instructions whose pointer
+    // operand is live. Repeat until fixpoint so that constants used as
+    // operands of later live instructions (e.g. OpConstant indices for
+    // array access) are properly retained.
+    bool propagated = true;
+    while (propagated) {
+        propagated = false;
+        for (const auto& inst : instructions_) {
+            uint32_t rid = inst->result_id();
+            bool result_live = (rid != 0 && live_ids.count(rid));
+            spv::Op opcode = static_cast<spv::Op>(inst->opcode());
+            bool extra_live = false;
+
+            // Propagate through OpAccessChain if its pointer operand is live.
+            if (opcode == spv::Op::OpAccessChain ||
+                opcode == spv::Op::OpPtrAccessChain ||
+                opcode == spv::Op::OpInBoundsAccessChain ||
+                opcode == spv::Op::OpInBoundsPtrAccessChain) {
+                size_t id_count = 0;
+                for (const auto& op : inst->operands()) {
+                    if (op.type == static_cast<uint32_t>(
+                            spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                        op.offset < inst->words().size()) {
+                        if (id_count == 0) {  // first Id = pointer
+                            uint32_t ptr = inst->words()[op.offset];
+                            extra_live = (ptr != 0 && live_ids.count(ptr));
+                        }
+                        ++id_count;
+                    }
+                }
+            }
+            // Propagate through OpLoad if its pointer operand is live.
+            else if (opcode == spv::Op::OpLoad) {
+                for (const auto& op : inst->operands()) {
+                    if (op.type == static_cast<uint32_t>(
+                            spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                        op.offset < inst->words().size()) {
+                        uint32_t ptr = inst->words()[op.offset];
+                        extra_live = (ptr != 0 && live_ids.count(ptr));
+                        break;
+                    }
+                }
+            }
+            // Propagate through OpStore if its target operand is live.
+            else if (opcode == spv::Op::OpStore) {
+                for (const auto& op : inst->operands()) {
+                    if (op.type == static_cast<uint32_t>(
+                            spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                        op.offset < inst->words().size()) {
+                        uint32_t tgt = inst->words()[op.offset];
+                        extra_live = (tgt != 0 && live_ids.count(tgt));
+                        break;
+                    }
+                }
+            }
+            // Propagate through OpImageRead/OpImageTexelPointer if its image
+            // operand is live (keeps image-load chains like OpImageRead →
+            // OpImageTexelPointer that glslc emits for buffer accesses).
+            else if (opcode == spv::Op::OpImageRead ||
+                     opcode == spv::Op::OpImageWrite ||
+                     opcode == spv::Op::OpImageTexelPointer) {
+                for (const auto& op : inst->operands()) {
+                    if (op.type == static_cast<uint32_t>(
+                            spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                        op.offset < inst->words().size()) {
+                        uint32_t img = inst->words()[op.offset];
+                        extra_live = (img != 0 && live_ids.count(img));
+                        break;
+                    }
+                }
+            }
+
+            if (result_live || extra_live) {
+                // Add result_id if this instruction itself is live.
+                if (rid != 0 && !live_ids.count(rid)) {
+                    live_ids.insert(rid);
+                    propagated = true;
+                }
+                // Add all ID operands.
+                for (const auto& op : inst->operands()) {
+                    if (op.type == static_cast<uint32_t>(
+                            spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                        op.offset < inst->words().size()) {
+                        uint32_t oid = inst->words()[op.offset];
+                        if (oid != 0 && live_ids.insert(oid).second) {
+                            propagated = true;
                         }
                     }
                 }
@@ -3890,6 +4044,14 @@ size_t Module::kill_unused_variables() noexcept
     for (const auto& inst : instructions_) {
         if (is_persistent_opcode(static_cast<spv::Op>(inst->opcode()))) {
             if (inst->type_id() != 0) type_ids.insert(inst->type_id());
+            // Also add result_ids of persistent computation instructions
+            // (e.g. OpImageRead, OpImageTexelPointer) so the GPU runtime
+            // evaluates them — these survive the erase loop but would be
+            // treated as "dead" otherwise.
+            uint32_t rid = inst->result_id();
+            if (rid != 0) {
+                live_ids.insert(rid);
+            }
         }
     }
 
@@ -3955,17 +4117,166 @@ size_t Module::kill_unused_variables() noexcept
         // Keep OpStore whose target is live (tracked during liveness tracing)
         if (opcode == static_cast<uint32_t>(spv::Op::OpStore)) {
             const auto& ops = inst.operands();
-            if (!ops.empty() && ops[0].offset < inst.words().size()) {
-                uint32_t target = inst.words()[ops[0].offset];
-                if (live_ids.count(target)) {
+            // OpStore: first pointer operand is typically at offset 1.
+            // Find it by scanning for the first SPV_OPERAND_TYPE_ID operand.
+            size_t ptr_offset = 0;
+            bool found = false;
+            for (const auto& op : ops) {
+                if (op.type == static_cast<uint32_t>(
+                        spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                    op.offset < inst.words().size()) {
+                    ptr_offset = op.offset;
+                    found = true;
+                    break;
+                }
+            }
+            if (found) {
+                uint32_t target = inst.words()[ptr_offset];
+                bool is_live = live_ids.count(target);
+                if (!is_live) {
+                    std::cerr << "[KILL] Erasing OpStore target=" << target
+                              << " words[1]=" << (inst.words().size()>1?inst.words()[1]:0)
+                              << " words[2]=" << (inst.words().size()>2?inst.words()[2]:0)
+                              << " live_ids.size=" << live_ids.size() << std::endl;
+                    it = erase(it);
+                    erased++;
+                } else {
+                    ++it;
+                }
+            } else {
+                ++it;
+            }
+            continue;
+        }
+
+        // Keep OpAccessChain whose pointer operand is live (e.g. StorageBuffer
+        // variables that are referenced by the entry point but whose own
+        // result_ids are not traced from the function body).
+        if (opcode == static_cast<uint32_t>(spv::Op::OpAccessChain) ||
+            opcode == static_cast<uint32_t>(spv::Op::OpPtrAccessChain) ||
+            opcode == static_cast<uint32_t>(spv::Op::OpInBoundsAccessChain) ||
+            opcode == static_cast<uint32_t>(spv::Op::OpInBoundsPtrAccessChain)) {
+            const auto& ops = inst.operands();
+            // Find the pointer operand (TypeId at offset 1, ResultId at offset 2,
+            // then the first Id operand is the pointer)
+            size_t ptr_offset = 0;
+            bool found_ptr = false;
+            size_t id_count = 0;
+            for (const auto& op : ops) {
+                if (op.type == static_cast<uint32_t>(
+                        spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                    op.offset < inst.words().size()) {
+                    if (id_count == 0) {  // first Id operand = pointer
+                        ptr_offset = op.offset;
+                        found_ptr = true;
+                    }
+                    ++id_count;
+                }
+            }
+            if (found_ptr) {
+                uint32_t ptr = inst.words()[ptr_offset];
+                if (live_ids.count(ptr)) {
+                    // Also mark all ID operands as live so that constants
+                    // used as indices (e.g. OpConstant indices for
+                    // array access) survive the pass.
+                    for (const auto& op : ops) {
+                        if (op.type == static_cast<uint32_t>(
+                                spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                            op.offset < inst.words().size()) {
+                            live_ids.insert(inst.words()[op.offset]);
+                        }
+                    }
                     ++it;
                     continue;
                 }
             }
         }
 
+        // Keep OpImageRead/OpImageTexelPointer whose image operand is live.
+        if (opcode == static_cast<uint32_t>(spv::Op::OpImageRead) ||
+            opcode == static_cast<uint32_t>(spv::Op::OpImageWrite) ||
+            opcode == static_cast<uint32_t>(spv::Op::OpImageTexelPointer)) {
+            const auto& ops = inst.operands();
+            for (const auto& op : ops) {
+                if (op.type == static_cast<uint32_t>(
+                        spv_operand_type_t::SPV_OPERAND_TYPE_ID) &&
+                    op.offset < inst.words().size()) {
+                    uint32_t img = inst.words()[op.offset];
+                    if (live_ids.count(img)) {
+                        ++it;
+                        continue;
+                    }
+                }
+            }
+        }
+
         it = erase(it);
         erased++;
+    }
+
+    // DEBUG: print surviving instructions
+    std::cerr << "[DEBUG kill_unused] Surviving instructions after erase:" << std::endl;
+    for (const auto& inst : instructions_) {
+        uint32_t op = inst->opcode();
+        uint32_t rid = inst->result_id();
+        std::cerr << "  id=" << rid << " op=" << op << std::endl;
+    }
+
+    // Remap decorations from non-variable instruction IDs to surviving variable IDs.
+    // Some pre-pass modules have decorations targeting non-variable instructions
+    // (e.g. OpName) whose source_id matches a surviving OpVariable's source_id.
+    // After erasing dead instructions, remap those decoration targets to the
+    // surviving variable that uses that source.
+    // Remap decoration targets: fix decorations that target a surviving
+    // OpVariable's type_id or source_id rather than the variable's result_id.
+    //
+    // During serialization, SPIRV-Tools swaps words[1] and words[2] for
+    // OpVariable (words[1]=result_id, words[2]=type_id in the output).
+    // If a decoration targets words[2] (type_id) or words[1] (type_id in
+    // SPIRV-Tools' internal layout), remap it to the variable's result_id
+    // so external parsers (Tart) see the decoration on the variable.
+    for (auto& inst : instructions_) {
+        if (inst->opcode() != static_cast<uint32_t>(spv::Op::OpDecorate)) {
+            continue;
+        }
+        if (inst->words().size() < 2) {
+            continue;
+        }
+        uint32_t target = inst->words()[1];
+        if (target == 0) {
+            continue;
+        }
+        for (const auto& other : instructions_) {
+            if (other->opcode() != static_cast<uint32_t>(spv::Op::OpVariable)) {
+                continue;
+            }
+            const auto& w = other->words();
+            if (w.size() < 2) {
+                continue;
+            }
+            uint32_t var_result_id = other->result_id();
+            uint32_t var_type_id = w.size() > 1 ? w[1] : 0;
+            uint32_t var_src_id = w.size() > 2 ? w[2] : 0;
+            if (target == var_type_id || target == var_src_id) {
+                uint32_t new_target = var_result_id;
+                if (new_target != target) {
+                    inst->mutable_words()[1] = new_target;
+                    if (inst->operands_.size() > 0) {
+                        inst->operands_[0].value = new_target;
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    // Debug: print access chain base_ids
+    for (const auto& inst : instructions_) {
+        if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpAccessChain)) {
+            std::cerr << "[DEBUG kill_unused] AccessChain words=";
+            for (size_t i = 0; i < inst->words().size(); ++i) std::cerr << inst->words()[i] << " ";
+            std::cerr << std::endl;
+        }
     }
 
     return erased;

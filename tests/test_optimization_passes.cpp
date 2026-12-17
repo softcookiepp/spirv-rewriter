@@ -435,14 +435,16 @@ void main() {
 )";
 
     const size_t N = 16;
-    std::vector<float> inputs(N), expected(N);
+    std::vector<float> inputs(N), outputs(N), uniforms(N), expected(N);
     for (size_t i = 0; i < N; ++i) {
         inputs[i] = static_cast<float>(i + 1);
+        outputs[i] = 0.0f;
+        uniforms[i] = static_cast<float>(i + 1);
         expected[i] = inputs[i] * 2.0f;
     }
 
     bool success = TestPassOnGlsl(
-        glsl, {inputs}, 1, expected,
+        glsl, {inputs, outputs}, 1, expected,
         [](spirv_rewriter::Module& m) -> size_t { return m.kill_unused_variables(); },
         1e-6f, "kill_unused_variables");
     EXPECT_TRUE(success);
