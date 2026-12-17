@@ -30,6 +30,19 @@
 #include <spirv_rewriter/spirv_rewriter_pass_descriptor.hpp>
 #include <gtest/gtest.h>
 
+#include "test_runtime.hpp"
+
+// ─── Runtime availability check ───────────────────────────────────────
+
+/** Skip all tests in this file if no GPU is available. */
+#define SKIP_IF_NO_GPU()                                         \
+    {                                                            \
+        if (!test_runtime::RuntimeDevice::Instance().IsAvailable()) \
+        {                                                        \
+            GTEST_SKIP() << "No GPU device available (Tart runtime)"; \
+        }                                                        \
+    }
+
 namespace {
 
 using namespace spirv_rewriter;
@@ -303,4 +316,242 @@ TEST(PassDescriptor, EmptyMappingsDoesNothing)
 
     const size_t count = run_descriptor_remap_pass(*module, ds_map, bind_map);
     ASSERT_EQ(count, 0u);
+}
+
+// ─── GPU runtime tests ────────────────────────────────────────────────
+
+/**
+ * @brief GPU hardware test: Descriptor remap preserves shader output.
+ *
+ * Compiles a GLSL shader with a uniform buffer, applies the descriptor remap
+ * pass (DS 0→1, Binding 0→2), executes on GPU, and verifies the output is
+ * identical to the unmodified shader.
+ */
+TEST(PassDescriptor, Gpu)
+{
+    SKIP_IF_NO_GPU();
+
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    result_out[idx] = data[idx] * 2.0f;
+}
+)";
+
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    // Run ORIGINAL on GPU
+    auto module_orig = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module_orig, nullptr);
+    auto original_spv = module_orig->serialize();
+
+    // Run REMAPPED on GPU
+    auto module_mod = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module_mod, nullptr);
+
+    // Remap: DS 0→1, Binding 0→2
+    const std::unordered_map<uint32_t, uint32_t> ds_map = {{0, 1}};
+    const std::unordered_map<uint32_t, uint32_t> bind_map = {{0, 2}};
+    run_descriptor_remap_pass(*module_mod, ds_map, bind_map);
+
+    auto remapped_spv = module_mod->serialize();
+    ASSERT_GT(remapped_spv.size(), size_t(0));
+
+    const size_t N = 16;
+    std::vector<float> input_data(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i + 1);
+    }
+
+    auto run_spv = [&](const std::vector<uint8_t>& spv_bytes) -> std::vector<float> {
+        std::vector<uint32_t> words(
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()),
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()) +
+                spv_bytes.size() / sizeof(uint32_t));
+        test_runtime::ShaderInputs inputs;
+        inputs.spv = words;
+        inputs.buffers.emplace_back(input_data.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_data.data(),
+                    input_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(N * sizeof(float));
+        inputs.workgroup = {N, 1, 1};
+        auto result = test_runtime::RunShader(inputs);
+        EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
+        return result.outputs<float>(1);
+    };
+
+    auto orig_outputs = run_spv(original_spv);
+    auto remap_outputs = run_spv(remapped_spv);
+
+    ASSERT_EQ(orig_outputs.size(), remap_outputs.size());
+
+    for (size_t i = 0; i < orig_outputs.size(); ++i) {
+        EXPECT_NEAR(orig_outputs[i], remap_outputs[i], 1e-6f)
+            << "Mismatch at index " << i
+            << " (original=" << orig_outputs[i] << ", remapped=" << remap_outputs[i] << ")";
+    }
+}
+
+/**
+ * @brief GPU hardware test: Descriptor remap with StorageBuffer.
+ *
+ * Compiles a GLSL shader with a storage buffer, remaps DS 0→2, Binding 1→5,
+ * and verifies GPU output is unchanged.
+ */
+TEST(PassDescriptor, StorageBufferRemapGpu)
+{
+    SKIP_IF_NO_GPU();
+
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    float local = data[idx];
+    result_out[idx] = local * local;
+}
+)";
+
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    // Run original
+    auto module_orig = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module_orig, nullptr);
+    auto original_spv = module_orig->serialize();
+
+    // Run remapped
+    auto module_mod = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module_mod, nullptr);
+
+    const std::unordered_map<uint32_t, uint32_t> ds_map = {{0, 2}};
+    const std::unordered_map<uint32_t, uint32_t> bind_map = {{0, 5}, {1, 3}};
+    run_descriptor_remap_pass(*module_mod, ds_map, bind_map);
+
+    auto remapped_spv = module_mod->serialize();
+    ASSERT_GT(remapped_spv.size(), size_t(0));
+
+    const size_t N = 16;
+    std::vector<float> input_data(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i + 1);
+    }
+
+    auto run_spv = [&](const std::vector<uint8_t>& spv_bytes) -> std::vector<float> {
+        std::vector<uint32_t> words(
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()),
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()) +
+                spv_bytes.size() / sizeof(uint32_t));
+        test_runtime::ShaderInputs inputs;
+        inputs.spv = words;
+        inputs.buffers.emplace_back(input_data.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_data.data(),
+                    input_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(N * sizeof(float));
+        inputs.workgroup = {N, 1, 1};
+        auto result = test_runtime::RunShader(inputs);
+        EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
+        return result.outputs<float>(1);
+    };
+
+    auto orig_outputs = run_spv(original_spv);
+    auto remap_outputs = run_spv(remapped_spv);
+
+    ASSERT_EQ(orig_outputs.size(), remap_outputs.size());
+
+    for (size_t i = 0; i < orig_outputs.size(); ++i) {
+        EXPECT_NEAR(orig_outputs[i], remap_outputs[i], 1e-6f)
+            << "Mismatch at index " << i;
+    }
+}
+
+/**
+ * @brief GPU hardware test: Descriptor remap is idempotent.
+ *
+ * Applies descriptor remap once vs. twice and verifies GPU output matches.
+ */
+TEST(PassDescriptor, IdempotentGpu)
+{
+    SKIP_IF_NO_GPU();
+
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    result_out[idx] = data[idx] + 1.0f;
+}
+)";
+
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    // Run remap once
+    auto module1 = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module1, nullptr);
+    const std::unordered_map<uint32_t, uint32_t> ds_map = {{0, 1}};
+    const std::unordered_map<uint32_t, uint32_t> bind_map = {{0, 10}};
+    run_descriptor_remap_pass(*module1, ds_map, bind_map);
+    auto spv_once = module1->serialize();
+
+    // Run remap twice
+    auto module2 = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module2, nullptr);
+    run_descriptor_remap_pass(*module2, ds_map, bind_map);
+    run_descriptor_remap_pass(*module2, ds_map, bind_map);
+    auto spv_twice = module2->serialize();
+
+    const size_t N = 16;
+    std::vector<float> input_data(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i + 1);
+    }
+
+    auto run_spv = [&](const std::vector<uint8_t>& spv_bytes) -> std::vector<float> {
+        std::vector<uint32_t> words(
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()),
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()) +
+                spv_bytes.size() / sizeof(uint32_t));
+        test_runtime::ShaderInputs inputs;
+        inputs.spv = words;
+        inputs.buffers.emplace_back(input_data.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_data.data(),
+                    input_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(N * sizeof(float));
+        inputs.workgroup = {N, 1, 1};
+        auto result = test_runtime::RunShader(inputs);
+        EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
+        return result.outputs<float>(1);
+    };
+
+    auto once_outputs = run_spv(spv_once);
+    auto twice_outputs = run_spv(spv_twice);
+
+    ASSERT_EQ(once_outputs.size(), twice_outputs.size());
+
+    for (size_t i = 0; i < once_outputs.size(); ++i) {
+        EXPECT_NEAR(once_outputs[i], twice_outputs[i], 1e-6f)
+            << "Mismatch at index " << i;
+    }
 }

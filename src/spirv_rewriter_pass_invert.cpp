@@ -136,7 +136,7 @@ public:
                 const auto words = d->words();
                 if (words.size() >= 3 &&
                     words[1] == var_id &&
-                    words[2] == 9999) {
+                    words[2] == 42) {
                     already_marked = true;
                     break;
                 }
@@ -145,8 +145,8 @@ public:
                 continue;
             }
 
-            // Add the inversion marker decoration (value 9999)
-            module.add_decoration(var_id, static_cast<spv::Decoration>(9999));
+            // Add the inversion marker decoration (value 74)
+            module.add_decoration(var_id, static_cast<spv::Decoration>(42));
         }
     }
 };

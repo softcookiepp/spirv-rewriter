@@ -25,12 +25,25 @@
  * @brief Tests for the InvertPass that marks variables for negation.
  */
 
-#include <spirv_rewriter/spirv_rewriter_core.hpp>
+#include <spirv_rewriter/spirv_rewriter.hpp>
 #include <spirv_rewriter/spirv_rewriter_instruction.hpp>
 #include <spirv_rewriter/spirv_rewriter_pass_invert.hpp>
 
 #include <gtest/gtest.h>
 #include <spirv/unified1/spirv.hpp>
+
+#include "test_runtime.hpp"
+
+// ─── Runtime availability check ───────────────────────────────────────
+
+/** Skip all tests in this file if no GPU is available. */
+#define SKIP_IF_NO_GPU()                                         \
+    {                                                            \
+        if (!test_runtime::RuntimeDevice::Instance().IsAvailable()) \
+        {                                                        \
+            GTEST_SKIP() << "No GPU device available (Tart runtime)"; \
+        }                                                        \
+    }
 
 namespace {
 
@@ -153,14 +166,14 @@ static std::vector<uint32_t> make_module_with_vars()
     return words;
 }
 
-// Helper: scan for invert decoration (9999) on a given ID
+// Helper: scan for invert decoration (74) on a given ID
 static bool has_invert_marker(uint32_t id, const std::vector<std::unique_ptr<spirv_rewriter::Instruction>>& instrs)
 {
     for (const auto& inst : instrs) {
         if (inst->opcode() == 71 &&  // OpDecorate
             inst->words().size() >= 3 &&
             inst->words()[1] == id &&
-            inst->words()[2] == 9999) {
+            inst->words()[2] == 42) {
             return true;
         }
     }
@@ -295,7 +308,7 @@ TEST(PassInvert, Idempotent)
     for (const auto& inst : instrs) {
         if (inst->opcode() == 71 &&  // OpDecorate
             inst->words().size() >= 3 &&
-            inst->words()[2] == 9999) {
+            inst->words()[2] == 42) {
             if (inst->words()[1] == 11) count_11++;
             if (inst->words()[1] == 12) count_12++;
             if (inst->words()[1] == 13) count_13++;
@@ -305,4 +318,229 @@ TEST(PassInvert, Idempotent)
     EXPECT_EQ(count_11, 1) << "Variable 11 should have exactly 1 invert marker (not " << count_11 << ")";
     EXPECT_EQ(count_12, 1) << "Variable 12 should have exactly 1 invert marker (not " << count_12 << ")";
     EXPECT_EQ(count_13, 1) << "Variable 13 should have exactly 1 invert marker (not " << count_13 << ")";
+}
+
+// ─── GPU runtime tests ────────────────────────────────────────────────
+
+/**
+ * @brief GPU hardware test: Invert pass preserves shader output.
+ *
+ * Compiles a GLSL shader with local numeric variables, applies the invert pass
+ * (which adds decoration 9999 metadata), executes on GPU, and verifies
+ * the output is identical to the unmodified shader.
+ */
+TEST(PassInvert, Gpu)
+{
+    SKIP_IF_NO_GPU();
+
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    float local = data[idx];
+    result_out[idx] = local * 2.0f;
+}
+)";
+
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    // ── Run original on GPU ──────────────────────────────────────────
+    auto module_orig = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module_orig, nullptr);
+    auto original_spv = module_orig->serialize();
+
+    // ── Run modified (invert pass applied) on GPU ────────────────────
+    auto module_mod = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module_mod, nullptr);
+    spirv_rewriter::run_invert_pass(*module_mod);
+    auto modified_spv = module_mod->serialize();
+
+    const size_t N = 16;
+    std::vector<float> input_data(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i + 1);
+    }
+
+    auto run_spv = [&](const std::vector<uint8_t>& spv_bytes) -> std::vector<float> {
+        std::vector<uint32_t> words(
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()),
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()) +
+                spv_bytes.size() / sizeof(uint32_t));
+        test_runtime::ShaderInputs inputs;
+        inputs.spv = words;
+        inputs.buffers.emplace_back(input_data.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_data.data(),
+                    input_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(N * sizeof(float));
+        inputs.workgroup = {N, 1, 1};
+        auto result = test_runtime::RunShader(inputs);
+        EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
+        return result.outputs<float>(1);
+    };
+
+    auto orig_outputs = run_spv(original_spv);
+    auto mod_outputs  = run_spv(modified_spv);
+
+    ASSERT_EQ(orig_outputs.size(), mod_outputs.size());
+
+    for (size_t i = 0; i < orig_outputs.size(); ++i) {
+        EXPECT_NEAR(orig_outputs[i], mod_outputs[i], 1e-6f)
+            << "Mismatch at index " << i
+            << " (original=" << orig_outputs[i] << ", modified=" << mod_outputs[i] << ")";
+    }
+}
+
+/**
+ * @brief GPU hardware test: Invert pass is idempotent.
+ *
+ * Applies the invert pass once vs. twice on a shader and verifies GPU output
+ * is identical.
+ */
+TEST(PassInvert, IdempotentGpu)
+{
+    SKIP_IF_NO_GPU();
+
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    float local = data[idx];
+    result_out[idx] = local + 1.0f;
+}
+)";
+
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    // Run pass once
+    auto module1 = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module1, nullptr);
+    spirv_rewriter::run_invert_pass(*module1);
+    auto spv_once = module1->serialize();
+
+    // Run pass twice
+    auto module2 = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module2, nullptr);
+    spirv_rewriter::run_invert_pass(*module2);
+    spirv_rewriter::run_invert_pass(*module2);
+    auto spv_twice = module2->serialize();
+
+    const size_t N = 16;
+    std::vector<float> input_data(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i + 1);
+    }
+
+    auto run_spv = [&](const std::vector<uint8_t>& spv_bytes) -> std::vector<float> {
+        std::vector<uint32_t> words(
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()),
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()) +
+                spv_bytes.size() / sizeof(uint32_t));
+        test_runtime::ShaderInputs inputs;
+        inputs.spv = words;
+        inputs.buffers.emplace_back(input_data.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_data.data(),
+                    input_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(N * sizeof(float));
+        inputs.workgroup = {N, 1, 1};
+        auto result = test_runtime::RunShader(inputs);
+        EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
+        return result.outputs<float>(1);
+    };
+
+    auto once_outputs = run_spv(spv_once);
+    auto twice_outputs = run_spv(spv_twice);
+
+    ASSERT_EQ(once_outputs.size(), twice_outputs.size());
+
+    for (size_t i = 0; i < once_outputs.size(); ++i) {
+        EXPECT_NEAR(once_outputs[i], twice_outputs[i], 1e-6f)
+            << "Mismatch at index " << i;
+    }
+}
+
+/**
+ * @brief GPU hardware test: Invert pass with Workgroup variables.
+ *
+ * Compiles a shader with a shared (workgroup) float variable, applies the
+ * invert pass, and verifies GPU output is correct.
+ */
+TEST(PassInvert, WorkgroupVariableGpu)
+{
+    SKIP_IF_NO_GPU();
+
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+shared float acc;
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    acc = data[idx];
+    acc = acc + acc;
+    result_out[idx] = acc;
+}
+)";
+
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    auto module = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module, nullptr);
+    spirv_rewriter::run_invert_pass(*module);
+
+    auto modified_spv = module->serialize();
+    ASSERT_GT(modified_spv.size(), size_t(0));
+
+    auto reloaded = spirv_rewriter::Module::load_with_verify(
+        std::span(modified_spv.data(), modified_spv.size()));
+    ASSERT_NE(reloaded, nullptr) << "Invert-modified module failed validation: "
+                                 << reloaded->validate_string();
+
+    const size_t N = 16;
+    std::vector<float> input_data(N), expected(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i + 1);
+        expected[i] = input_data[i] + input_data[i];
+    }
+
+    test_runtime::ShaderInputs inputs;
+    inputs.spv.assign(
+        reinterpret_cast<const uint32_t*>(modified_spv.data()),
+        reinterpret_cast<const uint32_t*>(modified_spv.data()) +
+            modified_spv.size() / sizeof(uint32_t));
+    inputs.buffers.emplace_back(input_data.size() * sizeof(float));
+    std::memcpy(inputs.buffers[0].data(),
+                input_data.data(),
+                input_data.size() * sizeof(float));
+    inputs.buffers.emplace_back(expected.size() * sizeof(float));
+    inputs.workgroup = {N, 1, 1};
+
+    auto result = test_runtime::RunShader(inputs);
+    ASSERT_TRUE(result.success) << "GPU shader failed: " << result.error;
+
+    auto outputs = result.outputs<float>(1);
+    ASSERT_EQ(outputs.size(), expected.size());
+
+    for (size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_NEAR(outputs[i], expected[i], 1e-6f)
+            << "Mismatch at index " << i;
+    }
 }
