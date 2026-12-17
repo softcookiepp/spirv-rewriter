@@ -31,9 +31,9 @@
  *
  * This pass walks every OpVariable instruction in the module.  When the
  * variable's storage class is Function, Private, or Workgroup it adds the
- * Precise decoration (SPIR-V decoration value 52) so that downstream
+ * NoContraction decoration (SPIR-V decoration value 42) so that downstream
  * consumers (e.g. the compiler backend) know that FMA / fused ops must not
- // be contracted for that variable.
+ * be contracted for that variable.
  */
 
 #include "spirv_rewriter/spirv_rewriter_core.hpp"
@@ -78,7 +78,7 @@ static bool is_precise_storage_class(uint32_t storage_class) noexcept
  * @brief PrecisePass: adds the SPIR-V "Precise" decoration (value 52) to
  *        all eligible variables in the module.
  *
- * The Precise decoration (value 52 in the SPIR-V specification) tells the
+ * The NoContraction decoration (value 42 in the SPIR-V specification) tells the
  * SPIR-V consumer that calculations feeding into this variable must use
  * exact arithmetic — no FMA contraction, no reordering.
  *
@@ -122,16 +122,15 @@ public:
             for (const auto& d : module.find_all(static_cast<spv::Op>(71))) {
                 if (d->words().size() >= 3 &&
                     d->words()[1] == var_id &&
-                    d->words()[2] == static_cast<uint32_t>(spv::Decoration(52))) {
+                    d->words()[2] == static_cast<uint32_t>(spv::DecorationNoContraction)) {
                     has_precise = true;
                     break;
                 }
             }
             if (!has_precise) {
-                // Add the Precise decoration.
-                // Decoration Precise (value 52) takes no additional operands.
+                // Add the NoContraction decoration.
                 module.add_decoration(
-                    var_id, static_cast<spv::Decoration>(52));
+                    var_id, spv::DecorationNoContraction);
             }
         }
     }

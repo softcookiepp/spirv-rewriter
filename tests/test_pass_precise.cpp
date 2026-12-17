@@ -33,6 +33,19 @@
 #include <gtest/gtest.h>
 #include <spirv/unified1/spirv.hpp>
 
+#include "test_runtime.hpp"
+
+// ─── Runtime availability check ───────────────────────────────────────
+
+/** Skip all tests in this file if no GPU is available. */
+#define SKIP_IF_NO_GPU()                                         \
+    {                                                            \
+        if (!test_runtime::RuntimeDevice::Instance().IsAvailable()) \
+        {                                                        \
+            GTEST_SKIP() << "No GPU device available (Tart runtime)"; \
+        }                                                        \
+    }
+
 namespace {
 
 /**
@@ -172,7 +185,7 @@ TEST(PassPrecise, FunctionVariableGetsPrecise)
     for (const auto& d : module->find_all(static_cast<spv::Op>(71))) {
         if (d->words().size() >= 3 &&
             d->words()[1] == 6 &&
-            d->words()[2] == 52) {
+            d->words()[2] == 42) {
             found = true;
             break;
         }
@@ -197,7 +210,7 @@ TEST(PassPrecise, PrivateVariableGetsPrecise)
     for (const auto& d : module->find_all(static_cast<spv::Op>(71))) {
         if (d->words().size() >= 3 &&
             d->words()[1] == 7 &&
-            d->words()[2] == 52) {
+            d->words()[2] == 42) {
             found = true;
             break;
         }
@@ -222,7 +235,7 @@ TEST(PassPrecise, WorkgroupVariableGetsPrecise)
     for (const auto& d : module->find_all(static_cast<spv::Op>(71))) {
         if (d->words().size() >= 3 &&
             d->words()[1] == 8 &&
-            d->words()[2] == 52) {
+            d->words()[2] == 42) {
             found = true;
             break;
         }
@@ -247,7 +260,7 @@ TEST(PassPrecise, InputVariableDoesNotGetPrecise)
     for (const auto& d : module->find_all(static_cast<spv::Op>(71))) {
         if (d->words().size() >= 3 &&
             d->words()[1] == 9 &&
-            d->words()[2] == 52) {
+            d->words()[2] == 42) {
             found = true;
             break;
         }
@@ -273,10 +286,323 @@ TEST(PassPrecise, Idempotent)
     for (const auto& d : module->find_all(static_cast<spv::Op>(71))) {
         if (d->words().size() >= 3 &&
             d->words()[1] == 6 &&
-            d->words()[2] == 52) {
+            d->words()[2] == 42) {
             count++;
         }
     }
     EXPECT_EQ(count, 1)
         << "Precise decoration should be idempotent (exactly one, not " << count << ")";
+}
+
+// ─── GPU runtime tests ────────────────────────────────────────────────
+
+/**
+ * @brief GPU hardware test: Precise pass with Function-variables.
+ *
+ * Compiles a shader that writes to a local variable, applies the precise pass,
+ * executes on GPU, and verifies correct arithmetic output.
+ */
+TEST(PassPrecise, FunctionVariableGpu)
+{
+    SKIP_IF_NO_GPU();
+
+    // Shader with a local (function-scope) variable.
+    // The compiler will emit the variable in Function storage class,
+    // which the Precise pass decorates.
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    float local = data[idx];
+    local = local * 2.0f;
+    result_out[idx] = local;
+}
+)";
+
+    // Compile GLSL → SPIR-V
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    // Load and apply precise pass
+    auto module = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module, nullptr);
+
+    spirv_rewriter::run_precise_pass(*module);
+
+    auto modified_spv = module->serialize();
+    ASSERT_GT(modified_spv.size(), size_t(0));
+
+    // Verify the module is valid after the pass
+    auto reloaded = spirv_rewriter::Module::load_with_verify(
+        std::span(modified_spv.data(), modified_spv.size()));
+    ASSERT_NE(reloaded, nullptr) << "Precise-modified module failed validation: "
+                                 << reloaded->validate_string();
+
+    // Run on GPU
+    const size_t N = 16;
+    std::vector<float> input_data(N), expected(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i + 1);
+        expected[i] = input_data[i] * 2.0f;
+    }
+
+    test_runtime::ShaderInputs inputs;
+    inputs.spv.assign(
+        reinterpret_cast<const uint32_t*>(modified_spv.data()),
+        reinterpret_cast<const uint32_t*>(modified_spv.data()) +
+            modified_spv.size() / sizeof(uint32_t));
+    inputs.buffers.emplace_back(input_data.size() * sizeof(float));
+    std::memcpy(inputs.buffers[0].data(),
+                input_data.data(),
+                input_data.size() * sizeof(float));
+    inputs.buffers.emplace_back(expected.size() * sizeof(float)); // output buffer
+    inputs.workgroup = {N, 1, 1};
+
+    auto result = test_runtime::RunShader(inputs);
+    ASSERT_TRUE(result.success) << "GPU shader failed: " << result.error;
+
+    auto outputs = result.outputs<float>(1); // output buffer is index 1
+    ASSERT_EQ(outputs.size(), expected.size());
+
+    for (size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_NEAR(outputs[i], expected[i], 1e-6f)
+            << "Mismatch at index " << i
+            << " (got " << outputs[i] << ", expected " << expected[i] << ")";
+    }
+}
+
+/**
+ * @brief GPU hardware test: Precise pass with Workgroup-variables.
+ *
+ * Uses a shader with a workgroup-scope variable to verify the precise pass
+ * works correctly with shared memory variables on GPU.
+ */
+TEST(PassPrecise, WorkgroupVariableGpu)
+{
+    SKIP_IF_NO_GPU();
+
+    // Shader with workgroup-scope accumulation.
+    // The workgroup variable will be decorated with Precise.
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+shared float acc;
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    acc = data[idx];
+    acc = acc + acc;
+    result_out[idx] = acc;
+}
+)";
+
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    auto module = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module, nullptr);
+
+    spirv_rewriter::run_precise_pass(*module);
+
+    auto modified_spv = module->serialize();
+    ASSERT_GT(modified_spv.size(), size_t(0));
+
+    auto reloaded = spirv_rewriter::Module::load_with_verify(
+        std::span(modified_spv.data(), modified_spv.size()));
+    ASSERT_NE(reloaded, nullptr) << "Precise-modified module failed validation: "
+                                 << reloaded->validate_string();
+
+    // Run on GPU
+    const size_t N = 16;
+    std::vector<float> input_data(N), expected(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i + 1);
+        expected[i] = input_data[i] + input_data[i];
+    }
+
+    test_runtime::ShaderInputs inputs;
+    inputs.spv.assign(
+        reinterpret_cast<const uint32_t*>(modified_spv.data()),
+        reinterpret_cast<const uint32_t*>(modified_spv.data()) +
+            modified_spv.size() / sizeof(uint32_t));
+    inputs.buffers.emplace_back(input_data.size() * sizeof(float));
+    std::memcpy(inputs.buffers[0].data(),
+                input_data.data(),
+                input_data.size() * sizeof(float));
+    inputs.buffers.emplace_back(expected.size() * sizeof(float));
+    inputs.workgroup = {N, 1, 1};
+
+    auto result = test_runtime::RunShader(inputs);
+    ASSERT_TRUE(result.success) << "GPU shader failed: " << result.error;
+
+    auto outputs = result.outputs<float>(1);
+    ASSERT_EQ(outputs.size(), expected.size());
+
+    for (size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_NEAR(outputs[i], expected[i], 1e-6f)
+            << "Mismatch at index " << i;
+    }
+}
+
+/**
+ * @brief GPU hardware test: Precise pass is idempotent.
+ *
+ * Verifies that applying the precise pass twice to a shader produces
+ * the same GPU output as applying it once.
+ */
+TEST(PassPrecise, IdempotentGpu)
+{
+    SKIP_IF_NO_GPU();
+
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    float local = data[idx];
+    result_out[idx] = local * 2.0f;
+}
+)";
+
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    // ── Run 1: apply pass once ────────────────────────────────────
+    auto module1 = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module1, nullptr);
+    spirv_rewriter::run_precise_pass(*module1);
+    auto spv_once = module1->serialize();
+
+    // ── Run 2: apply pass twice ───────────────────────────────────
+    auto module2 = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module2, nullptr);
+    spirv_rewriter::run_precise_pass(*module2);
+    spirv_rewriter::run_precise_pass(*module2);
+    auto spv_twice = module2->serialize();
+
+    // ── Run both on GPU and compare ───────────────────────────────
+    const size_t N = 16;
+    std::vector<float> input_data(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i + 1);
+    }
+
+    // Helper: run a shader from raw SPIR-V bytes
+    auto run_spv = [&](const std::vector<uint8_t>& spv_bytes) -> std::vector<float> {
+        std::vector<uint32_t> words(
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()),
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()) +
+                spv_bytes.size() / sizeof(uint32_t));
+        test_runtime::ShaderInputs inputs;
+        inputs.spv = words;
+        inputs.buffers.emplace_back(input_data.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_data.data(),
+                    input_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(N * sizeof(float));
+        inputs.workgroup = {N, 1, 1};
+        auto result = test_runtime::RunShader(inputs);
+        EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
+        return result.outputs<float>(1);
+    };
+
+    auto once_outputs = run_spv(spv_once);
+    auto twice_outputs = run_spv(spv_twice);
+
+    ASSERT_EQ(once_outputs.size(), twice_outputs.size());
+
+    for (size_t i = 0; i < once_outputs.size(); ++i) {
+        EXPECT_NEAR(once_outputs[i], twice_outputs[i], 1e-6f)
+            << "Mismatch at index " << i
+            << " (once=" << once_outputs[i] << ", twice=" << twice_outputs[i] << ")";
+    }
+}
+
+/**
+ * @brief GPU hardware test: Precise pass doesn't change output for
+ * non-precise storage classes (Input/Output/Uniform).
+ *
+ * Compiles a shader that reads from Input and writes to Output, applies
+ * the precise pass, and verifies the GPU output is unchanged.
+ */
+TEST(PassPrecise, NonPreciseStorageClassGpu)
+{
+    SKIP_IF_NO_GPU();
+
+    // Shader that uses only Input/Output/StorageBuffer — none of which
+    // should receive the Precise decoration.
+    std::string glsl = R"(
+#version 450
+layout(set=0, binding=0) buffer Input { float data[]; };
+layout(set=0, binding=1) buffer Output { float result_out[]; };
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    result_out[idx] = data[idx] * 2.0f;
+}
+)";
+
+    auto spv = test_runtime::CompileGlslToSpv(glsl);
+    ASSERT_GT(spv.size(), size_t(0)) << "GLSL compilation failed";
+
+    // Run ORIGINAL (no pass) on GPU
+    auto module_orig = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module_orig, nullptr);
+    auto original_spv = module_orig->serialize();
+
+    // Run MODIFIED (precise pass applied) on GPU
+    auto module_mod = spirv_rewriter::Module::load(
+        std::span(reinterpret_cast<const uint8_t*>(spv.data()),
+                  spv.size() * sizeof(uint32_t)));
+    ASSERT_NE(module_mod, nullptr);
+    spirv_rewriter::run_precise_pass(*module_mod);
+    auto modified_spv = module_mod->serialize();
+
+    const size_t N = 16;
+    std::vector<float> input_data(N);
+    for (size_t i = 0; i < N; ++i) {
+        input_data[i] = static_cast<float>(i + 1);
+    }
+
+    // Helper: run a shader from raw SPIR-V bytes
+    auto run_spv = [&](const std::vector<uint8_t>& spv_bytes) -> std::vector<float> {
+        std::vector<uint32_t> words(
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()),
+            reinterpret_cast<const uint32_t*>(spv_bytes.data()) +
+                spv_bytes.size() / sizeof(uint32_t));
+        test_runtime::ShaderInputs inputs;
+        inputs.spv = words;
+        inputs.buffers.emplace_back(input_data.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_data.data(),
+                    input_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(N * sizeof(float));
+        inputs.workgroup = {N, 1, 1};
+        auto result = test_runtime::RunShader(inputs);
+        EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
+        return result.outputs<float>(1);
+    };
+
+    auto orig_outputs = run_spv(original_spv);
+    auto mod_outputs  = run_spv(modified_spv);
+
+    ASSERT_EQ(orig_outputs.size(), mod_outputs.size());
+
+    for (size_t i = 0; i < orig_outputs.size(); ++i) {
+        EXPECT_NEAR(orig_outputs[i], mod_outputs[i], 1e-6f)
+            << "Mismatch at index " << i
+            << " (original=" << orig_outputs[i] << ", modified=" << mod_outputs[i] << ")";
+    }
 }
