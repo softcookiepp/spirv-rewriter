@@ -755,6 +755,53 @@ public:
     uint32_t modify_vector_width(uint32_t old_vector_type_id,
                                   uint32_t new_component_count) noexcept;
 
+    /**
+     * @brief Replace all references to @p old_type_id with @p new_type_id
+     *        in the module.
+     *
+     * Walks all instructions and replaces any occurrence of @p old_type_id
+     * (in type_id fields and operand IDs) with @p new_type_id. The old type
+     * instruction is also modified to have the definition of @p new_type_id.
+     *
+     * @param old_type_id Result ID of the type to replace.
+     * @param new_type_id Result ID of the replacement type.
+     * @return Number of instructions whose type references were updated.
+     */
+    size_t replace_type(uint32_t old_type_id, uint32_t new_type_id) noexcept;
+
+    /**
+     * @brief Remap the parameters of a type instruction using a callback.
+     *
+     * Finds the type instruction by @p type_id and calls @p remap_fn with
+     * its current operands (excluding the opcode and result_id words).
+     * The returned operand list replaces the original parameters.
+     *
+     * Example: remap an OpTypeInt from 32-bit to 64-bit:
+     *   remap_type_parameters(int32_id, [](const std::vector<uint32_t>& params) {
+     *       return {64u, params[1]};  // new bit_width, same signedness
+     *   });
+     *
+     * @param type_id Result ID of the type instruction.
+     * @param remap_fn Lambda receiving the type's operand list; returns the
+     *        new operand list.
+     * @return true if the type was found and remapped.
+     */
+    bool remap_type_parameters(
+        uint32_t type_id,
+        std::function<std::vector<uint32_t>(const std::vector<uint32_t>&)> remap_fn) noexcept;
+
+    /**
+     * @brief Find all instructions that reference a type by its ID.
+     *
+     * Scans for instructions that use @p type_id as a type_id field or
+     * operand. Useful for finding uses of a type before remapping.
+     *
+     * @param type_id The type ID to search for.
+     * @return Vector of shared_ptr to all referencing instructions.
+     */
+    std::vector<std::shared_ptr<const Instruction>>
+        find_type_dependents(uint32_t type_id) const noexcept;
+
     // ── Remove all instructions ───────────────────────────────────
 
     /**

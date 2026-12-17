@@ -2406,10 +2406,8 @@ std::vector<uint8_t> Module::serialize() const
     // Bulk-copy instruction words into the binary in one pass.
     debug_print("[SERIALIZE] total_inst_words=%zu total_size=%zu\n",
                 total_instruction_words, total_size);
-    std::cerr << "[SERIALIZE] module has " << instructions_.size() << " instructions\n";
     uint8_t* out = binary.data() + Module::HeaderSize * sizeof(uint32_t);
     for (const std::unique_ptr<Instruction>& inst : instructions_) {
-        // Fix word count in first word to match actual words().size()
         const size_t n = inst->words().size();
         if (n > 0) {
             uint32_t word0 = inst->mutable_words()[0];
@@ -5246,6 +5244,153 @@ size_t Module::promote_types() noexcept
     }
 
     return replaced;
+}
+
+size_t Module::replace_type(uint32_t old_type_id, uint32_t new_type_id) noexcept
+{
+    if (old_type_id == new_type_id) return 0;
+
+    // Find both type instructions
+    auto new_type_inst = find_by_id(new_type_id);
+    if (!new_type_inst) return 0;
+
+    auto old_type_inst = find_by_id(old_type_id);
+    if (!old_type_inst) return 0;
+
+    // Save the original result_id before any modifications
+    uint32_t orig_old_result_id = old_type_inst->result_id();
+    uint32_t orig_new_result_id = new_type_inst->result_id();
+
+    size_t replaced = 0;
+
+    // 1. Copy definition parameters from new_type to old_type
+    //    For OpTypeInt: word[1]=TypeId, word[2]=ResultId, word[3]=Width, word[4]=Signedness
+    //    We copy all definition words from new_type to old_type
+    auto old_words = old_type_inst->mutable_words();
+    auto new_words = new_type_inst->words();
+    for (size_t i = 1; i < old_words.size() && i < new_words.size(); ++i) {
+        old_words[i] = new_words[i];
+    }
+    // Ensure type_id (word[1]) points to old_type_id (self-referential)
+    // and result_id (word[2]) matches the old type's result_id
+    old_words[1] = static_cast<uint32_t>(old_type_id);
+    old_words[2] = static_cast<uint32_t>(old_type_inst->result_id());
+
+    // 2. Update type_id of all instructions that used old_type_id as their type
+    //    (skip both the old type instruction AND the new type instruction itself)
+    for (auto& inst : instructions_) {
+        if (inst->result_id() == old_type_id) continue;  // skip the old type instruction
+        if (inst->result_id() == new_type_id) continue;  // skip the new type instruction
+        if (inst->type_id() == old_type_id) {
+            inst->set_type_id(new_type_id);
+            ++replaced;
+        }
+    }
+
+    // Find the last instruction with old_type_id to erase all copies via replace()
+    std::unique_ptr<Instruction> skip = nullptr;
+    for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
+        if ((*it)->result_id() == old_type_id) {
+            skip = std::move(*it);
+        }
+    }
+
+    // 3. Update the id_to_type_ map entry
+    id_to_type_[old_type_id] = new_type_id;
+
+    // 4. Replace old type instruction with new one (erasing any duplicates)
+    if (old_type_inst && new_type_inst) {
+        // Find the iterator for the old type instruction
+        auto it = std::find_if(instructions_.begin(), instructions_.end(),
+            [&old_type_id](const std::unique_ptr<Instruction>& instr) {
+                return instr->result_id() == old_type_id;
+            });
+        if (it != instructions_.end()) {
+            uint32_t skip_id = skip ? skip->result_id() : old_type_id;
+            // Convert shared_ptr to unique_ptr by creating from words
+            auto unique_inst = Module::create_instruction(
+                std::span<const uint32_t>(new_type_inst->words()));
+            replace(it, std::move(unique_inst), old_type_id, skip_id);
+        }
+    }
+
+    // Fix up: ensure the new type instruction's definition is self-referential
+    // (its definition words may have been corrupted by cascading remaps)
+    if (new_type_inst) {
+        auto nw = new_type_inst->mutable_words();
+        // For OpTypeInt/Float/Bool: word[1]=type_id, word[2]=result_id
+        // Ensure both are self-referential
+        if (nw.size() >= 2) {
+            nw[1] = static_cast<uint32_t>(new_type_inst->result_id());
+        }
+        if (nw.size() >= 3) {
+            nw[2] = static_cast<uint32_t>(new_type_inst->result_id());
+        }
+    }
+
+    fprintf(stderr, "[RT] new_type: rid=%u tid=%u words: ", new_type_inst->result_id(), new_type_inst->type_id());
+    for (size_t _i=0; _i<new_type_inst->words().size(); ++_i) fprintf(stderr, "[%zu]=%u ", _i, new_type_inst->words()[_i]);
+    fprintf(stderr, "\n");
+
+    return replaced;
+}
+
+bool Module::remap_type_parameters(
+    uint32_t type_id,
+    std::function<std::vector<uint32_t>(const std::vector<uint32_t>&)> remap_fn) noexcept
+{
+    auto inst = find_by_id(type_id);
+    if (!inst) return false;
+
+    // Extract current operands (skip opcode+count word[0] and result_id word[1])
+    std::vector<uint32_t> params;
+    const auto& words = inst->words();
+    if (words.size() >= 2) {
+        for (size_t i = 2; i < words.size(); ++i) {
+            params.push_back(words[i]);
+        }
+    }
+
+    auto new_params = remap_fn(params);
+
+    // Update the instruction words
+    auto mw = inst->mutable_words();
+    for (size_t i = 0; i < new_params.size() && (2 + i) < mw.size(); ++i) {
+        mw[2 + i] = new_params[i];
+    }
+    // If new params are longer, resize
+    if (new_params.size() > params.size()) {
+        inst->resize(static_cast<uint16_t>(new_params.size() + 2));
+        for (size_t i = 0; i < new_params.size(); ++i) {
+            mw[2 + i] = new_params[i];
+        }
+    }
+    inst->refresh_id_fields();
+
+    return true;
+}
+
+std::vector<std::shared_ptr<const Instruction>>
+Module::find_type_dependents(uint32_t type_id) const noexcept
+{
+    std::vector<std::shared_ptr<const Instruction>> results;
+    for (const auto& inst : instructions_) {
+        // Check type_id field
+        if (inst->type_id() == type_id) {
+            results.push_back(
+                std::shared_ptr<const Instruction>(inst.get(), [](Instruction*) {}));
+            continue;
+        }
+        // Check operand words
+        for (const auto& op : inst->operands()) {
+            if (op.offset < inst->words().size() && inst->words()[op.offset] == type_id) {
+                results.push_back(
+                    std::shared_ptr<const Instruction>(inst.get(), [](Instruction*) {}));
+                break;
+            }
+        }
+    }
+    return results;
 }
 
 } // namespace spirv_rewriter
