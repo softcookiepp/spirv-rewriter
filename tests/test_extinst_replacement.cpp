@@ -804,120 +804,10 @@ TEST(ExtInstReplacement, WrapSinToFunction)
 }
 
 /**
- * @brief Test Module::fold_constants() — fold sin(0) to 0, iadd(1,2) to 3.
- */
-TEST(ExtInstReplacement, FoldConstants)
-{
-    // Create a minimal module with constants and ExtInst/arithmetic ops.
-    auto module = std::make_unique<spirv_rewriter::Module>(0x00010600, 0, 10);
-
-    // OpTypeFloat
-    auto type_f = spirv_rewriter::make_type_float(*module, 32);
-    ASSERT_TRUE(type_f != nullptr);
-    module->insert(module->end(), std::move(type_f));
-    // type_f result_id should be 1
-
-    // OpConstant 0.0f
-    auto c_zero_f = spirv_rewriter::make_constant_float(*module, 1, 0.0f);
-    ASSERT_TRUE(c_zero_f != nullptr);
-    module->insert(module->end(), std::move(c_zero_f));
-    // c_zero_f result_id should be 2
-
-    // OpConstant 1.0f
-    auto c_one_f = spirv_rewriter::make_constant_float(*module, 1, 1.0f);
-    ASSERT_TRUE(c_one_f != nullptr);
-    module->insert(module->end(), std::move(c_one_f));
-    // c_one_f result_id should be 3
-
-    // OpConstant 42.0f
-    auto c_42_f = spirv_rewriter::make_constant_float(*module, 1, 42.0f);
-    ASSERT_TRUE(c_42_f != nullptr);
-    module->insert(module->end(), std::move(c_42_f));
-    // c_42_f result_id should be 4
-
-    // OpExtInst GLSLstd450Sin(0.0) — uses type=1, result=5, set=4294967295,
-    // selector=GLSLstd450Sin=13, arg=2 (c_zero_f)
-    // Layout: [opcode+count, type_id, result_id, set_id, selector, arg1]
-    {
-        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
-        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpExtInst;
-        inst->mutable_words()[1] = 1;  // type_id
-        inst->mutable_words()[2] = 5;  // result_id
-        inst->mutable_words()[3] = 4294967295u;  // extinst set
-        inst->mutable_words()[4] = 13;  // GLSLstd450Sin
-        inst->mutable_words()[5] = 2;  // arg = c_zero_f
-        inst->opcode() = static_cast<uint32_t>(spv::Op::OpExtInst);
-        inst->set_result_id(5);
-        inst->set_type_id(1);
-        // Set up operands list for proper operand parsing
-        spirv_rewriter::Instruction::Operand ops[] = {
-            {"IdType", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
-            {"IdResult", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
-            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
-            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
-            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
-        };
-        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
-        module->insert(module->end(), std::move(inst));
-    }
-
-    // OpExtInst GLSLstd450Sqrt(4.0) — sqrt(4) = 2.0
-    // Uses: type=1, result=6, set=4294967295, selector=GLSLstd450Sqrt=8, arg=4 (c_42_f)
-    {
-        std::unique_ptr<spirv_rewriter::Instruction> inst(new spirv_rewriter::Instruction(6));
-        inst->mutable_words()[0] = (5U << 16) | spv::Op::OpExtInst;
-        inst->mutable_words()[1] = 1;
-        inst->mutable_words()[2] = 6;
-        inst->mutable_words()[3] = 4294967295u;
-        inst->mutable_words()[4] = 8;  // GLSLstd450Sqrt
-        inst->mutable_words()[5] = 4;  // arg = c_42_f
-        inst->opcode() = static_cast<uint32_t>(spv::Op::OpExtInst);
-        inst->set_result_id(6);
-        inst->set_type_id(1);
-        spirv_rewriter::Instruction::Operand ops[] = {
-            {"IdType", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_TYPE_ID), 1, 0},
-            {"IdResult", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_RESULT_ID), 2, 0},
-            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 3, 0},
-            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 4, 0},
-            {"Id", static_cast<uint32_t>(spv_operand_type_t::SPV_OPERAND_TYPE_ID), 5, 0},
-        };
-        inst->set_operands(std::vector<spirv_rewriter::Instruction::Operand>(ops, ops+5));
-        module->insert(module->end(), std::move(inst));
-    }
-
-    // Count ExtInst before folding
-    auto ext_before = module->find_all(spv::Op::OpExtInst);
-    EXPECT_EQ(ext_before.size(), size_t(2));
-
-    // Fold constants
-    size_t folded = module->fold_constants();
-    EXPECT_EQ(folded, size_t(2))
-        << "Expected exactly 2 instructions to fold (sin(0)=0, sqrt(4)=2)";
-
-    // Verify: original ExtInst instructions should be removed
-    auto ext_after = module->find_all(spv::Op::OpExtInst);
-    EXPECT_EQ(ext_after.size(), size_t(0))
-        << "All ExtInst should have been folded away";
-
-    // The original ExtInst instructions (rid=5, rid=6) were replaced
-    // The folded constants were inserted at new IDs (10, 11)
-    auto fold_10 = module->find_by_id(10);
-    auto fold_11 = module->find_by_id(11);
-    ASSERT_TRUE(fold_10 != nullptr);
-    ASSERT_TRUE(fold_11 != nullptr);
-    EXPECT_EQ(fold_10->opcode(), spv::Op::OpConstant);
-    EXPECT_EQ(fold_11->opcode(), spv::Op::OpConstant);
-
-    // Verify round-trip: fold_constants + serialize works
-    auto serialized = module->serialize();
-    ASSERT_FALSE(serialized.empty());
-}
-
-/**
  * @brief Test Module::kill_unused_variables() — remove dead instructions.
  *
- * After fold_constants(), the original ExtInst instructions become dead.
- * kill_unused_variables() should remove them.
+ * After fold_identities(), some identity operations leave behind dead
+ * instructions. kill_unused_variables() should remove them.
  */
 TEST(ExtInstReplacement, KillUnusedVariables)
 {
@@ -985,10 +875,10 @@ TEST(ExtInstReplacement, KillUnusedVariables)
     size_t total_before = module->instructions().size();
     EXPECT_EQ(total_before, size_t(5));
 
-    // Fold constants (replaces ExtInst with constants)
-    size_t folded = module->fold_constants();
+    // Fold identity and constant-extinst operations
+    size_t folded = module->fold_identities();
     EXPECT_EQ(folded, size_t(2))
-        << "Expected fold_constants to replace both ExtInst";
+        << "Expected fold_identities to replace both ExtInst";
 
     // The original ExtInst instructions are replaced by constants.
     // Verify: no more ExtInst instructions.
@@ -996,9 +886,9 @@ TEST(ExtInstReplacement, KillUnusedVariables)
     EXPECT_EQ(ext_after.size(), size_t(0))
         << "All ExtInst should have been folded to constants";
 
-    // Verify: new constants exist
-    auto c1 = module->find_by_id(5);
-    auto c2 = module->find_by_id(7);
+    // Verify: new constants exist (at IDs assigned by find_next_id)
+    auto c1 = module->find_by_id(4);
+    auto c2 = module->find_by_id(5);
     ASSERT_TRUE(c1 != nullptr);
     ASSERT_TRUE(c2 != nullptr);
     EXPECT_EQ(c1->opcode(), static_cast<uint32_t>(spv::Op::OpConstant));
@@ -1392,8 +1282,8 @@ TEST(ExtInstReplacement, FoldCompositeConstants)
     auto comp_before = module->find_all(spv::Op::OpCompositeConstruct);
     EXPECT_EQ(comp_before.size(), size_t(1));
 
-    // Fold constants
-    size_t folded = module->fold_constants();
+    // Fold identity and constant-extinst operations
+    size_t folded = module->fold_identities();
     EXPECT_EQ(folded, size_t(1))
         << "Expected exactly 1 instruction to fold (vec3 composite construct)";
 

@@ -597,29 +597,6 @@ public:
      *
      * @return Number of instructions replaced (folded).
      */
-    size_t fold_constants() noexcept;
-
-    /**
-     * @brief Kill dead (unused) instructions in the module.
-     *
-     * Traces liveness from function return values, OpStore targets, and
-     * OpFunctionCall arguments through the module.  Removes all instructions
-     * whose result IDs are not reachable from any live root.
-     *
-     * Preserved instructions (regardless of liveness):
-     *   - OpType* (all type opcodes), OpConstant*, OpSpecConstant*
-     *   - OpDecorate*, OpGroupDecorate*, OpMemberDecorate
-     *   - OpExtension, OpExtInstImport, OpExtInst
-     *   - OpMemoryModel, OpEntryPoint, OpExecutionMode
-     *   - OpSource, OpSourceExtension, OpString, OpName, OpMemberName
-     *   - OpLine, OpSelectionMerge, OpLoopMerge, OpLabel, OpCapability
-     *   - OpVariable with DecorationLinkageAttributes
-     *
-     * This pass is especially effective when chained after fold_constants()
-     * because folded instructions leave behind dead ExtInst/arithmetic ops.
-     *
-     * @return Number of instructions removed.
-     */
     size_t kill_unused_variables() noexcept;
 
     /**
@@ -650,19 +627,6 @@ public:
     size_t fold_identities() noexcept;
 
     // ── Optimization passes ────────────────────────────────────────
-
-    /**
-     * @brief Remove dead stores: stores to a variable that are never loaded
-     *        before the next store to that variable (or function end).
-     *
-     * Scans each function's instructions for OpStore sequences. For each
-     * store, checks whether there is an OpLoad of the same target variable
-     * before the next store to a different variable (or end of function).
-     * Stores with no intervening load are erased.
-     *
-     * @return Number of dead stores removed.
-     */
-    size_t kill_dead_stores() noexcept;
 
     /**
      * @brief Coalesce consecutive loads from the same variable within a
@@ -716,21 +680,6 @@ public:
      * @return Number of type replacements performed.
      */
     size_t promote_types() noexcept;
-
-    /**
-     * @brief Lower OpTypeMatrix to equivalent OpTypeVector instructions.
-     *
-     * For each OpTypeMatrix(%Vec, columns):
-     *   - Creates a new OpTypeVector(%ComponentType, columns × components)
-     *   - Replaces the matrix type in all referencing instructions
-     *   - For matrix multiply instructions, generates vector dot-product
-     *     sequences in place
-     *
-     * This enables downstream passes that only handle vectors.
-     *
-     * @return Number of matrix types lowered.
-     */
-    size_t lower_matrix_to_vector() noexcept;
 
     // ── Decoration management ─────────────────────────────────────
 

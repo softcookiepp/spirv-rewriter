@@ -265,87 +265,6 @@ void main() {
     EXPECT_TRUE(success);
 }
 
-// ─── lower_matrix_to_vector() tests ─────────────────────────────────
-
-/**
- * @brief Test that lowering matrices to vectors produces correct results.
- *
- * SPIR-V matrices are column-major. mat2x2 layout in SPIR-V:
- *   words[0] = column 0, row 0
- *   words[1] = column 0, row 1
- *   words[2] = column 1, row 0
- *   words[3] = column 1, row 1
- *
- * For out = M * v:
- *   out[0] = M[0]*v[0] + M[2]*v[1]
- *   out[1] = M[1]*v[0] + M[3]*v[1]
- */
-TEST(OptimizationPasses, LowerMatrixToVector)
-{
-    SKIP_IF_NO_GPU();
-
-    std::string glsl = R"(
-#version 450
-layout(set=0, binding=0) buffer Matrix { mat2x2 m[]; };
-layout(set=0, binding=1) buffer Vector { vec2 v[]; };
-layout(set=0, binding=2) buffer Output { vec2 result_out[]; };
-void main() {
-    uint idx = gl_GlobalInvocationID.x;
-    result_out[idx] = m[idx] * v[idx];
-}
-)";
-
-    const size_t N = 4;
-    std::vector<float> m_data(N * 4);
-    std::vector<float> v_data(N * 2);
-    std::vector<float> expected(N * 2);
-
-    for (size_t i = 0; i < N; ++i) {
-        // SPIR-V column-major layout: [c0r0, c0r1, c1r0, c1r1]
-        m_data[i*4 + 0] = 1.0f + i;   m_data[i*4 + 1] = 2.0f + i;
-        m_data[i*4 + 2] = 3.0f + i;   m_data[i*4 + 3] = 4.0f + i;
-
-        // vec2 input
-        v_data[i*2 + 0] = 1.0f;
-        v_data[i*2 + 1] = 2.0f;
-
-        // Manual column-major matrix-vector multiply
-        expected[i*2 + 0] = m_data[i*4 + 0] * v_data[i*2 + 0] + m_data[i*4 + 2] * v_data[i*2 + 1];
-        expected[i*2 + 1] = m_data[i*4 + 1] * v_data[i*2 + 0] + m_data[i*4 + 3] * v_data[i*2 + 1];
-    }
-
-    // Verify original works
-    auto orig_glsl = glsl;
-    auto orig_spv = test_runtime::CompileGlslToSpv(orig_glsl);
-    ASSERT_GT(orig_spv.size(), size_t(0)) << "GLSL compilation failed";
-
-    test_runtime::ShaderInputs orig_inputs;
-    orig_inputs.spv = orig_spv;
-    orig_inputs.buffers.emplace_back(m_data.size() * sizeof(float));
-    std::memcpy(orig_inputs.buffers[0].data(), m_data.data(), m_data.size() * sizeof(float));
-    orig_inputs.buffers.emplace_back(v_data.size() * sizeof(float));
-    std::memcpy(orig_inputs.buffers[1].data(), v_data.data(), v_data.size() * sizeof(float));
-    orig_inputs.buffers.emplace_back(expected.size() * sizeof(float));
-    orig_inputs.workgroup = {N, 1, 1};
-
-    auto orig_result = test_runtime::RunShader(orig_inputs);
-    ASSERT_TRUE(orig_result.success) << "Original matrix shader failed: " << orig_result.error;
-
-    auto orig_outputs = orig_result.outputs<float>(2);
-    ASSERT_EQ(orig_outputs.size(), expected.size());
-    for (size_t i = 0; i < expected.size(); ++i) {
-        EXPECT_NEAR(orig_outputs[i], expected[i], 1e-4f)
-            << "Original mismatch at index " << i;
-    }
-
-    // Test the pass
-    bool success = TestPassOnGlsl(
-        glsl, {m_data, v_data}, 2, expected,
-        [](spirv_rewriter::Module& m) -> size_t { return m.lower_matrix_to_vector(); },
-        1e-4f, "lower_matrix_to_vector");
-    EXPECT_TRUE(success);
-}
-
 // ─── loop_unroll() tests ────────────────────────────────────────────
 
 /**
@@ -462,41 +381,6 @@ void main() {
     EXPECT_TRUE(success);
 }
 
-// ─── kill_dead_stores() tests ───────────────────────────────────────
-
-/**
- * @brief Test that killing dead stores produces correct results.
- */
-TEST(OptimizationPasses, KillDeadStores)
-{
-    SKIP_IF_NO_GPU();
-
-    std::string glsl = R"(
-#version 450
-layout(set=0, binding=0) buffer Input { float data[]; };
-layout(set=0, binding=1) buffer Output { float result_out[]; };
-void main() {
-    uint idx = gl_GlobalInvocationID.x;
-    float temp = data[idx];
-    temp = data[idx] * 2.0f;
-    result_out[idx] = temp;
-}
-)";
-
-    const size_t N = 16;
-    std::vector<float> inputs(N), expected(N);
-    for (size_t i = 0; i < N; ++i) {
-        inputs[i] = static_cast<float>(i + 1);
-        expected[i] = inputs[i] * 2.0f;
-    }
-
-    bool success = TestPassOnGlsl(
-        glsl, {inputs}, 1, expected,
-        [](spirv_rewriter::Module& m) -> size_t { return m.kill_dead_stores(); },
-        1e-6f, "kill_dead_stores");
-    EXPECT_TRUE(success);
-}
-
 // ─── fold_identities() tests ───────────────────────────────────────
 
 /**
@@ -527,39 +411,6 @@ void main() {
         glsl, {inputs}, 1, expected,
         [](spirv_rewriter::Module& m) -> size_t { return m.fold_identities(); },
         1e-6f, "fold_identities");
-    EXPECT_TRUE(success);
-}
-
-// ─── fold_constants() tests ─────────────────────────────────────────
-
-/**
- * @brief Test that folding constants produces correct results.
- */
-TEST(OptimizationPasses, FoldConstants)
-{
-    SKIP_IF_NO_GPU();
-
-    std::string glsl = R"(
-#version 450
-layout(set=0, binding=0) buffer Input { float data[]; };
-layout(set=0, binding=1) buffer Output { float result_out[]; };
-void main() {
-    uint idx = gl_GlobalInvocationID.x;
-    result_out[idx] = data[idx] + 0.0f;
-}
-)";
-
-    const size_t N = 16;
-    std::vector<float> inputs(N), expected(N);
-    for (size_t i = 0; i < N; ++i) {
-        inputs[i] = static_cast<float>(i + 1);
-        expected[i] = inputs[i];
-    }
-
-    bool success = TestPassOnGlsl(
-        glsl, {inputs}, 1, expected,
-        [](spirv_rewriter::Module& m) -> size_t { return m.fold_constants(); },
-        1e-6f, "fold_constants");
     EXPECT_TRUE(success);
 }
 
