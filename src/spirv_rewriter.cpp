@@ -1470,6 +1470,38 @@ void Module::modify_instruction(
             bound_ = new_type_id + 1;
         }
     }
+
+    // If we modified an OpTypePointer's storage class, update any other
+    // OpTypePointer used as ResultType by an AccessChain to match.
+    if (inst.opcode() == static_cast<uint32_t>(spv::Op::OpTypePointer)) {
+        const uint32_t new_storage = inst.words()[2];
+        std::fprintf(stderr, "MOD_PTR: new_storage=%u for ptr result_id=%u\n", new_storage, inst.result_id());
+        for (auto& ti : instructions_) {
+            if (ti->opcode() == static_cast<uint32_t>(spv::Op::OpTypePointer) &&
+                ti->result_id() != inst.result_id()) {
+                const uint32_t ptr_storage = ti->words()[2];
+                std::fprintf(stderr, "MOD_PTR: checking ptr result_id=%u storage=%u\n",
+                             ti->result_id(), ptr_storage);
+                if (ptr_storage != new_storage) {
+                    for (auto& ai : instructions_) {
+                        uint32_t aopc = ai->opcode();
+                        if (aopc == static_cast<uint32_t>(spv::Op::OpAccessChain) ||
+                            aopc == static_cast<uint32_t>(spv::Op::OpInBoundsAccessChain) ||
+                            aopc == static_cast<uint32_t>(spv::Op::OpPtrAccessChain) ||
+                            aopc == static_cast<uint32_t>(spv::Op::OpInBoundsPtrAccessChain) ||
+                            aopc == static_cast<uint32_t>(spv::Op::OpImageTexelPointer)) {
+                            if (ai->type_id() == ti->result_id()) {
+                                std::fprintf(stderr, "MOD_PTR: updating ptr result_id=%u storage %u -> %u\n",
+                                             ti->result_id(), ptr_storage, new_storage);
+                                ti->mutable_words()[2] = new_storage;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 
@@ -2265,19 +2297,23 @@ bool Module::add_capability(spv::Capability capability)
         (static_cast<uint32_t>(2) << 16) | spv::Op::OpCapability;
     new_inst->mutable_words()[1] = static_cast<uint32_t>(capability);
 
-    // Insert before the first OpExecutionMode (if present) or after
-    // OpMemoryModel to satisfy SPIR-V structural rules (capabilities
-    // must appear before execution mode).
+    // Insert before the first OpEntryPoint, OpMemoryModel, OpExecutionMode,
+    // OpExtInstImport, OpSource, OpString, OpDecorateId, or OpModuleProcessed.
+    // This satisfies SPIR-V structural rules: capabilities must appear before
+    // execution models, entry points, memory models, and most other instructions.
     std::vector<std::unique_ptr<Instruction>>::iterator insert_pos = instructions_.begin();
     for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
-        if ((*it)->opcode() == spv::Op::OpExecutionMode) {
+        uint32_t opc = (*it)->opcode();
+        if (opc == spv::Op::OpEntryPoint ||
+            opc == spv::Op::OpMemoryModel ||
+            opc == spv::Op::OpExecutionMode ||
+            opc == spv::Op::OpExtInstImport ||
+            opc == spv::Op::OpSource ||
+            opc == spv::Op::OpString ||
+            opc == spv::Op::OpDecorateId ||
+            opc == spv::Op::OpModuleProcessed) {
             insert_pos = it;
             break;
-        }
-        // If we pass OpMemoryModel without finding ExecutionMode,
-        // insert right after OpMemoryModel.
-        if ((*it)->opcode() == spv::Op::OpMemoryModel) {
-            insert_pos = std::next(it);
         }
     }
     insert(insert_pos, std::move(new_inst));

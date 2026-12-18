@@ -1058,7 +1058,7 @@ TEST(SPIRVModule, ModifyInstructionGpu)
     // The variable's type is OpTypePointer which encodes storage class at
     // words[2].  The variable's type ID is stored at words[2] of the
     // OpVariable instruction.
-    auto var_type_id = var->words()[2];
+    auto var_type_id = var->type_id();
     auto var_type = module->find_by_id(var_type_id);
     ASSERT_NE(var_type, nullptr);
     EXPECT_EQ(var_type->opcode(), static_cast<uint32_t>(spv::Op::OpTypePointer));
