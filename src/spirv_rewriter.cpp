@@ -2734,7 +2734,14 @@ uint32_t find_next_id(Module& module) noexcept
     // Collect all used IDs into a small set.
     // Check both cached result_id_ and raw words (result_id_ can be stale
     // after a raw-word mutator).
-    const uint32_t scan_limit = module.bound_;
+    // Scan up to the maximum of the declared bound and the instruction count,
+    // to catch any IDs that exist beyond the header's bound
+    // (which can happen with sparse ID assignments or large gaps).
+    const uint32_t scan_limit = std::max(
+        module.bound_,
+        static_cast<uint32_t>(module.instructions_.size()) + 1);
+    debug_print("FIND_NEXT: scan_limit=%u bound_=%u instructions.size()=%u\\n",
+                scan_limit, module.bound_, module.instructions_.size());
     std::vector<bool> used(scan_limit, false);
     for (const std::unique_ptr<Instruction>& inst : module.instructions_) {
         // Fast path: cached result_id_.
@@ -2763,8 +2770,10 @@ uint32_t find_next_id(Module& module) noexcept
         }
     }
 
-    // No unused ID found — extend bound_
-    uint32_t id = scan_limit;
+    // No unused ID found — extend bound_ and return scan_limit + 1
+    // (scan_limit itself might still be used if an instruction at that
+    // position has that ID)
+    uint32_t id = scan_limit + 1;
     module.bound_ = id + 1;
     debug_print("FIND_NEXT: extending bound, new id=%u\n", id);
     return id;

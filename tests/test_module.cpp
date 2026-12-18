@@ -1033,7 +1033,10 @@ TEST(SPIRVModule, ModifyInstructionGpu)
     ASSERT_NE(module, nullptr);
 
     // Original GPU execution
-    std::vector<uint32_t> original_spv(data.begin(), data.end());
+    std::vector<uint32_t> original_spv(
+        reinterpret_cast<const uint32_t*>(data.data()),
+        reinterpret_cast<const uint32_t*>(data.data()) +
+            data.size() / sizeof(uint32_t));
 
     // Modify the variable's storage class
     auto var = module->find_first(spv::Op::OpVariable);
@@ -1051,6 +1054,18 @@ TEST(SPIRVModule, ModifyInstructionGpu)
 
     EXPECT_EQ(var->words()[3], 2u);
 
+    // Also update the pointer type's storage class to match the variable.
+    // The variable's type is OpTypePointer which encodes storage class at
+    // words[2].  The variable's type ID is stored at words[2] of the
+    // OpVariable instruction.
+    auto var_type_id = var->words()[2];
+    auto var_type = module->find_by_id(var_type_id);
+    ASSERT_NE(var_type, nullptr);
+    EXPECT_EQ(var_type->opcode(), static_cast<uint32_t>(spv::Op::OpTypePointer));
+    module->modify_instruction(*var_type, [&](std::span<uint32_t> w) {
+        w[2] = 2; // Uniform (must match variable storage class)
+    });
+
     // Serialize modified module
     const auto serialized = module->serialize();
     ASSERT_GT(serialized.size(), size_t(0));
@@ -1062,6 +1077,8 @@ TEST(SPIRVModule, ModifyInstructionGpu)
 
     // Run both on GPU
     std::vector<float> push_data(32, 0.0f);
+    std::vector<float> input_buf(256, 0.0f);
+    std::vector<float> output_buf(256, 0.0f);
 
     auto run_spv = [&](const std::vector<uint32_t>& spv_words) -> std::vector<float> {
         test_runtime::ShaderInputs inputs;
@@ -1070,6 +1087,14 @@ TEST(SPIRVModule, ModifyInstructionGpu)
         std::memcpy(inputs.push_constants.data(),
                     push_data.data(),
                     push_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(input_buf.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_buf.data(),
+                    input_buf.size() * sizeof(float));
+        inputs.buffers.emplace_back(output_buf.size() * sizeof(float));
+        std::memcpy(inputs.buffers[1].data(),
+                    output_buf.data(),
+                    output_buf.size() * sizeof(float));
         inputs.workgroup = {1, 1, 1};
         auto result = test_runtime::RunShader(inputs);
         EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
@@ -1106,7 +1131,10 @@ TEST(SPIRVModule, ReplaceInstructionGpu)
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
-    std::vector<uint32_t> original_spv(data.begin(), data.end());
+    std::vector<uint32_t> original_spv(
+        reinterpret_cast<const uint32_t*>(data.data()),
+        reinterpret_cast<const uint32_t*>(data.data()) +
+            data.size() / sizeof(uint32_t));
 
     // Find and replace an OpTypePointer
     auto ptr = module->find_first(spv::Op::OpTypePointer);
@@ -1127,6 +1155,13 @@ TEST(SPIRVModule, ReplaceInstructionGpu)
     auto replaced = module->replace(it, std::move(new_inst), old_id, new_id);
     ASSERT_NE(replaced, nullptr);
 
+    // Also update the variable's storage class to match the new pointer type.
+    auto var = module->find_first(spv::Op::OpVariable);
+    ASSERT_NE(var, nullptr);
+    module->modify_instruction(*var, [&](std::span<uint32_t> w) {
+        w[3] = static_cast<uint32_t>(spv::StorageClassUniform);
+    });
+
     auto serialized = module->serialize();
     ASSERT_GT(serialized.size(), size_t(0));
 
@@ -1137,6 +1172,8 @@ TEST(SPIRVModule, ReplaceInstructionGpu)
 
     // Run both on GPU
     std::vector<float> push_data(32, 0.0f);
+    std::vector<float> input_buf(256, 0.0f);
+    std::vector<float> output_buf(256, 0.0f);
 
     auto run_spv = [&](const std::vector<uint32_t>& spv_words) -> std::vector<float> {
         test_runtime::ShaderInputs inputs;
@@ -1145,6 +1182,14 @@ TEST(SPIRVModule, ReplaceInstructionGpu)
         std::memcpy(inputs.push_constants.data(),
                     push_data.data(),
                     push_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(input_buf.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_buf.data(),
+                    input_buf.size() * sizeof(float));
+        inputs.buffers.emplace_back(output_buf.size() * sizeof(float));
+        std::memcpy(inputs.buffers[1].data(),
+                    output_buf.data(),
+                    output_buf.size() * sizeof(float));
         inputs.workgroup = {1, 1, 1};
         auto result = test_runtime::RunShader(inputs);
         EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
@@ -1180,7 +1225,10 @@ TEST(SPIRVModule, AddCapabilityGpu)
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
-    std::vector<uint32_t> original_spv(data.begin(), data.end());
+    std::vector<uint32_t> original_spv(
+        reinterpret_cast<const uint32_t*>(data.data()),
+        reinterpret_cast<const uint32_t*>(data.data()) +
+            data.size() / sizeof(uint32_t));
 
     // Add Float16 capability (should not affect the shader)
     EXPECT_TRUE(module->add_capability(spv::CapabilityFloat16));
@@ -1195,6 +1243,8 @@ TEST(SPIRVModule, AddCapabilityGpu)
 
     // Run both on GPU
     std::vector<float> push_data(32, 0.0f);
+    std::vector<float> input_buf(256, 0.0f);
+    std::vector<float> output_buf(256, 0.0f);
 
     auto run_spv = [&](const std::vector<uint32_t>& spv_words) -> std::vector<float> {
         test_runtime::ShaderInputs inputs;
@@ -1203,6 +1253,14 @@ TEST(SPIRVModule, AddCapabilityGpu)
         std::memcpy(inputs.push_constants.data(),
                     push_data.data(),
                     push_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(input_buf.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_buf.data(),
+                    input_buf.size() * sizeof(float));
+        inputs.buffers.emplace_back(output_buf.size() * sizeof(float));
+        std::memcpy(inputs.buffers[1].data(),
+                    output_buf.data(),
+                    output_buf.size() * sizeof(float));
         inputs.workgroup = {1, 1, 1};
         auto result = test_runtime::RunShader(inputs);
         EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
@@ -1238,7 +1296,10 @@ TEST(SPIRVModule, PassManagerRunGpu)
     auto module = spirv_rewriter::Module::load(std::span(data));
     ASSERT_NE(module, nullptr);
 
-    std::vector<uint32_t> original_spv(data.begin(), data.end());
+    std::vector<uint32_t> original_spv(
+        reinterpret_cast<const uint32_t*>(data.data()),
+        reinterpret_cast<const uint32_t*>(data.data()) +
+            data.size() / sizeof(uint32_t));
 
     // Create a no-op pass and run it via PassManager
     class NoOpPass : public spirv_rewriter::Pass {
@@ -1260,6 +1321,8 @@ TEST(SPIRVModule, PassManagerRunGpu)
 
     // Run both on GPU
     std::vector<float> push_data(32, 0.0f);
+    std::vector<float> input_buf(256, 0.0f);
+    std::vector<float> output_buf(256, 0.0f);
 
     auto run_spv = [&](const std::vector<uint32_t>& spv_words) -> std::vector<float> {
         test_runtime::ShaderInputs inputs;
@@ -1268,6 +1331,14 @@ TEST(SPIRVModule, PassManagerRunGpu)
         std::memcpy(inputs.push_constants.data(),
                     push_data.data(),
                     push_data.size() * sizeof(float));
+        inputs.buffers.emplace_back(input_buf.size() * sizeof(float));
+        std::memcpy(inputs.buffers[0].data(),
+                    input_buf.data(),
+                    input_buf.size() * sizeof(float));
+        inputs.buffers.emplace_back(output_buf.size() * sizeof(float));
+        std::memcpy(inputs.buffers[1].data(),
+                    output_buf.data(),
+                    output_buf.size() * sizeof(float));
         inputs.workgroup = {1, 1, 1};
         auto result = test_runtime::RunShader(inputs);
         EXPECT_TRUE(result.success) << "GPU shader failed: " << result.error;
