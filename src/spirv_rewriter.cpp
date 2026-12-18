@@ -1231,6 +1231,92 @@ std::shared_ptr<Instruction> Module::replace(
         erase(std::next(it));
     }
 
+    // If we replaced an OpTypePointer, update:
+    //  1) Every OpVariable whose type_id matches the new pointer → set its
+    //     storage_class (word[3]) to match the new pointer's storage class.
+    //  2) Every OpAccessChain / OpPtrAccessChain / OpImageTexelPointer whose
+    //     type_id (ResultType) matches the old pointer → remap to new pointer.
+    if (old_is_type && replaced_opcode_raw == static_cast<uint32_t>(spv::Op::OpTypePointer)) {
+        const uint32_t new_storage = it->get()->words()[2]; // storage class at [2]
+        const uint32_t old_ptr_id = old_id; // result_id of the replaced instruction
+        std::fprintf(stderr, "REPLACE_PTR: new_storage=%u old_ptr_id=%u new_id=%u\n", new_storage, old_ptr_id, new_id);
+
+        // 1) Update OpVariable storage_class
+        for (auto& var : instructions_) {
+            if (var->opcode() == static_cast<uint32_t>(spv::Op::OpVariable) &&
+                var->type_id() == new_id) {
+                std::span<uint32_t> vw = var->mutable_words();
+                // OpVariable layout: [wc|opcode, ResultType, ResultId, StorageClass]
+                if (vw.size() > 3 && vw[3] != new_storage) {
+                    std::fprintf(stderr, "REPLACE_PTR: var result_id=%u old_storage=%u -> %u\n",
+                                 var->result_id(), vw[3], new_storage);
+                    vw[3] = new_storage;
+                }
+            }
+        }
+
+        // 2) Update AccessChain ResultTypes that reference the old pointer
+        const uint32_t access_ops[] = {
+            static_cast<uint32_t>(spv::Op::OpAccessChain),
+            static_cast<uint32_t>(spv::Op::OpInBoundsAccessChain),
+            static_cast<uint32_t>(spv::Op::OpPtrAccessChain),
+            static_cast<uint32_t>(spv::Op::OpInBoundsPtrAccessChain),
+            static_cast<uint32_t>(spv::Op::OpImageTexelPointer),
+        };
+        for (auto& ai : instructions_) {
+            bool is_access = false;
+            for (uint32_t op : access_ops) {
+                if (ai->opcode() == op) { is_access = true; break; }
+            }
+            if (!is_access) continue;
+            // These opcodes have ResultType at type_id (word[1])
+            if (ai->type_id() == old_ptr_id) {
+                std::fprintf(stderr, "REPLACE_PTR: remap accesschain result_id=%u type_id %u -> %u\n",
+                             ai->result_id(), old_ptr_id, new_id);
+                ai->set_type_id(new_id);
+            }
+        }
+
+        // 3) Determine the effective storage class from all OpVariables
+        //    whose type_id was set to new_id (this is the storage class
+        //    the variable was remapped to), then update ALL OpTypePointer
+        //    instructions that are used as ResultType by any AccessChain
+        //    to match that storage class.
+        uint32_t effective_storage = new_storage;
+        for (auto& var : instructions_) {
+            if (var->opcode() == static_cast<uint32_t>(spv::Op::OpVariable) &&
+                var->type_id() == new_id) {
+                std::span<uint32_t> vw = var->mutable_words();
+                if (vw.size() > 3) effective_storage = vw[3];
+            }
+        }
+        for (auto& ti : instructions_) {
+            if (ti->opcode() == static_cast<uint32_t>(spv::Op::OpTypePointer) &&
+                ti->result_id() != new_id) {
+                // Check if this pointer is used as ResultType by any AccessChain
+                const uint32_t ptr_id = ti->result_id();
+                const uint32_t ptr_storage = ti->words()[2];
+                if (ptr_storage != effective_storage) {
+                    for (auto& ai : instructions_) {
+                        uint32_t aopc = ai->opcode();
+                        if (aopc == static_cast<uint32_t>(spv::Op::OpAccessChain) ||
+                            aopc == static_cast<uint32_t>(spv::Op::OpInBoundsAccessChain) ||
+                            aopc == static_cast<uint32_t>(spv::Op::OpPtrAccessChain) ||
+                            aopc == static_cast<uint32_t>(spv::Op::OpInBoundsPtrAccessChain) ||
+                            aopc == static_cast<uint32_t>(spv::Op::OpImageTexelPointer)) {
+                            if (ai->type_id() == ptr_id) {
+                                std::fprintf(stderr, "REPLACE_PTR: update ptr result_id=%u storage %u -> %u\n",
+                                             ti->result_id(), ti->words()[2], effective_storage);
+                                ti->mutable_words()[2] = effective_storage;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ── debug: dump module state after replace ──
     debug_print("REPLACE: after replace, instructions.size()=%u, bound=%u\n",
                 (unsigned)instructions_.size(), bound_);
@@ -2179,14 +2265,19 @@ bool Module::add_capability(spv::Capability capability)
         (static_cast<uint32_t>(2) << 16) | spv::Op::OpCapability;
     new_inst->mutable_words()[1] = static_cast<uint32_t>(capability);
 
-    // Insert after OpMemoryModel (which is typically near the start).
-    // If no OpMemoryModel exists, insert at the beginning of the module
-    // (before any types or annotations) to satisfy SPIR-V structural rules.
+    // Insert before the first OpExecutionMode (if present) or after
+    // OpMemoryModel to satisfy SPIR-V structural rules (capabilities
+    // must appear before execution mode).
     std::vector<std::unique_ptr<Instruction>>::iterator insert_pos = instructions_.begin();
     for (auto it = instructions_.begin(); it != instructions_.end(); ++it) {
-        if (*it && (*it)->opcode() == spv::Op::OpMemoryModel) {
-            insert_pos = std::next(it);
+        if ((*it)->opcode() == spv::Op::OpExecutionMode) {
+            insert_pos = it;
             break;
+        }
+        // If we pass OpMemoryModel without finding ExecutionMode,
+        // insert right after OpMemoryModel.
+        if ((*it)->opcode() == spv::Op::OpMemoryModel) {
+            insert_pos = std::next(it);
         }
     }
     insert(insert_pos, std::move(new_inst));
