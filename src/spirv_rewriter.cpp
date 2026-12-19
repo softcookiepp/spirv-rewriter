@@ -1239,7 +1239,6 @@ std::shared_ptr<Instruction> Module::replace(
     if (old_is_type && replaced_opcode_raw == static_cast<uint32_t>(spv::Op::OpTypePointer)) {
         const uint32_t new_storage = it->get()->words()[2]; // storage class at [2]
         const uint32_t old_ptr_id = old_id; // result_id of the replaced instruction
-        std::fprintf(stderr, "REPLACE_PTR: new_storage=%u old_ptr_id=%u new_id=%u\n", new_storage, old_ptr_id, new_id);
 
         // 1) Update OpVariable storage_class
         for (auto& var : instructions_) {
@@ -1248,8 +1247,6 @@ std::shared_ptr<Instruction> Module::replace(
                 std::span<uint32_t> vw = var->mutable_words();
                 // OpVariable layout: [wc|opcode, ResultType, ResultId, StorageClass]
                 if (vw.size() > 3 && vw[3] != new_storage) {
-                    std::fprintf(stderr, "REPLACE_PTR: var result_id=%u old_storage=%u -> %u\n",
-                                 var->result_id(), vw[3], new_storage);
                     vw[3] = new_storage;
                 }
             }
@@ -1271,8 +1268,6 @@ std::shared_ptr<Instruction> Module::replace(
             if (!is_access) continue;
             // These opcodes have ResultType at type_id (word[1])
             if (ai->type_id() == old_ptr_id) {
-                std::fprintf(stderr, "REPLACE_PTR: remap accesschain result_id=%u type_id %u -> %u\n",
-                             ai->result_id(), old_ptr_id, new_id);
                 ai->set_type_id(new_id);
             }
         }
@@ -1305,8 +1300,6 @@ std::shared_ptr<Instruction> Module::replace(
                             aopc == static_cast<uint32_t>(spv::Op::OpInBoundsPtrAccessChain) ||
                             aopc == static_cast<uint32_t>(spv::Op::OpImageTexelPointer)) {
                             if (ai->type_id() == ptr_id) {
-                                std::fprintf(stderr, "REPLACE_PTR: update ptr result_id=%u storage %u -> %u\n",
-                                             ti->result_id(), ti->words()[2], effective_storage);
                                 ti->mutable_words()[2] = effective_storage;
                                 break;
                             }
@@ -1475,13 +1468,10 @@ void Module::modify_instruction(
     // OpTypePointer used as ResultType by an AccessChain to match.
     if (inst.opcode() == static_cast<uint32_t>(spv::Op::OpTypePointer)) {
         const uint32_t new_storage = inst.words()[2];
-        std::fprintf(stderr, "MOD_PTR: new_storage=%u for ptr result_id=%u\n", new_storage, inst.result_id());
         for (auto& ti : instructions_) {
             if (ti->opcode() == static_cast<uint32_t>(spv::Op::OpTypePointer) &&
                 ti->result_id() != inst.result_id()) {
                 const uint32_t ptr_storage = ti->words()[2];
-                std::fprintf(stderr, "MOD_PTR: checking ptr result_id=%u storage=%u\n",
-                             ti->result_id(), ptr_storage);
                 if (ptr_storage != new_storage) {
                     for (auto& ai : instructions_) {
                         uint32_t aopc = ai->opcode();
@@ -1491,8 +1481,6 @@ void Module::modify_instruction(
                             aopc == static_cast<uint32_t>(spv::Op::OpInBoundsPtrAccessChain) ||
                             aopc == static_cast<uint32_t>(spv::Op::OpImageTexelPointer)) {
                             if (ai->type_id() == ti->result_id()) {
-                                std::fprintf(stderr, "MOD_PTR: updating ptr result_id=%u storage %u -> %u\n",
-                                             ti->result_id(), ptr_storage, new_storage);
                                 ti->mutable_words()[2] = new_storage;
                                 break;
                             }
@@ -4268,10 +4256,6 @@ size_t Module::kill_unused_variables() noexcept
                 uint32_t target = inst.words()[ptr_offset];
                 bool is_live = live_ids.count(target);
                 if (!is_live) {
-                    std::cerr << "[KILL] Erasing OpStore target=" << target
-                              << " words[1]=" << (inst.words().size()>1?inst.words()[1]:0)
-                              << " words[2]=" << (inst.words().size()>2?inst.words()[2]:0)
-                              << " live_ids.size=" << live_ids.size() << std::endl;
                     it = erase(it);
                     erased++;
                 } else {
@@ -4349,7 +4333,6 @@ size_t Module::kill_unused_variables() noexcept
     }
 
     // DEBUG: print surviving instructions
-    std::cerr << "[DEBUG kill_unused] Surviving instructions after erase:" << std::endl;
     for (const auto& inst : instructions_) {
         uint32_t op = inst->opcode();
         uint32_t rid = inst->result_id();
@@ -4407,7 +4390,6 @@ size_t Module::kill_unused_variables() noexcept
     // Debug: print access chain base_ids
     for (const auto& inst : instructions_) {
         if (inst->opcode() == static_cast<uint32_t>(spv::Op::OpAccessChain)) {
-            std::cerr << "[DEBUG kill_unused] AccessChain words=";
             for (size_t i = 0; i < inst->words().size(); ++i) std::cerr << inst->words()[i] << " ";
             std::cerr << std::endl;
         }

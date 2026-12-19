@@ -1318,11 +1318,6 @@ DECL_BINARY(frem)
 /** @brief Create an OpFMod instruction. */
 DECL_BINARY(fmod)
 
-#define DECL_BINARY(fn_name) \
-std::unique_ptr<Instruction> \
-make_##fn_name(Module& module, uint32_t result_type_id, \
-               uint32_t left_id, uint32_t right_id);
-
 // ── Float comparison (ternary) ─────────────────────────────────────
 
 /** @brief Create an OpFOrdEqual instruction. */
@@ -1502,12 +1497,6 @@ make_bit_field_extract(Module& module, uint32_t result_type_id,
                        uint32_t base_id, uint32_t offset_id,
                        uint32_t count_id);
 
-/** @brief Create an OpBitFieldSExtract instruction. */
-std::unique_ptr<Instruction>
-make_bit_field_s_extract(Module& module, uint32_t result_type_id,
-                         uint32_t base_id, uint32_t offset_id,
-                         uint32_t count_id);
-
 #define DECL_BINARY(fn_name) \
 std::unique_ptr<Instruction> \
 make_##fn_name(Module& module, uint32_t result_type_id, \
@@ -1553,35 +1542,6 @@ DECL_UNARY(is_normal)
 
 /** @brief Create an OpSignBitSet instruction. */
 DECL_UNARY(sign_bit_set)
-
-// ── Derivatives ────────────────────────────────────────────────────
-
-/** @brief Create an OpDPdx instruction. */
-DECL_UNARY(dPdx)
-
-/** @brief Create an OpDPdy instruction. */
-DECL_UNARY(dPdy)
-
-/** @brief Create an OpFwidth instruction. */
-DECL_UNARY(fwidth)
-
-/** @brief Create an OpDPdxFine instruction. */
-DECL_UNARY(dPdx_fine)
-
-/** @brief Create an OpDPdyFine instruction. */
-DECL_UNARY(dPdy_fine)
-
-/** @brief Create an OpFwidthFine instruction. */
-DECL_UNARY(fwidth_fine)
-
-/** @brief Create an OpDPdxCoarse instruction. */
-DECL_UNARY(dPdx_coarse)
-
-/** @brief Create an OpDPdyCoarse instruction. */
-DECL_UNARY(dPdy_coarse)
-
-/** @brief Create an OpFwidthCoarse instruction. */
-DECL_UNARY(fwidth_coarse)
 
 #undef DECL_UNARY
 
