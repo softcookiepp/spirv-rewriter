@@ -139,9 +139,20 @@ spirv_rewriter_*_module.hpp       (each includes core independently)
 - Tests live in `tests/` and use the Google Test framework.
 - Test targets are linked against `spirv-rewriter` and `GTest::gtest_main`.
 - Add new tests alongside existing ones following the same pattern (entry point in `main.cpp`, individual test files per feature).
-
+- **ASAN**: Tests are built with AddressSanitizer (`-fsanitize=address`). ASan wraps heap allocations with red zones and detects buffer overflows, use-after-free, and double-frees. ASan aborts on detection — the process may crash without printing a gtest summary.
 - **Modules with duplicate IDs**: Some source shaders may contain duplicate result IDs (e.g., two OpTypeFloat with the same ID). In such cases, `module->validate()` and `Module::load()` may throw "Id X is defined more than once". When testing modified modules derived from such sources, skip validation/load checks or document the expected behavior.
 - Run the full suite: `ctest --output-on-failure`.
+
+### GPU Testing (tart runtime + ACO)
+
+GPU tests use the **tart** runtime library which compiles SPIR-V via AMD's **ACO** compiler. Known limitation:
+
+- **ACO crashes on `Uniform` storage class stores** with `"Unimplemented intrinsic instr: @store_task_payload".` This happens when an OpVariable with storage class `StorageBuffer` (12) is changed to `Uniform` (2). The ACO NIR lowering generates a `@store_task_payload` intrinsic that is not implemented in the tart version.
+- **Safe GPU modifications**: Modify decoration values (`OpDecorate` operand at word[2]), replace a type with the same storage class, add capabilities, or run no-op passes. **Avoid** changing OpVariable storage class from `StorageBuffer` → `Uniform`.
+- GPU test helper: `test_runtime::RunShader(ShaderInputs)` in `tests/test_runtime.hpp`. Takes SPIR-V words, buffers, push constants, and workgroup dimensions. Returns `ShaderResult` with `success` flag and error message. The function validates SPIR-V before GPU execution.
+- GPU shaders typically use 1 push constant buffer + 2 storage buffers (input + output).
+- GPU test decorator: `SKIP_IF_NO_GPU()` macro at the top of each test.
+- Pre-existing ASan issue in `PassDescriptor.Gpu` (unrelated to spirv-rewriter code).
 
 ### SPIR-V Test Data Conventions
 
